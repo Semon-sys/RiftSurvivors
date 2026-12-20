@@ -1,0 +1,75 @@
+using System;
+
+namespace RiftSurvivors.Core
+{
+    public enum EnemyKind
+    {
+        Chaser,
+        Swarm,
+        Brute,
+        Warden
+    }
+
+    /// <summary>Decides what spawns and when. Pure logic with injectable RNG.</summary>
+    public sealed class WaveDirector
+    {
+        float _spawnTimer;
+        float _nextWarden = 30f;
+
+        public float Elapsed { get; private set; }
+        public int TotalSpawned { get; private set; }
+        public int WardensSpawned { get; private set; }
+
+        public int Wave => 1 + (int)(Elapsed / 30f);
+        public float HpScale => 1f + Elapsed / 50f;
+        public float SpeedScale => 1f + Elapsed / 150f;
+        public float SpawnInterval => Math.Max(0.22f, 1.2f - Elapsed * 0.01f);
+
+        /// <summary>Advances time and invokes <paramref name="spawn"/> for every enemy due this tick. Returns how many spawned.</summary>
+        public int Tick(float dt, Random rng, Action<EnemyKind> spawn)
+        {
+            Elapsed += dt;
+            int count = 0;
+            _spawnTimer -= dt;
+            while (_spawnTimer <= 0f)
+            {
+                _spawnTimer += SpawnInterval;
+                spawn?.Invoke(PickKind(rng));
+                TotalSpawned++;
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>True once per warden milestone (every 30s).</summary>
+        public bool ConsumeWarden()
+        {
+            if (Elapsed < _nextWarden) return false;
+            _nextWarden += 30f;
+            WardensSpawned++;
+            return true;
+        }
+
+        public EnemyKind PickKind(Random rng)
+        {
+            int chaser = 10;
+            int swarm = Elapsed >= 15f ? 8 : 0;
+            int brute = Elapsed >= 45f ? 3 : 0;
+            int total = chaser + swarm + brute;
+            int roll = rng.Next(total);
+            if (roll < chaser) return EnemyKind.Chaser;
+            roll -= chaser;
+            if (roll < swarm) return EnemyKind.Swarm;
+            return EnemyKind.Brute;
+        }
+
+        public void Reset()
+        {
+            Elapsed = 0f;
+            _spawnTimer = 0f;
+            _nextWarden = 30f;
+            TotalSpawned = 0;
+            WardensSpawned = 0;
+        }
+    }
+}
