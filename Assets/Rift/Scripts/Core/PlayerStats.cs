@@ -19,8 +19,19 @@ namespace RiftSurvivors.Core
         public bool Homing;
         public float XpGain = 1f;
         public float ProjectileSize = 1f;
+        public int Armor;
+        public float Lifesteal;
+        public float SilverGain = 1f;
+        public int ExplodeOnKill;
+        public int ChainOnHit;
+        public int Thorns;
 
         public float ShotInterval => 1f / Mathf.Max(0.2f, FireRate);
+
+        public PlayerStats Clone()
+        {
+            return (PlayerStats)MemberwiseClone();
+        }
 
         public bool Apply(string id)
         {

@@ -61,6 +61,17 @@ namespace RiftSurvivors.Tests
         }
 
         [Test]
+        public void BossMilestoneFiresEveryMinute()
+        {
+            var wave = new WaveDirector();
+            wave.Tick(59f, new Random(8), _ => { });
+            Assert.IsFalse(wave.ConsumeBoss());
+            wave.Tick(2f, new Random(8), _ => { });
+            Assert.IsTrue(wave.ConsumeBoss());
+            Assert.IsFalse(wave.ConsumeBoss());
+        }
+
+        [Test]
         public void ResetReturnsToStart()
         {
             var wave = new WaveDirector();

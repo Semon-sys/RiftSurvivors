@@ -20,6 +20,8 @@ namespace RiftSurvivors.Gameplay
 
         public event Action<Enemy> Killed;
 
+        public bool IsElite { get; private set; }
+
         GameDirector _director;
         Transform _target;
         Transform _model;
@@ -31,6 +33,7 @@ namespace RiftSurvivors.Gameplay
         float _phase;
         float _hopTimer;
         float _shootTimer;
+        float _scaleMult = 1f;
         bool _dead;
 
         public static Enemy Create(Transform parent, GameDirector director, EnemyKind kind, Vector3 position, Transform target, float hpScale, float speedScale)
@@ -69,6 +72,10 @@ namespace RiftSurvivors.Gameplay
                     modelName = "Skeleton_Mage"; modelScale = 1.5f;
                     hp = 60f; speed = 1.5f; xp = 10;
                     break;
+                case EnemyKind.Golem:
+                    modelName = "Skeleton_Warrior"; modelScale = 2.6f;
+                    hp = 150f; speed = 1.2f; xp = 20;
+                    break;
                 default:
                     modelName = "Skeleton_Warrior"; modelScale = 1f;
                     hp = 3f; speed = 3.2f; xp = 1;
@@ -83,7 +90,7 @@ namespace RiftSurvivors.Gameplay
             _hopTimer = Random.Range(0.2f, 1f);
 
             _rb = gameObject.AddComponent<Rigidbody>();
-            _rb.mass = kind == EnemyKind.Brute ? 3f : kind == EnemyKind.Warden ? 10f : 1f;
+            _rb.mass = kind == EnemyKind.Brute ? 3f : kind == EnemyKind.Warden ? 10f : kind == EnemyKind.Golem ? 25f : 1f;
             _rb.linearDamping = 0.4f;
             _rb.angularDamping = 3f;
             _rb.constraints = RigidbodyConstraints.FreezeRotation;
@@ -107,6 +114,12 @@ namespace RiftSurvivors.Gameplay
                     warden.radius = 0.9f;
                     warden.center = new Vector3(0f, 1.2f, 0f);
                     _collider = warden;
+                    break;
+                case EnemyKind.Golem:
+                    var golem = gameObject.AddComponent<SphereCollider>();
+                    golem.radius = 1.2f;
+                    golem.center = new Vector3(0f, 1.4f, 0f);
+                    _collider = golem;
                     break;
                 default:
                     var capsule = gameObject.AddComponent<CapsuleCollider>();
@@ -152,14 +165,15 @@ namespace RiftSurvivors.Gameplay
             float dt = Time.deltaTime;
             _age += dt;
 
-            if (Kind == EnemyKind.Warden)
+            if (Kind == EnemyKind.Warden || Kind == EnemyKind.Golem)
             {
                 _shootTimer -= dt;
                 if (_shootTimer <= 0f)
                 {
-                    _shootTimer = 3f;
-                    _director.SpawnEnemyRing(transform.position + Vector3.up, 12);
-                    _director.PlayAudio("explode", 0.3f, 0.2f);
+                    bool boss = Kind == EnemyKind.Golem;
+                    _shootTimer = boss ? 2.4f : 3f;
+                    _director.SpawnEnemyRing(transform.position + Vector3.up, boss ? 16 : 12);
+                    _director.PlayAudio("explode", boss ? 0.5f : 0.3f, 0.2f);
                     if (_animator != null) _animator.SetTrigger("Attack");
                 }
             }
@@ -169,7 +183,7 @@ namespace RiftSurvivors.Gameplay
             if (to.sqrMagnitude > 0.01f)
                 _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(to), 10f * dt);
 
-            _model.localScale = Vector3.one * (1f + Mathf.Sin(_age * 6f + _phase) * 0.04f);
+            _model.localScale = Vector3.one * _scaleMult * (1f + Mathf.Sin(_age * 6f + _phase) * 0.04f);
 
             if (_animator != null)
             {
@@ -203,6 +217,18 @@ namespace RiftSurvivors.Gameplay
         {
             Vector3 origin = transform.position + Vector3.up * 0.6f;
             return Physics.Raycast(origin, Vector3.down, Radius + 0.9f, ~0, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Turns this enemy into an elite: tougher, faster, gold-tinted, worth more XP.</summary>
+        public void MakeElite()
+        {
+            if (IsElite || _dead) return;
+            IsElite = true;
+            MaxHp *= 2.2f;
+            Hp = MaxHp;
+            _speed *= 1.35f;
+            XpValue += 1;
+            _scaleMult = 1.22f;
         }
 
         /// <summary>Applies damage and a physics pop. Returns true when this hit killed the enemy.</summary>

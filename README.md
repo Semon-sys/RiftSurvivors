@@ -24,6 +24,17 @@ Survive waves of chasers, swarms, brutes and the ring-firing **Warden**. Collect
 6. Warden elites every 30s fire radial bullet rings.
 7. Death shows stats, saves your best kill count and reboots with **R**.
 
+## Megabonk-style systems
+
+- **Weapons** - Bolt, Cleave, Orbit and Nova archetypes, 8 levels each, auto-attacking, up to 5 slots
+- **Items** - 20 passive items across 4 rarities with stat, proc (lifesteal, chain, explode, thorns) and synergy effects
+- **Mixed offers** - level-ups roll new weapons, weapon levels, items and stat upgrades; reroll (**R**) and banish (**B**) once each per run
+- **Loot** - XP shards, silver pots, hearts and chests (every 30 kills and from bosses)
+- **Elites & bosses** - gold-tinted elite variants and a Golem boss every 60 seconds
+- **Characters** - Knight, Ranger, Mage and Berserker with different stats (pick with 1-4 on the menu)
+- **Meta progression** - Silver persists between runs and buys permanent Might/Vitality/Haste tome upgrades on the summary screen
+- **Quests** - six quests tracked across runs, each paying Silver once
+
 ## Architecture
 
 ```

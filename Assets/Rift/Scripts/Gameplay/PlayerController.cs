@@ -1,18 +1,25 @@
 using System;
+using System.Collections.Generic;
+using RiftSurvivors.Content;
 using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
+using RiftSurvivors.Systems;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace RiftSurvivors.Gameplay
 {
     /// <summary>
-    /// Physics-driven survivor: Rigidbody capsule with accelerates/friction,
-    /// jump (coyote time + input buffering), air control, dash impulse and knockback.
+    /// Physics-driven survivor: Rigidbody capsule, jump/dash, weapons, items and
+    /// a character sheet combined through StatPipeline.
     /// </summary>
     public sealed class PlayerController : MonoBehaviour
     {
         public PlayerStats Stats { get; private set; }
+        public PlayerStats BaseStats { get; private set; }
+        public CharacterDefinition Character { get; private set; }
+        public List<WeaponInstance> Weapons { get; } = new List<WeaponInstance>();
+        public List<ItemDefinition> Items { get; } = new List<ItemDefinition>();
         public int Hp { get; private set; }
         public int MaxHp => Stats.MaxHp;
         public bool IsInvulnerable => _invuln > 0f;
@@ -35,6 +42,9 @@ namespace RiftSurvivors.Gameplay
         float _invuln;
         float _regenTimer;
         bool _dead;
+        int _tomeMight;
+        int _tomeVitality;
+        int _tomeHaste;
 
         const float JumpSpeed = 9.4f;
         const float GravityLimit = -30f;
@@ -52,7 +62,9 @@ namespace RiftSurvivors.Gameplay
         {
             _director = director;
             _camera = director.Camera.transform;
-            Stats = new PlayerStats();
+            BaseStats = new PlayerStats();
+            Character = CharacterDatabase.Get("knight");
+            Stats = StatPipeline.Compute(BaseStats, Character, Items);
             Hp = Stats.MaxHp;
 
             var capsule = gameObject.AddComponent<CapsuleCollider>();
@@ -82,19 +94,59 @@ namespace RiftSurvivors.Gameplay
                 _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("KnightAnimator");
                 _animator.applyRootMotion = false;
             }
-            else
-            {
-                Debug.LogWarning("Knight model missing, using a fallback capsule.");
-                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                fallback.transform.SetParent(_model, false);
-                fallback.transform.localPosition = new Vector3(0f, 0.8f, 0f);
-                fallback.transform.localScale = new Vector3(0.55f, 0.7f, 0.55f);
-                Destroy(fallback.GetComponent<Collider>());
-                fallback.GetComponent<MeshRenderer>().material = PrimitiveFactory.Material(Palette.Cyan, 1.4f);
-            }
 
             HpChanged?.Invoke(Hp, Stats.MaxHp);
         }
+
+        // ------------------------------------------------------------ loadout
+
+        public void EquipCharacter(CharacterDefinition character, int tomeMight, int tomeVitality, int tomeHaste)
+        {
+            Character = character ?? CharacterDatabase.Get("knight");
+            _tomeMight = tomeMight;
+            _tomeVitality = tomeVitality;
+            _tomeHaste = tomeHaste;
+            RecomputeStats(true);
+        }
+
+        public void RecomputeStats(bool fullHeal = false)
+        {
+            int oldMax = Stats?.MaxHp ?? 0;
+            int oldHp = Hp;
+            Stats = StatPipeline.Compute(BaseStats, Character, Items, _tomeMight, _tomeVitality, _tomeHaste);
+            if (fullHeal) Hp = Stats.MaxHp;
+            else if (Stats.MaxHp > oldMax) Hp = Mathf.Min(Stats.MaxHp, oldHp + (Stats.MaxHp - oldMax));
+            else Hp = Mathf.Min(oldHp, Stats.MaxHp);
+            HpChanged?.Invoke(Hp, Stats.MaxHp);
+        }
+
+        public bool AddWeapon(WeaponDefinition def)
+        {
+            if (def == null || Weapons.Count >= 5) return false;
+            Weapons.Add(new WeaponInstance(def));
+            return true;
+        }
+
+        public bool UpgradeWeapon(string id)
+        {
+            foreach (WeaponInstance w in Weapons)
+                if (w.Def.Id == id) return w.LevelUp();
+            return false;
+        }
+
+        public void AddItem(ItemDefinition item)
+        {
+            if (item == null) return;
+            Items.Add(item);
+            RecomputeStats();
+        }
+
+        public void AddStatUpgrade(string id)
+        {
+            if (BaseStats.Apply(id)) RecomputeStats();
+        }
+
+        // --------------------------------------------------------------- loop
 
         void Update()
         {
@@ -155,7 +207,6 @@ namespace RiftSurvivors.Gameplay
             bool blink = _invuln > 0f && Mathf.Repeat(_invuln, 0.16f) < 0.08f;
             _model.gameObject.SetActive(!blink);
 
-            // Failsafe if the physics ever launch the player out of the world.
             if (transform.position.y < -25f)
             {
                 transform.position = new Vector3(0f, 5f, 0f);
@@ -214,7 +265,8 @@ namespace RiftSurvivors.Gameplay
         public void Damage(int amount, Vector3 source)
         {
             if (_dead || _invuln > 0f || amount <= 0) return;
-            Hp = Mathf.Max(0, Hp - amount);
+            int final = Mathf.Max(1, amount - Stats.Armor);
+            Hp = Mathf.Max(0, Hp - final);
             _invuln = 1.2f;
             if (_animator != null) _animator.SetTrigger("Hit");
 
@@ -222,6 +274,8 @@ namespace RiftSurvivors.Gameplay
             push.y = 0f;
             if (push.sqrMagnitude > 0.01f)
                 _rb.AddForce(push.normalized * 8f + Vector3.up * 4f, ForceMode.VelocityChange);
+
+            if (Stats.Thorns > 0) _director.ReflectDamage(transform.position, Stats.Thorns * 3f);
 
             HpChanged?.Invoke(Hp, Stats.MaxHp);
             _director.OnPlayerDamaged(transform.position);

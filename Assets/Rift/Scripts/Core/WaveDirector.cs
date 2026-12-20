@@ -7,7 +7,8 @@ namespace RiftSurvivors.Core
         Chaser,
         Swarm,
         Brute,
-        Warden
+        Warden,
+        Golem
     }
 
     /// <summary>Decides what spawns and when. Pure logic with injectable RNG.</summary>
@@ -15,6 +16,7 @@ namespace RiftSurvivors.Core
     {
         float _spawnTimer;
         float _nextWarden = 30f;
+        float _nextBoss = 60f;
 
         public float Elapsed { get; private set; }
         public int TotalSpawned { get; private set; }
@@ -50,6 +52,14 @@ namespace RiftSurvivors.Core
             return true;
         }
 
+        /// <summary>True once per boss milestone (every 60s).</summary>
+        public bool ConsumeBoss()
+        {
+            if (Elapsed < _nextBoss) return false;
+            _nextBoss += 60f;
+            return true;
+        }
+
         public EnemyKind PickKind(Random rng)
         {
             int chaser = 10;
@@ -68,6 +78,7 @@ namespace RiftSurvivors.Core
             Elapsed = 0f;
             _spawnTimer = 0f;
             _nextWarden = 30f;
+            _nextBoss = 60f;
             TotalSpawned = 0;
             WardensSpawned = 0;
         }

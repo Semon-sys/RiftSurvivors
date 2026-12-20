@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+
+namespace RiftSurvivors.Content
+{
+    /// <summary>Playable character: starting modifiers and a named ability.</summary>
+    public sealed class CharacterDefinition
+    {
+        public CharacterDefinition(string id, string name, string ability, string description,
+            float hpBonus, float speedMult, float damageMult, float fireRateMult, float critBonus)
+        {
+            Id = id;
+            Name = name;
+            Ability = ability;
+            Description = description;
+            HpBonus = hpBonus;
+            SpeedMult = speedMult;
+            DamageMult = damageMult;
+            FireRateMult = fireRateMult;
+            CritBonus = critBonus;
+        }
+
+        public string Id { get; }
+        public string Name { get; }
+        public string Ability { get; }
+        public string Description { get; }
+        public float HpBonus { get; }
+        public float SpeedMult { get; }
+        public float DamageMult { get; }
+        public float FireRateMult { get; }
+        public float CritBonus { get; }
+    }
+
+    public static class CharacterDatabase
+    {
+        public static readonly List<CharacterDefinition> All = new List<CharacterDefinition>
+        {
+            new CharacterDefinition("knight", "KNIGHT", "BALANCED", "Steady stats, solid all round.",
+                0f, 1f, 1f, 1f, 0f),
+            new CharacterDefinition("ranger", "RANGER", "SWIFT", "Faster and sharper, but fragile.",
+                -1f, 1.12f, 1f, 1f, 0.10f),
+            new CharacterDefinition("mage", "MAGE", "ARCANE", "Hits hard, fires slower, fragile.",
+                -1f, 1f, 1.25f, 0.9f, 0f),
+            new CharacterDefinition("berserker", "BERSERKER", "TANK", "Tougher and meaner, a bit slower.",
+                2f, 0.95f, 1.15f, 1f, 0f)
+        };
+
+        public static CharacterDefinition Get(string id)
+        {
+            for (int i = 0; i < All.Count; i++)
+                if (All[i].Id == id) return All[i];
+            return All[0];
+        }
+    }
+}
