@@ -2,7 +2,7 @@
 
 A 3D horde-survival roguelike for Unity 6 (URP), in the spirit of Megabonk: you auto-fire, the horde closes in, you level up and pick upgrades. Built end-to-end by an AI agent on a procedurally generated forest/mountain world.
 
-The player is a low-poly knight by [KayKit](https://kaylousberg.itch.io/kaykit-adventurers) (CC0), with Idle / Run / Attack / Hit / Death animations driven by an AnimatorController generated from the FBX's 76 clips.
+The player is a low-poly knight by [KayKit](https://kaylousberg.itch.io/kaykit-adventurers) (CC0), with Idle / Run / Attack / Hit / Death animations driven by an AnimatorController generated from the FBX's 76 clips. Enemies are animated KayKit skeletons (Warrior, Minion, Rogue, Mage - CC0) with per-monster generated AnimatorControllers, styled after Megabonk's chunky cartoon monsters without copying its copyrighted designs.
 
 ## Play
 

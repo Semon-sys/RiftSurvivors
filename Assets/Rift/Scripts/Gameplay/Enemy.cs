@@ -7,8 +7,8 @@ using Random = UnityEngine.Random;
 namespace RiftSurvivors.Gameplay
 {
     /// <summary>
-    /// A physics-driven enemy: Rigidbody collider, chases on the XZ plane, hops,
-    /// and gets popped into the air by hits.
+    /// A physics-driven skeleton enemy: Rigidbody collider, chases on the XZ plane,
+    /// hops, gets popped into the air by hits, and plays a generated animator.
     /// </summary>
     public sealed class Enemy : MonoBehaviour
     {
@@ -23,15 +23,14 @@ namespace RiftSurvivors.Gameplay
         GameDirector _director;
         Transform _target;
         Transform _model;
-        Material _mat;
-        Color _color;
+        Animator _animator;
         Rigidbody _rb;
+        Collider _collider;
         float _speed;
         float _age;
         float _phase;
         float _hopTimer;
         float _shootTimer;
-        float _flash;
         bool _dead;
 
         public static Enemy Create(Transform parent, GameDirector director, EnemyKind kind, Vector3 position, Transform target, float hpScale, float speedScale)
@@ -51,33 +50,33 @@ namespace RiftSurvivors.Gameplay
             Kind = kind;
             _phase = Random.value * 10f;
 
-            PrimitiveType type;
-            float scale;
+            string modelName;
+            float modelScale;
             float hp;
             float speed;
             int xp;
             switch (kind)
             {
                 case EnemyKind.Swarm:
-                    type = PrimitiveType.Sphere; _color = Palette.Cyan;
-                    scale = 0.5f; hp = 1.2f; speed = 5.2f; xp = 1;
+                    modelName = "Skeleton_Minion"; modelScale = 0.65f;
+                    hp = 1.2f; speed = 5.2f; xp = 1;
                     break;
                 case EnemyKind.Brute:
-                    type = PrimitiveType.Cube; _color = Palette.Violet;
-                    scale = 1.5f; hp = 12f; speed = 1.8f; xp = 3;
+                    modelName = "Skeleton_Rogue"; modelScale = 1.7f;
+                    hp = 12f; speed = 1.8f; xp = 3;
                     break;
                 case EnemyKind.Warden:
-                    type = PrimitiveType.Sphere; _color = Palette.Amber;
-                    scale = 2.4f; hp = 60f; speed = 1.5f; xp = 10;
+                    modelName = "Skeleton_Mage"; modelScale = 1.5f;
+                    hp = 60f; speed = 1.5f; xp = 10;
                     break;
                 default:
-                    type = PrimitiveType.Capsule; _color = Palette.Magenta;
-                    scale = 1f; hp = 3f; speed = 3.2f; xp = 1;
+                    modelName = "Skeleton_Warrior"; modelScale = 1f;
+                    hp = 3f; speed = 3.2f; xp = 1;
                     break;
             }
 
             MaxHp = Hp = hp * hpScale;
-            Radius = scale * 0.5f;
+            Radius = 0.35f * modelScale;
             _speed = speed * speedScale;
             XpValue = xp;
             _shootTimer = 2f;
@@ -87,53 +86,63 @@ namespace RiftSurvivors.Gameplay
             _rb.mass = kind == EnemyKind.Brute ? 3f : kind == EnemyKind.Warden ? 10f : 1f;
             _rb.linearDamping = 0.4f;
             _rb.angularDamping = 3f;
+            _rb.constraints = RigidbodyConstraints.FreezeRotation;
 
             switch (kind)
             {
                 case EnemyKind.Swarm:
-                {
                     var sphere = gameObject.AddComponent<SphereCollider>();
                     sphere.radius = 0.28f;
-                    sphere.center = new Vector3(0f, scale * 0.5f, 0f);
+                    sphere.center = new Vector3(0f, 0.5f, 0f);
+                    _collider = sphere;
                     break;
-                }
                 case EnemyKind.Brute:
-                {
                     var box = gameObject.AddComponent<BoxCollider>();
-                    box.size = Vector3.one * scale;
-                    box.center = new Vector3(0f, scale * 0.5f, 0f);
+                    box.size = new Vector3(1f, 1.6f, 1f);
+                    box.center = new Vector3(0f, 0.8f, 0f);
+                    _collider = box;
                     break;
-                }
                 case EnemyKind.Warden:
-                {
-                    var sphere = gameObject.AddComponent<SphereCollider>();
-                    sphere.radius = scale * 0.5f;
-                    sphere.center = new Vector3(0f, scale * 0.5f, 0f);
+                    var warden = gameObject.AddComponent<SphereCollider>();
+                    warden.radius = 0.9f;
+                    warden.center = new Vector3(0f, 1.2f, 0f);
+                    _collider = warden;
                     break;
-                }
                 default:
-                {
                     var capsule = gameObject.AddComponent<CapsuleCollider>();
-                    capsule.height = scale * 2f;
-                    capsule.radius = scale * 0.35f;
-                    capsule.center = new Vector3(0f, scale, 0f);
+                    capsule.height = 1.8f;
+                    capsule.radius = 0.35f;
+                    capsule.center = new Vector3(0f, 0.9f, 0f);
+                    _collider = capsule;
                     break;
-                }
             }
-
-            _mat = PrimitiveFactory.Material(_color, 1.3f);
-            GameObject body = GameObject.CreatePrimitive(type);
-            body.name = "Body";
-            body.transform.SetParent(transform, false);
-            body.transform.localPosition = new Vector3(0f, scale * 0.5f + 0.05f, 0f);
-            body.transform.localScale = Vector3.one * scale;
-            Destroy(body.GetComponent<Collider>());
-            body.GetComponent<MeshRenderer>().material = _mat;
 
             var modelGo = new GameObject("Model");
             modelGo.transform.SetParent(transform, false);
             _model = modelGo.transform;
-            body.transform.SetParent(_model, true);
+
+            GameObject asset = Resources.Load<GameObject>("Monsters/" + modelName);
+            if (asset != null)
+            {
+                GameObject model = Instantiate(asset, _model, false);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one * modelScale;
+                _animator = model.GetComponent<Animator>();
+                if (_animator == null) _animator = model.AddComponent<Animator>();
+                _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("Monsters/Controllers/" + modelName);
+                _animator.applyRootMotion = false;
+            }
+            else
+            {
+                Debug.LogWarning("Monster model missing: " + modelName);
+                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                fallback.transform.SetParent(_model, false);
+                fallback.transform.localPosition = new Vector3(0f, 0.8f, 0f);
+                fallback.transform.localScale = Vector3.one * modelScale;
+                Destroy(fallback.GetComponent<Collider>());
+                fallback.GetComponent<MeshRenderer>().material = PrimitiveFactory.Material(Palette.Magenta, 1.3f);
+            }
         }
 
         void Update()
@@ -143,16 +152,6 @@ namespace RiftSurvivors.Gameplay
             float dt = Time.deltaTime;
             _age += dt;
 
-            if (_flash > 0f)
-            {
-                _flash -= dt;
-                _mat.SetColor("_BaseColor", Color.white);
-            }
-            else
-            {
-                _mat.SetColor("_BaseColor", _color);
-            }
-
             if (Kind == EnemyKind.Warden)
             {
                 _shootTimer -= dt;
@@ -161,14 +160,22 @@ namespace RiftSurvivors.Gameplay
                     _shootTimer = 3f;
                     _director.SpawnEnemyRing(transform.position + Vector3.up, 12);
                     _director.PlayAudio("explode", 0.3f, 0.2f);
+                    if (_animator != null) _animator.SetTrigger("Attack");
                 }
             }
 
             Vector3 to = _target.position - transform.position;
             to.y = 0f;
             if (to.sqrMagnitude > 0.01f)
-                _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(to), 8f * dt);
-            _model.localScale = Vector3.one * (1f + Mathf.Sin(_age * 6f + _phase) * 0.06f);
+                _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(to), 10f * dt);
+
+            _model.localScale = Vector3.one * (1f + Mathf.Sin(_age * 6f + _phase) * 0.04f);
+
+            if (_animator != null)
+            {
+                Vector3 v = _rb.linearVelocity;
+                _animator.SetFloat("Speed", new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(0.5f, _speed));
+            }
         }
 
         void FixedUpdate()
@@ -195,7 +202,7 @@ namespace RiftSurvivors.Gameplay
         bool IsGrounded()
         {
             Vector3 origin = transform.position + Vector3.up * 0.6f;
-            return Physics.Raycast(origin, Vector3.down, Radius + 0.8f, ~0, QueryTriggerInteraction.Ignore);
+            return Physics.Raycast(origin, Vector3.down, Radius + 0.9f, ~0, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>Applies damage and a physics pop. Returns true when this hit killed the enemy.</summary>
@@ -203,14 +210,17 @@ namespace RiftSurvivors.Gameplay
         {
             if (_dead) return false;
             Hp -= damage;
-            _flash = 0.06f;
+            if (_animator != null) _animator.SetTrigger("Hit");
             if (_rb != null)
                 _rb.AddForce(direction.normalized * (crit ? 14f : 9f) + Vector3.up * (crit ? 6f : 4f), ForceMode.VelocityChange);
             if (Hp <= 0f)
             {
                 _dead = true;
                 Killed?.Invoke(this);
-                Destroy(gameObject);
+                if (_animator != null) _animator.SetBool("Dead", true);
+                if (_collider != null) _collider.enabled = false;
+                if (_rb != null) _rb.isKinematic = true;
+                Destroy(gameObject, 1.4f);
                 return true;
             }
             return false;
