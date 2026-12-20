@@ -110,7 +110,7 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_menu.transform);
             _menu.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
 
-            var title = MakeText(_menu.transform, "Title", Spaced("RIFT SURVIVORS"), 110, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_menu.transform, "Title", Spaced("RIFT SURVIVORS"), 84, Color.white, TextAnchor.MiddleCenter);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 190), new Vector2(1600, 140));
             AddGlow(title, Palette.Magenta);
 
@@ -141,8 +141,7 @@ namespace RiftSurvivors.UI
             for (int i = 0; i < 3; i++)
             {
                 var card = MakeRect("Card" + i, _upgrade.transform);
-                card.sizeDelta = new Vector2(400, 430);
-                card.anchoredPosition = new Vector2((i - 1) * 460, -10);
+                Anchor(card, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 460, -10), new Vector2(400, 430));
                 _cardBg[i] = card.gameObject.AddComponent<Image>();
                 _cardBg[i].sprite = SpriteSquare();
                 _cardBg[i].color = new Color(0.02f, 0.03f, 0.08f, 0.97f);
@@ -155,7 +154,8 @@ namespace RiftSurvivors.UI
                 _cardRarity[i] = MakeText(card, "Rarity", "", 20, Color.white, TextAnchor.MiddleCenter);
                 Anchor((RectTransform)_cardRarity[i].transform, new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(300, 30));
 
-                _cardName[i] = MakeText(card, "Name", "", 34, Color.white, TextAnchor.MiddleCenter);
+                _cardName[i] = MakeText(card, "Name", "", 28, Color.white, TextAnchor.MiddleCenter);
+                _cardName[i].horizontalOverflow = HorizontalWrapMode.Wrap;
                 Anchor((RectTransform)_cardName[i].transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(370, 50));
 
                 _cardDesc[i] = MakeText(card, "Desc", "", 24, Palette.A(Color.white, 0.85f), TextAnchor.UpperCenter);

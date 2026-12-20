@@ -17,7 +17,7 @@ namespace RiftSurvivors
             QualitySettings.vSyncCount = 0;
 
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.22f, 0.25f, 0.38f);
+            RenderSettings.ambientLight = new Color(0.30f, 0.34f, 0.48f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Palette.Bg;
@@ -49,6 +49,8 @@ namespace RiftSurvivors
             ground.transform.localScale = new Vector3(8f, 1f, 8f);
             ground.GetComponent<MeshRenderer>().material = PrimitiveFactory.Material(Palette.Ground, 0f);
 
+            BuildGrid();
+
             var volumeGo = new GameObject("PostProcessing");
             var volume = volumeGo.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -73,6 +75,38 @@ namespace RiftSurvivors
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();
             director.Initialize(cam, hud, audio, rig);
+        }
+
+        void BuildGrid()
+        {
+            var gridRoot = new GameObject("Grid").transform;
+            var lineMat = new Material(Shader.Find("Sprites/Default"));
+            const float extent = 40f;
+            const float step = 4f;
+            int lines = (int)(extent * 2f / step) + 1;
+            for (int i = 0; i < lines; i++)
+            {
+                float v = -extent + i * step;
+                MakeLine(gridRoot, lineMat, new Vector3(-extent, 0.02f, v), new Vector3(extent, 0.02f, v));
+                MakeLine(gridRoot, lineMat, new Vector3(v, 0.02f, -extent), new Vector3(v, 0.02f, extent));
+            }
+        }
+
+        void MakeLine(Transform parent, Material mat, Vector3 a, Vector3 b)
+        {
+            var go = new GameObject("GridLine");
+            go.transform.SetParent(parent, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.material = mat;
+            line.startWidth = 0.03f;
+            line.endWidth = 0.03f;
+            line.positionCount = 2;
+            line.SetPosition(0, a);
+            line.SetPosition(1, b);
+            line.startColor = Palette.A(Palette.Cyan, 0.10f);
+            line.endColor = Palette.A(Palette.Magenta, 0.10f);
+            line.shadowCastingMode = ShadowCastingMode.Off;
+            line.receiveShadows = false;
         }
     }
 }
