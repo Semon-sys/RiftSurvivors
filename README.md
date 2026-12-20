@@ -6,8 +6,9 @@ The player is a low-poly knight by [KayKit](https://kaylousberg.itch.io/kaykit-a
 
 ## Play
 
-- **WASD / Arrow keys** - move (camera-relative)
-- **Space / Left Shift** - dash (brief invulnerability)
+- **WASD / Arrow keys** - move (camera-relative, momentum-based)
+- **Space** - jump (coyote time + jump buffering)
+- **Left Shift** - dash (brief invulnerability)
 - **Right mouse drag** - orbit camera · **Scroll** - zoom · **Q / E** - rotate
 - Auto-fire locks onto the nearest enemy
 

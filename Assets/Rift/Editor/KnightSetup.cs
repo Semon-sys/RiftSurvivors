@@ -48,6 +48,7 @@ namespace RiftSurvivors.EditorTools
             controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Dead", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Airborne", AnimatorControllerParameterType.Bool);
 
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
             AnimatorState idleState = AddState(sm, "Idle", idle);
@@ -94,6 +95,18 @@ namespace RiftSurvivors.EditorTools
             t.duration = 0.1f;
             t.canTransitionToSelf = false;
             t.AddCondition(AnimatorConditionMode.If, 0f, "Dead");
+
+            AnimatorState jumpState = AddState(sm, "Jump", FindExact(clips, "Jump_Idle") ?? FindExact(clips, "Jump_Full_Short"));
+            t = sm.AddAnyStateTransition(jumpState);
+            t.hasExitTime = false;
+            t.duration = 0.08f;
+            t.canTransitionToSelf = false;
+            t.AddCondition(AnimatorConditionMode.If, 0f, "Airborne");
+
+            t = jumpState.AddTransition(idleState);
+            t.hasExitTime = false;
+            t.duration = 0.1f;
+            t.AddCondition(AnimatorConditionMode.IfNot, 0f, "Airborne");
 
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();

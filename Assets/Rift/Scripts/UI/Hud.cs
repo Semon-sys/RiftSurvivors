@@ -124,7 +124,7 @@ namespace RiftSurvivors.UI
             Anchor((RectTransform)_menuHint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(1000, 46));
 
             var controls = MakeText(_menu.transform, "Controls",
-                "WASD  MOVE      SPACE  DASH      RMB  ORBIT CAMERA      SCROLL  ZOOM      Q / E  ROTATE",
+                "WASD  MOVE      SPACE  JUMP      SHIFT  DASH      RMB  ORBIT      SCROLL  ZOOM      Q / E  ROTATE",
                 22, Palette.A(Color.white, 0.75f), TextAnchor.MiddleCenter);
             Anchor((RectTransform)controls.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -190), new Vector2(1600, 34));
         }

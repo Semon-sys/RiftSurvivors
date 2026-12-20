@@ -121,7 +121,7 @@ namespace RiftSurvivors.Gameplay
             _elapsed = 0f;
             _fireTimer = 0f;
 
-            Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 0.1f, 0f));
+            Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f));
             Player.HpChanged += OnHpChanged;
             Player.Died += OnPlayerDied;
             _stats = Player.Stats;
@@ -277,9 +277,10 @@ namespace RiftSurvivors.Gameplay
                 Enemy e = _enemies[i];
                 if (e == null) continue;
                 Vector3 to = e.transform.position - p;
+                float vertical = Mathf.Abs(to.y);
                 to.y = 0f;
                 float radius = e.Radius + 0.5f;
-                if (to.sqrMagnitude <= radius * radius) Player.Damage(1, e.transform.position);
+                if (vertical < 2f && to.sqrMagnitude <= radius * radius) Player.Damage(1, e.transform.position);
             }
         }
 
@@ -346,7 +347,7 @@ namespace RiftSurvivors.Gameplay
         void SpawnEnemyAt(EnemyKind kind, Vector3 pos)
         {
             if (Player == null) return;
-            pos = RiftSurvivors.Visuals.TerrainField.Snap(pos);
+            pos = RiftSurvivors.Visuals.TerrainField.Snap(pos) + Vector3.up * 0.6f;
             Enemy enemy = Enemy.Create(_enemiesRoot, this, kind, pos, Player.transform, _wave.HpScale, _wave.SpeedScale);
             enemy.Killed += OnEnemyKilled;
             _enemies.Add(enemy);

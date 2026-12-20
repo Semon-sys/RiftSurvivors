@@ -66,7 +66,8 @@ namespace RiftSurvivors
             vignette.smoothness.Override(0.6f);
 
             var rig = camGo.AddComponent<CameraRig>();
-            rig.Distance = 12f;
+            rig.Distance = 11f;
+            rig.Pitch = 42f;
 
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
