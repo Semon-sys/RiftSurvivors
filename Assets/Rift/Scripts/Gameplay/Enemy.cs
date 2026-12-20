@@ -123,6 +123,7 @@ namespace RiftSurvivors.Gameplay
 
             _knock = Vector3.MoveTowards(_knock, Vector3.zero, 25f * dt);
             transform.position += (vel + _knock) * dt;
+            transform.position = RiftSurvivors.Visuals.TerrainField.Snap(transform.position);
 
             if (_model != null)
             {

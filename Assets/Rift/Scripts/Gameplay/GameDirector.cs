@@ -121,7 +121,7 @@ namespace RiftSurvivors.Gameplay
             _elapsed = 0f;
             _fireTimer = 0f;
 
-            Player = PlayerController.Create(this, new Vector3(0f, 0.05f, 0f));
+            Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 0.1f, 0f));
             Player.HpChanged += OnHpChanged;
             Player.Died += OnPlayerDied;
             _stats = Player.Stats;
@@ -350,6 +350,7 @@ namespace RiftSurvivors.Gameplay
         void SpawnEnemyAt(EnemyKind kind, Vector3 pos)
         {
             if (Player == null) return;
+            pos = RiftSurvivors.Visuals.TerrainField.Snap(pos);
             Enemy enemy = Enemy.Create(_enemiesRoot, this, kind, pos, Player.transform, _wave.HpScale, _wave.SpeedScale);
             enemy.Killed += OnEnemyKilled;
             _enemies.Add(enemy);
@@ -457,6 +458,7 @@ namespace RiftSurvivors.Gameplay
         void SpawnOrb(Vector3 pos, int value)
         {
             GameObject go = Rent();
+            pos = RiftSurvivors.Visuals.TerrainField.Snap(pos);
             go.transform.position = pos + Vector3.up * 0.3f;
             go.transform.localScale = Vector3.one * 0.25f;
             go.GetComponent<MeshRenderer>().sharedMaterial = _orbMat;
@@ -482,7 +484,8 @@ namespace RiftSurvivors.Gameplay
 
                 o.Bob += dt;
                 Vector3 p = o.Go.transform.position;
-                o.Go.transform.position = new Vector3(p.x, 0.3f + Mathf.Sin(o.Bob * 4f) * 0.1f, p.z);
+                float groundY = RiftSurvivors.Visuals.TerrainField.HeightAt(p.x, p.z);
+                o.Go.transform.position = new Vector3(p.x, groundY + 0.3f + Mathf.Sin(o.Bob * 4f) * 0.1f, p.z);
                 o.Go.transform.Rotate(Vector3.up, 120f * dt);
 
                 if (dist < 0.7f)
