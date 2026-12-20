@@ -234,16 +234,9 @@ namespace RiftSurvivors.Gameplay
         {
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
-            for (int i = 0; i < CharacterDatabase.All.Count && i < 4; i++)
+            for (int i = 0; i < CharacterDatabase.All.Count && i < 8; i++)
             {
-                Key key = i switch
-                {
-                    0 => Key.Digit1,
-                    1 => Key.Digit2,
-                    2 => Key.Digit3,
-                    _ => Key.Digit4
-                };
-                if (kb[key].wasPressedThisFrame)
+                if (kb[DigitKey(i)].wasPressedThisFrame)
                 {
                     _characterIndex = i;
                     _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[i].Name);
@@ -253,6 +246,18 @@ namespace RiftSurvivors.Gameplay
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
                 StartRun();
         }
+
+        static Key DigitKey(int i) => i switch
+        {
+            0 => Key.Digit1,
+            1 => Key.Digit2,
+            2 => Key.Digit3,
+            3 => Key.Digit4,
+            4 => Key.Digit5,
+            5 => Key.Digit6,
+            6 => Key.Digit7,
+            _ => Key.Digit8
+        };
 
         void TickPlaying(float dt)
         {
@@ -307,6 +312,8 @@ namespace RiftSurvivors.Gameplay
                     case WeaponArchetype.Cleave: FireCleave(weapon); break;
                     case WeaponArchetype.Nova: FireNova(weapon); break;
                     case WeaponArchetype.Orbit: FireOrbit(weapon); break;
+                    case WeaponArchetype.Burst: FireBurst(weapon); break;
+                    case WeaponArchetype.Aura: FireAura(weapon); break;
                 }
             }
         }
@@ -371,8 +378,7 @@ namespace RiftSurvivors.Gameplay
             Juice.AddShake(0.08f);
         }
 
-        void FireOrbit(WeaponInstance weapon)
-        {
+        void FireOrbit(WeaponInstance weapon)        {
             int blades = 2 + weapon.Level / 3;
             if (weapon.OrbitRoot == null)
                 weapon.OrbitRoot = CombatFx.CreateOrbitBlades(Player.transform, blades, weapon.Def.Color);
@@ -393,6 +399,43 @@ namespace RiftSurvivors.Gameplay
                     DamageEnemy(enemy, weapon.Damage, (center - bladePos).normalized, false);
                 }
             }
+        }
+
+        void FireBurst(WeaponInstance weapon)
+        {
+            Enemy target = FindNearestEnemy(Player.transform.position, 40f);
+            if (target == null) return;
+            Vector3 origin = Player.transform.position + Vector3.up * 0.9f;
+            Vector3 aim = (target.transform.position + Vector3.up * target.Radius - origin).normalized;
+            int count = 3 + weapon.Level / 3;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (i - (count - 1) * 0.5f) * 12f;
+                Vector3 dir = Quaternion.AngleAxis(angle, Vector3.up) * aim;
+                bool crit = Random.value < Player.Stats.CritChance;
+                SpawnProjectile(origin, dir * Player.Stats.ProjectileSpeed * 0.9f, weapon.Damage * 0.7f,
+                    Player.Stats.Pierce, Player.Stats.Homing, crit, Player.Stats.ProjectileSize * 0.85f, weapon.Def.Color);
+            }
+            CombatFx.SpawnImpact(origin + aim, weapon.Def.Color, 1.2f);
+            Player.PlayAttack();
+            PlayAudio("shoot", 0.32f);
+            Juice.AddShake(0.03f);
+        }
+
+        void FireAura(WeaponInstance weapon)
+        {
+            Vector3 origin = Player.transform.position;
+            float radius = 2.2f + weapon.Level * 0.12f;
+            for (int e = _enemies.Count - 1; e >= 0; e--)
+            {
+                Enemy enemy = _enemies[e];
+                if (enemy == null) continue;
+                Vector3 to = enemy.transform.position - origin;
+                to.y = 0f;
+                if (to.sqrMagnitude > (radius + enemy.Radius) * (radius + enemy.Radius)) continue;
+                DamageEnemy(enemy, weapon.Damage * 0.6f, to.normalized, false);
+            }
+            CombatFx.SpawnNova(origin, radius, weapon.Def.Color);
         }
 
         /// <summary>Central damage entry: handles crits, lifesteal, chain-on-hit and hit feedback.</summary>

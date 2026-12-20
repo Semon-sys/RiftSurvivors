@@ -22,10 +22,13 @@ namespace RiftSurvivors.Core
         public int TotalSpawned { get; private set; }
         public int WardensSpawned { get; private set; }
 
-        public int Wave => 1 + (int)(Elapsed / 30f);
-        public float HpScale => 1f + Elapsed / 50f;
-        public float SpeedScale => 1f + Elapsed / 150f;
-        public float SpawnInterval => Math.Max(0.22f, 1.2f - Elapsed * 0.01f);
+        public int Wave => 1 + (int)(Elapsed / 25f);
+        public float HpScale => 1f + Elapsed / 40f;
+        public float SpeedScale => 1f + Elapsed / 110f;
+        public float SpawnInterval => Math.Max(0.14f, 0.85f - Elapsed * 0.012f);
+
+        /// <summary>Enemies spawned per spawn tick; grows as the run goes on.</summary>
+        public int BurstSize => 1 + (int)(Elapsed / 75f);
 
         /// <summary>Advances time and invokes <paramref name="spawn"/> for every enemy due this tick. Returns how many spawned.</summary>
         public int Tick(float dt, Random rng, Action<EnemyKind> spawn)
@@ -36,9 +39,13 @@ namespace RiftSurvivors.Core
             while (_spawnTimer <= 0f)
             {
                 _spawnTimer += SpawnInterval;
-                spawn?.Invoke(PickKind(rng));
-                TotalSpawned++;
-                count++;
+                int burst = BurstSize;
+                for (int i = 0; i < burst; i++)
+                {
+                    spawn?.Invoke(PickKind(rng));
+                    TotalSpawned++;
+                    count++;
+                }
             }
             return count;
         }
@@ -63,8 +70,8 @@ namespace RiftSurvivors.Core
         public EnemyKind PickKind(Random rng)
         {
             int chaser = 10;
-            int swarm = Elapsed >= 15f ? 8 : 0;
-            int brute = Elapsed >= 45f ? 3 : 0;
+            int swarm = Elapsed >= 8f ? 8 : 0;
+            int brute = Elapsed >= 30f ? 4 : 0;
             int total = chaser + swarm + brute;
             int roll = rng.Next(total);
             if (roll < chaser) return EnemyKind.Chaser;

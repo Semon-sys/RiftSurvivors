@@ -15,7 +15,7 @@ namespace RiftSurvivors.Gameplay
         public float MaxDistance = 20f;
         public float Yaw;
         public float Pitch = 42f;
-        public float Smooth = 9f;
+        public float Smooth = 14f;
 
         Vector3 _smoothedPosition;
         bool _initialized;

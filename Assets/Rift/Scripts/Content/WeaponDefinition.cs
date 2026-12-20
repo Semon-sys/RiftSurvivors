@@ -8,7 +8,9 @@ namespace RiftSurvivors.Content
         Bolt,
         Cleave,
         Orbit,
-        Nova
+        Nova,
+        Burst,
+        Aura
     }
 
     /// <summary>Static weapon data. Levels scale damage up and cooldown down; level 8 evolves.</summary>
@@ -51,7 +53,11 @@ namespace RiftSurvivors.Content
             new WeaponDefinition("halo", "HALO", WeaponArchetype.Orbit, Fx.Palette.Lime,
                 1.2f, 0.25f, "Two blades orbit you, shredding anything they touch."),
             new WeaponDefinition("pulse", "PULSE", WeaponArchetype.Nova, Fx.Palette.Amber,
-                2.5f, 1.4f, "Releases a shockwave that damages everything nearby.")
+                2.5f, 1.4f, "Releases a shockwave that damages everything nearby."),
+            new WeaponDefinition("scatter", "SCATTER", WeaponArchetype.Burst, Fx.Palette.Violet,
+                2.2f, 0.9f, "Blasts a shotgun spread of short-range bolts."),
+            new WeaponDefinition("aura", "RIFT AURA", WeaponArchetype.Aura, Fx.Palette.Lime,
+                1.6f, 0.45f, "A burning aura damages everything around you.")
         };
 
         public static WeaponDefinition Get(string id)

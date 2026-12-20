@@ -41,7 +41,15 @@ namespace RiftSurvivors.Content
             new CharacterDefinition("mage", "MAGE", "ARCANE", "Hits hard, fires slower, fragile.",
                 -1f, 1f, 1.25f, 0.9f, 0f),
             new CharacterDefinition("berserker", "BERSERKER", "TANK", "Tougher and meaner, a bit slower.",
-                2f, 0.95f, 1.15f, 1f, 0f)
+                2f, 0.95f, 1.15f, 1f, 0f),
+            new CharacterDefinition("cleric", "CLERIC", "MENDING", "Mends wounds and endures hits, but fires slower.",
+                2f, 1f, 1f, 0.9f, 0f),
+            new CharacterDefinition("ninja", "NINJA", "AMBUSH", "Blazing fast and deadly precise, but frail.",
+                -1f, 1.2f, 0.9f, 1f, 0.15f),
+            new CharacterDefinition("gunslinger", "GUNSLINGER", "RAPID FIRE", "Fires fast, hits a little lighter.",
+                0f, 1f, 0.9f, 1.25f, 0f),
+            new CharacterDefinition("druid", "DRUID", "NATURE'S WRATH", "Nature hits hard, but frail and rarely crits.",
+                -1f, 1f, 1.2f, 1f, -0.05f)
         };
 
         public static CharacterDefinition Get(string id)

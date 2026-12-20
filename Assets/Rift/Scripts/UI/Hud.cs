@@ -142,7 +142,7 @@ namespace RiftSurvivors.UI
             _menuSilver = MakeText(_menu.transform, "MenuSilver", "SILVER 000", 28, new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter);
             Anchor((RectTransform)_menuSilver.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(800, 36));
 
-            _menuCharacter = MakeText(_menu.transform, "MenuCharacter", "KNIGHT  [1-4] SELECT", 28, Palette.Magenta, TextAnchor.MiddleCenter);
+            _menuCharacter = MakeText(_menu.transform, "MenuCharacter", "KNIGHT  [1-8] SELECT", 28, Palette.Magenta, TextAnchor.MiddleCenter);
             Anchor((RectTransform)_menuCharacter.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -20), new Vector2(1200, 36));
 
             _menuHint = MakeText(_menu.transform, "MenuHint", "PRESS ENTER TO DEPLOY", 36, Palette.Cyan, TextAnchor.MiddleCenter);
@@ -248,7 +248,7 @@ namespace RiftSurvivors.UI
             _pause.SetActive(false);
             _menuBest.text = "BEST KILLS " + best.ToString("D3");
             _menuSilver.text = "SILVER " + silver.ToString("D3");
-            _menuCharacter.text = characterName + "  [1-4] SELECT";
+            _menuCharacter.text = characterName + "  [1-8] SELECT";
         }
 
         public void ShowHud()

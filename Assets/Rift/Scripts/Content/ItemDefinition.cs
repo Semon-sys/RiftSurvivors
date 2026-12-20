@@ -73,7 +73,17 @@ namespace RiftSurvivors.Content
             new ItemDefinition("volatile_core", "VOLATILE CORE", ItemEffect.ExplodeOnKill, 1f, UpgradeRarity.Rare, "proc", "Kills explode"),
             new ItemDefinition("chain_coil", "CHAIN COIL", ItemEffect.ChainOnHit, 1f, UpgradeRarity.Epic, "proc", "Hits chain to a nearby enemy"),
             new ItemDefinition("spike_mail", "SPIKE MAIL", ItemEffect.Thorns, 1f, UpgradeRarity.Common, "defense", "Reflect damage when hit"),
-            new ItemDefinition("silver_tongue", "SILVER TONGUE", ItemEffect.SilverGain, 0.25f, UpgradeRarity.Rare, "utility", "Silver gain +25%")
+            new ItemDefinition("silver_tongue", "SILVER TONGUE", ItemEffect.SilverGain, 0.25f, UpgradeRarity.Rare, "utility", "Silver gain +25%"),
+            new ItemDefinition("tome_might", "TOME OF MIGHT", ItemEffect.DamagePct, 0.20f, UpgradeRarity.Rare, "tome", "Damage +20%"),
+            new ItemDefinition("tome_haste", "TOME OF HASTE", ItemEffect.FireRatePct, 0.15f, UpgradeRarity.Rare, "tome", "Fire rate +15%"),
+            new ItemDefinition("tome_vitality", "TOME OF VITALITY", ItemEffect.MaxHp, 1f, UpgradeRarity.Rare, "tome", "+1 max integrity"),
+            new ItemDefinition("tome_greed", "TOME OF GREED", ItemEffect.SilverGain, 0.30f, UpgradeRarity.Rare, "tome", "Silver gain +30%"),
+            new ItemDefinition("aegis_core", "AEGIS CORE", ItemEffect.Armor, 2f, UpgradeRarity.Epic, "defense", "Armor +2 (reduces hits)"),
+            new ItemDefinition("leech_orb", "LEECH ORB", ItemEffect.Lifesteal, 0.05f, UpgradeRarity.Common, "offense", "5% chance to heal on hit"),
+            new ItemDefinition("gravity_well", "GRAVITY WELL", ItemEffect.MagnetPct, 0.60f, UpgradeRarity.Rare, "utility", "Pickup radius +60%"),
+            new ItemDefinition("chrono_spring", "CHRONO SPRING", ItemEffect.DashCooldownPct, 0.25f, UpgradeRarity.Rare, "mobility", "Dash cooldown -25%"),
+            new ItemDefinition("hunter_scope", "HUNTER SCOPE", ItemEffect.CritChance, 0.10f, UpgradeRarity.Epic, "offense", "Crit chance +10%"),
+            new ItemDefinition("bio_canister", "BIO CANISTER", ItemEffect.Regen, 6f, UpgradeRarity.Common, "defense", "Regenerate 1 HP every 6s")
         };
 
         public static ItemDefinition Get(string id)

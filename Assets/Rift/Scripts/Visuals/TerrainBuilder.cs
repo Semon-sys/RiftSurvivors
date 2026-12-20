@@ -44,6 +44,7 @@ namespace RiftSurvivors.Visuals
             ScatterForest();
             ScatterRocks();
             ScatterCrystals();
+            WorldDetail.Scatter(transform);
         }
 
         Color GroundColor => Biome switch
