@@ -27,37 +27,48 @@ namespace RiftSurvivors.Systems
             stats.FireRate *= 1f + 0.04f * tomeHaste;
 
             if (items != null)
-                for (int i = 0; i < items.Count; i++) Apply(stats, items[i]);
+            {
+                var counts = new Dictionary<ItemEffect, int>();
+                for (int i = 0; i < items.Count; i++)
+                {
+                    ItemDefinition item = items[i];
+                    if (item == null) continue;
+                    counts.TryGetValue(item.Effect, out int previous);
+                    Apply(stats, item, Mathf.Pow(0.75f, previous));
+                    counts[item.Effect] = previous + 1;
+                }
+            }
 
             stats.MaxHp = Mathf.Max(1, stats.MaxHp);
             return stats;
         }
 
-        static void Apply(PlayerStats stats, ItemDefinition item)
+        static void Apply(PlayerStats stats, ItemDefinition item, float diminishing)
         {
             if (item == null) return;
+            float magnitude = item.Magnitude * diminishing;
             switch (item.Effect)
             {
-                case ItemEffect.DamagePct: stats.Damage *= 1f + item.Magnitude; break;
-                case ItemEffect.FireRatePct: stats.FireRate *= 1f + item.Magnitude; break;
-                case ItemEffect.MoveSpeedPct: stats.MoveSpeed *= 1f + item.Magnitude; break;
+                case ItemEffect.DamagePct: stats.Damage *= 1f + magnitude; break;
+                case ItemEffect.FireRatePct: stats.FireRate *= 1f + magnitude; break;
+                case ItemEffect.MoveSpeedPct: stats.MoveSpeed *= 1f + magnitude; break;
+                case ItemEffect.CritChance: stats.CritChance += magnitude; break;
+                case ItemEffect.MagnetPct: stats.Magnet *= 1f + magnitude; break;
+                case ItemEffect.XpPct: stats.XpGain *= 1f + magnitude; break;
+                case ItemEffect.ProjectileSpeedPct: stats.ProjectileSpeed *= 1f + magnitude; break;
+                case ItemEffect.DashCooldownPct: stats.DashCooldown *= 1f - magnitude; break;
+                case ItemEffect.Lifesteal: stats.Lifesteal += magnitude; break;
+                case ItemEffect.ProjectileSizePct: stats.ProjectileSize *= 1f + magnitude; break;
+                case ItemEffect.SilverGain: stats.SilverGain *= 1f + magnitude; break;
                 case ItemEffect.MaxHp: stats.MaxHp += Mathf.RoundToInt(item.Magnitude); break;
-                case ItemEffect.CritChance: stats.CritChance += item.Magnitude; break;
-                case ItemEffect.MagnetPct: stats.Magnet *= 1f + item.Magnitude; break;
-                case ItemEffect.XpPct: stats.XpGain *= 1f + item.Magnitude; break;
-                case ItemEffect.ProjectileSpeedPct: stats.ProjectileSpeed *= 1f + item.Magnitude; break;
-                case ItemEffect.DashCooldownPct: stats.DashCooldown *= 1f - item.Magnitude; break;
                 case ItemEffect.Regen: stats.RegenInterval = stats.RegenInterval <= 0f ? item.Magnitude : Mathf.Min(stats.RegenInterval, item.Magnitude); break;
                 case ItemEffect.Armor: stats.Armor += Mathf.RoundToInt(item.Magnitude); break;
-                case ItemEffect.Lifesteal: stats.Lifesteal += item.Magnitude; break;
                 case ItemEffect.Projectiles: stats.Projectiles += Mathf.RoundToInt(item.Magnitude); break;
                 case ItemEffect.Pierce: stats.Pierce += Mathf.RoundToInt(item.Magnitude); break;
                 case ItemEffect.Homing: stats.Homing = true; break;
-                case ItemEffect.ProjectileSizePct: stats.ProjectileSize *= 1f + item.Magnitude; break;
                 case ItemEffect.ExplodeOnKill: stats.ExplodeOnKill += 1; break;
                 case ItemEffect.ChainOnHit: stats.ChainOnHit += 1; break;
                 case ItemEffect.Thorns: stats.Thorns += 1; break;
-                case ItemEffect.SilverGain: stats.SilverGain *= 1f + item.Magnitude; break;
             }
         }
     }

@@ -30,8 +30,9 @@ namespace RiftSurvivors.Tests
 
             PlayerStats result = StatPipeline.Compute(baseStats, null, items);
 
-            Assert.AreEqual(baseStats.Damage * 1.15f * 1.15f, result.Damage, 0.0001f);
-            Assert.Greater(result.Damage, baseStats.Damage * 1.30f); // more than the additive sum
+            Assert.AreEqual(baseStats.Damage * 1.15f * 1.1125f, result.Damage, 0.0001f);
+            Assert.Greater(result.Damage, baseStats.Damage * 1.15f); // still stacks
+            Assert.Less(result.Damage, baseStats.Damage * 1.30f);   // but with diminishing returns
         }
 
         [Test]
@@ -164,12 +165,12 @@ namespace RiftSurvivors.Tests
             meta.AddSilver(1000);
             int cost = meta.TomeCost(0);
 
-            Assert.AreEqual(15, cost);
+            Assert.AreEqual(25, cost);
             Assert.AreEqual(0, meta.TomeLevel(0));
 
             Assert.IsTrue(meta.BuyTome(0));
             Assert.AreEqual(1, meta.TomeLevel(0));
-            Assert.AreEqual(cost + 10, meta.TomeCost(0));
+            Assert.AreEqual(cost + 20, meta.TomeCost(0));
             Assert.AreEqual(1000 - cost, meta.Data.Silver);
         }
 

@@ -37,8 +37,8 @@ namespace RiftSurvivors.Content
         public string Description { get; }
         public int MaxLevel => 8;
 
-        public float DamageAt(int level) => BaseDamage * (1f + 0.3f * (Mathf.Max(1, level) - 1));
-        public float CooldownAt(int level) => BaseCooldown * Mathf.Pow(0.93f, Mathf.Max(1, level) - 1);
+        public float DamageAt(int level) => BaseDamage * (1f + 0.25f * (Mathf.Max(1, level) - 1));
+        public float CooldownAt(int level) => BaseCooldown * Mathf.Pow(0.95f, Mathf.Max(1, level) - 1);
         public string NameAt(int level) => level >= MaxLevel ? "EVOLVED " + Name : Name;
     }
 

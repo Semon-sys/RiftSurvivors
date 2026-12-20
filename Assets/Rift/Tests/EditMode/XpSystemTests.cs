@@ -10,7 +10,7 @@ namespace RiftSurvivors.Tests
         {
             var xp = new XpSystem();
             Assert.AreEqual(1, xp.Level);
-            Assert.AreEqual(6, xp.XpToNext);
+            Assert.AreEqual(8, xp.XpToNext);
         }
 
         [Test]
@@ -26,7 +26,7 @@ namespace RiftSurvivors.Tests
         public void CrossingThresholdLevelsUpAndCarriesRemainder()
         {
             var xp = new XpSystem();
-            Assert.IsTrue(xp.Add(8));
+            Assert.IsTrue(xp.Add(10));
             Assert.AreEqual(2, xp.Level);
             Assert.AreEqual(2, xp.Xp);
             Assert.AreEqual(1, xp.PendingLevelUps);
@@ -36,7 +36,7 @@ namespace RiftSurvivors.Tests
         public void LargeAddGrantsMultipleLevels()
         {
             var xp = new XpSystem();
-            xp.Add(6 + 11 + 16);
+            xp.Add(8 + 15 + 22);
             Assert.AreEqual(4, xp.Level);
             Assert.AreEqual(3, xp.PendingLevelUps);
         }
@@ -45,7 +45,7 @@ namespace RiftSurvivors.Tests
         public void ConsumeLevelUpDecrements()
         {
             var xp = new XpSystem();
-            xp.Add(6);
+            xp.Add(8);
             xp.ConsumeLevelUp();
             Assert.AreEqual(0, xp.PendingLevelUps);
         }
@@ -54,7 +54,7 @@ namespace RiftSurvivors.Tests
         public void ProgressIsFraction()
         {
             var xp = new XpSystem();
-            xp.Add(3);
+            xp.Add(4);
             Assert.AreEqual(0.5f, xp.Progress, 0.001f);
         }
     }

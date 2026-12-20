@@ -28,7 +28,10 @@ namespace RiftSurvivors.Systems
         public List<string> OwnedWeaponIds = new List<string>();
         public Dictionary<string, int> WeaponLevels = new Dictionary<string, int>();
         public List<string> OwnedItemIds = new List<string>();
+        public Dictionary<string, int> StatPicks = new Dictionary<string, int>();
         public int MaxWeapons = 5;
+        public int MaxItemCopies = 3;
+        public int MaxStatPicks = 4;
     }
 
     /// <summary>Builds mixed level-up offers: new weapon / weapon level / item / stat. Pure logic.</summary>
@@ -60,13 +63,17 @@ namespace RiftSurvivors.Systems
                 candidates.Add(new Offer
                 {
                     Type = OfferType.WeaponLevel, Id = id, Name = w.NameAt(level + 1),
-                    Description = w.Name + " level " + (level + 1), Rarity = UpgradeRarity.Common, Weight = 14
+                    Description = w.Name + " level " + (level + 1), Rarity = UpgradeRarity.Common, Weight = 10
                 });
             }
 
             foreach (ItemDefinition item in ItemDatabase.All)
             {
                 if (IsBanished(banished, item.Id)) continue;
+                int copies = 0;
+                foreach (string owned in ctx.OwnedItemIds)
+                    if (owned == item.Id) copies++;
+                if (copies >= ctx.MaxItemCopies) continue;
                 candidates.Add(new Offer
                 {
                     Type = OfferType.Item, Id = item.Id, Name = item.Name, Description = item.Description,
@@ -76,10 +83,11 @@ namespace RiftSurvivors.Systems
 
             foreach (Upgrade stat in statPool.Roll(rng, 3))
             {
+                if (ctx.StatPicks.TryGetValue(stat.Id, out int picks) && picks >= ctx.MaxStatPicks) continue;
                 candidates.Add(new Offer
                 {
                     Type = OfferType.Stat, Id = stat.Id, Name = stat.Name, Description = stat.Description,
-                    Rarity = stat.Rarity, Weight = 9
+                    Rarity = stat.Rarity, Weight = 8
                 });
             }
 

@@ -56,6 +56,7 @@ namespace RiftSurvivors.Gameplay
         MetaProgression _meta;
         List<Offer> _currentOffers;
         readonly List<string> _banished = new List<string>();
+        readonly Dictionary<string, int> _statPicks = new Dictionary<string, int>();
         int _rerolls;
         int _banishes;
         int _characterIndex;
@@ -74,6 +75,14 @@ namespace RiftSurvivors.Gameplay
         float _elapsed;
         int _lastSilverEarned;
         List<QuestDefinition> _lastQuests = new List<QuestDefinition>();
+
+        UiScreen _menuScreen = UiScreen.Main;
+        int _mainIndex;
+        int _weaponIndex;
+        int _tomeIndex;
+        int _settingsIndex;
+        string _startingWeaponId = "bolter";
+        PixelStage _pixelStage;
 
         enum PickupType
         {
@@ -106,7 +115,7 @@ namespace RiftSurvivors.Gameplay
 
         // -------------------------------------------------------------- setup
 
-        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig, TerrainBuilder terrain)
+        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig, TerrainBuilder terrain, PixelStage pixelStage)
         {
             I = this;
             Camera = cam;
@@ -114,6 +123,7 @@ namespace RiftSurvivors.Gameplay
             _audio = audio;
             _cameraRig = cameraRig;
             _terrain = terrain;
+            _pixelStage = pixelStage;
 
             _enemiesRoot = new GameObject("Enemies").transform;
             _projectilesRoot = new GameObject("Projectiles").transform;
@@ -133,6 +143,8 @@ namespace RiftSurvivors.Gameplay
             _best = PlayerPrefs.GetInt("RiftSurvivors.BestKills", 0);
             _damageNumbers = DamageNumbers.Create(transform);
             SpawnProps();
+            GameSettings.Load();
+            GameSettings.Apply(_audio, _pixelStage);
             EnterMenu();
         }
 
@@ -160,7 +172,9 @@ namespace RiftSurvivors.Gameplay
             Current = State.Menu;
             Time.timeScale = 1f;
             if (_cameraRig != null) _cameraRig.Target = null;
+            _menuScreen = UiScreen.Main;
             _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[_characterIndex].Name);
+            _hud.SetMainSelection(_mainIndex);
         }
 
         void StartRun()
@@ -172,6 +186,7 @@ namespace RiftSurvivors.Gameplay
             _elapsed = 0f;
             _killsSinceChest = 0;
             _banished.Clear();
+            _statPicks.Clear();
             _rerolls = 1;
             _banishes = 1;
             _runState = new RunState(System.Environment.TickCount);
@@ -184,7 +199,8 @@ namespace RiftSurvivors.Gameplay
             Player.Died += OnPlayerDied;
             Player.EquipCharacter(CharacterDatabase.All[_characterIndex],
                 _meta.Data.TomeMight, _meta.Data.TomeVitality, _meta.Data.TomeHaste);
-            Player.AddWeapon(WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)]);
+            WeaponDefinition startingWeapon = WeaponDatabase.Get(_startingWeaponId) ?? WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)];
+            Player.AddWeapon(startingWeapon);
 
             Current = State.Playing;
             Time.timeScale = 1f;
@@ -217,6 +233,11 @@ namespace RiftSurvivors.Gameplay
                     break;
                 case State.Paused:
                     if (Pressed(k => k.escapeKey.wasPressedThisFrame)) Resume();
+                    else if (Pressed(k => k.qKey.wasPressedThisFrame))
+                    {
+                        _hud.HidePause();
+                        EnterMenu();
+                    }
                     break;
                 case State.GameOver:
                     HandleGameOverInput();
@@ -234,30 +255,121 @@ namespace RiftSurvivors.Gameplay
         {
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
-            for (int i = 0; i < CharacterDatabase.All.Count && i < 8; i++)
+            bool up = kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame;
+            bool down = kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame;
+            bool left = kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame;
+            bool right = kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
+            bool enter = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame;
+            bool esc = kb.escapeKey.wasPressedThisFrame;
+
+            switch (_menuScreen)
             {
-                if (kb[DigitKey(i)].wasPressedThisFrame)
-                {
-                    _characterIndex = i;
-                    _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[i].Name);
-                    _audio.Play("pickup", 0.3f);
-                }
+                case UiScreen.Characters: HandleCharacterScreen(up, down, left, right, enter, esc); break;
+                case UiScreen.Tomes: HandleTomeScreen(up, down, enter, esc); break;
+                case UiScreen.Quests: if (esc) ShowMenuScreen(UiScreen.Main); break;
+                case UiScreen.Settings: HandleSettingsScreen(up, down, left, right, enter, esc); break;
+                default: HandleMainScreen(up, down, enter); break;
             }
-            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
-                StartRun();
         }
 
-        static Key DigitKey(int i) => i switch
+        void HandleMainScreen(bool up, bool down, bool enter)
         {
-            0 => Key.Digit1,
-            1 => Key.Digit2,
-            2 => Key.Digit3,
-            3 => Key.Digit4,
-            4 => Key.Digit5,
-            5 => Key.Digit6,
-            6 => Key.Digit7,
-            _ => Key.Digit8
-        };
+            const int count = 6;
+            if (up || down)
+            {
+                _mainIndex = (_mainIndex + (down ? 1 : count - 1)) % count;
+                _hud.SetMainSelection(_mainIndex);
+                PlayAudio("pickup", 0.15f);
+            }
+            if (!enter) return;
+            PlayAudio("levelup", 0.2f);
+            switch (_mainIndex)
+            {
+                case 0: StartRun(); break;
+                case 1: ShowMenuScreen(UiScreen.Characters); break;
+                case 2: ShowMenuScreen(UiScreen.Tomes); break;
+                case 3: ShowMenuScreen(UiScreen.Quests); break;
+                case 4: ShowMenuScreen(UiScreen.Settings); break;
+                default: Application.Quit(); break;
+            }
+        }
+
+        void HandleCharacterScreen(bool up, bool down, bool left, bool right, bool enter, bool esc)
+        {
+            int charCount = CharacterDatabase.All.Count;
+            int weaponCount = WeaponDatabase.All.Count;
+            if (up) _characterIndex = (_characterIndex + charCount - 1) % charCount;
+            if (down) _characterIndex = (_characterIndex + 1) % charCount;
+            if (left) _weaponIndex = (_weaponIndex + weaponCount - 1) % weaponCount;
+            if (right) _weaponIndex = (_weaponIndex + 1) % weaponCount;
+            if (up || down || left || right)
+            {
+                _startingWeaponId = WeaponDatabase.All[_weaponIndex].Id;
+                _hud.RefreshCharacters(_characterIndex, _weaponIndex, WeaponDatabase.All);
+                PlayAudio("pickup", 0.15f);
+            }
+            if (enter || esc) ShowMenuScreen(UiScreen.Main);
+        }
+
+        void HandleTomeScreen(bool up, bool down, bool enter, bool esc)
+        {
+            if (up) _tomeIndex = (_tomeIndex + 2) % 3;
+            if (down) _tomeIndex = (_tomeIndex + 1) % 3;
+            if (up || down) _hud.RefreshTomes(_meta, _tomeIndex);
+            if (enter && _meta.BuyTome(_tomeIndex))
+            {
+                _meta.Save();
+                PlayAudio("levelup", 0.5f);
+                _hud.RefreshTomes(_meta, _tomeIndex);
+            }
+            if (esc) ShowMenuScreen(UiScreen.Main);
+        }
+
+        void HandleSettingsScreen(bool up, bool down, bool left, bool right, bool enter, bool esc)
+        {
+            int count = GameSettings.Labels.Length;
+            if (up) _settingsIndex = (_settingsIndex + count - 1) % count;
+            if (down) _settingsIndex = (_settingsIndex + 1) % count;
+
+            bool changed = false;
+            if (left) changed = GameSettings.Adjust(_settingsIndex, -1);
+            if (right) changed = GameSettings.Adjust(_settingsIndex, 1);
+            if (enter && _settingsIndex == 4) changed = GameSettings.Adjust(4, 1);
+
+            if (up || down || changed) _hud.RefreshSettings(_settingsIndex);
+            if (changed)
+            {
+                GameSettings.Save();
+                GameSettings.Apply(_audio, _pixelStage);
+                PlayAudio("pickup", 0.2f);
+            }
+            if (esc) ShowMenuScreen(UiScreen.Main);
+        }
+
+        void ShowMenuScreen(UiScreen screen)
+        {
+            _menuScreen = screen;
+            _hud.ShowScreen(screen);
+            switch (screen)
+            {
+                case UiScreen.Main:
+                    _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[_characterIndex].Name);
+                    _hud.SetMainSelection(_mainIndex);
+                    break;
+                case UiScreen.Characters:
+                    _hud.RefreshCharacters(_characterIndex, _weaponIndex, WeaponDatabase.All);
+                    break;
+                case UiScreen.Tomes:
+                    _hud.RefreshTomes(_meta, _tomeIndex);
+                    break;
+                case UiScreen.Quests:
+                    _hud.RefreshQuests(_meta);
+                    break;
+                case UiScreen.Settings:
+                    _hud.RefreshSettings(_settingsIndex);
+                    break;
+            }
+        }
 
         void TickPlaying(float dt)
         {
@@ -751,7 +863,7 @@ namespace RiftSurvivors.Gameplay
             if (Player == null) return;
             pos = RiftSurvivors.Visuals.TerrainField.Snap(pos) + Vector3.up * 0.6f;
             Enemy enemy = Enemy.Create(_enemiesRoot, this, kind, pos, Player.transform, _wave.HpScale, _wave.SpeedScale);
-            if (kind != EnemyKind.Golem && _wave.Elapsed > 20f && Random.value < 0.08f) enemy.MakeElite();
+            if (kind != EnemyKind.Golem && _wave.Elapsed > 15f && Random.value < 0.10f) enemy.MakeElite();
             enemy.Killed += OnEnemyKilled;
             _enemies.Add(enemy);
         }
@@ -786,7 +898,7 @@ namespace RiftSurvivors.Gameplay
             if (loot < 0.05f) SpawnPickup(pos, PickupType.Silver);
             else if (loot < 0.07f) SpawnPickup(pos, PickupType.Heart);
 
-            if (++_killsSinceChest >= 30)
+            if (++_killsSinceChest >= 50)
             {
                 _killsSinceChest = 0;
                 SpawnPickup(pos + Vector3.up, PickupType.Chest);
@@ -934,6 +1046,7 @@ namespace RiftSurvivors.Gameplay
                 ctx.WeaponLevels[weapon.Def.Id] = weapon.Level;
             }
             foreach (ItemDefinition item in Player.Items) ctx.OwnedItemIds.Add(item.Id);
+            foreach (KeyValuePair<string, int> pair in _statPicks) ctx.StatPicks[pair.Key] = pair.Value;
             return ctx;
         }
 
@@ -1016,6 +1129,8 @@ namespace RiftSurvivors.Gameplay
                     break;
                 case OfferType.Stat:
                     Player.AddStatUpgrade(offer.Id);
+                    _statPicks.TryGetValue(offer.Id, out int picks);
+                    _statPicks[offer.Id] = picks + 1;
                     break;
             }
             _hud.SetWeapons(Player.Weapons);

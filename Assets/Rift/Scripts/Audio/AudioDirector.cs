@@ -14,6 +14,7 @@ namespace RiftSurvivors.Audio
         readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
         AudioSource _sfx;
         AudioSource _music;
+        float _sfxVolume = 1f;
 
         void Awake()
         {
@@ -40,11 +41,10 @@ namespace RiftSurvivors.Audio
         {
             if (!_clips.TryGetValue(name, out AudioClip clip) || clip == null) return;
             _sfx.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
-            _sfx.PlayOneShot(clip, Mathf.Clamp01(volume));
+            _sfx.PlayOneShot(clip, Mathf.Clamp01(volume) * _sfxVolume);
         }
 
-        public void PlayMusic()
-        {
+        public void PlayMusic()        {
             if (_music.clip != null && !_music.isPlaying) _music.Play();
         }
 
@@ -52,5 +52,9 @@ namespace RiftSurvivors.Audio
         {
             _music.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
         }
+
+        public void SetMusicVolume(float volume) => _music.volume = Mathf.Clamp01(volume);
+
+        public void SetSfxVolume(float volume) => _sfxVolume = Mathf.Clamp01(volume);
     }
 }

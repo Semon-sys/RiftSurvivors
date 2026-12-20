@@ -38,26 +38,7 @@ namespace RiftSurvivors
             UniversalAdditionalCameraData cameraData = cam.GetUniversalAdditionalCameraData();
             cameraData.renderPostProcessing = true;
 
-            // Retro look: render the world at low resolution with point filtering, then
-            // stretch it to the screen behind a crisp UI.
-            var pixelRt = new RenderTexture(480, 270, 24)
-            {
-                filterMode = FilterMode.Point,
-                name = "PixelRT"
-            };
-            cam.targetTexture = pixelRt;
-
-            var displayGo = new GameObject("PixelDisplay", typeof(Canvas), typeof(UnityEngine.UI.RawImage));
-            var displayCanvas = displayGo.GetComponent<Canvas>();
-            displayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            displayCanvas.sortingOrder = -100;
-            var rawImage = displayGo.GetComponent<UnityEngine.UI.RawImage>();
-            rawImage.texture = pixelRt;
-            var displayRect = (RectTransform)displayGo.transform;
-            displayRect.anchorMin = Vector2.zero;
-            displayRect.anchorMax = Vector2.one;
-            displayRect.offsetMin = Vector2.zero;
-            displayRect.offsetMax = Vector2.zero;
+            PixelStage pixelStage = PixelStage.Create(cam);
 
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
@@ -93,7 +74,7 @@ namespace RiftSurvivors
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();
-            director.Initialize(cam, hud, audio, rig, terrain);
+            director.Initialize(cam, hud, audio, rig, terrain, pixelStage);
         }
     }
 }

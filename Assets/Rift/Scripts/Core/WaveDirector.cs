@@ -23,8 +23,8 @@ namespace RiftSurvivors.Core
         public int WardensSpawned { get; private set; }
 
         public int Wave => 1 + (int)(Elapsed / 25f);
-        public float HpScale => 1f + Elapsed / 40f;
-        public float SpeedScale => 1f + Elapsed / 110f;
+        public float HpScale => 1f + Elapsed / 35f;
+        public float SpeedScale => 1f + Elapsed / 100f;
         public float SpawnInterval => Math.Max(0.14f, 0.85f - Elapsed * 0.012f);
 
         /// <summary>Enemies spawned per spawn tick; grows as the run goes on.</summary>
