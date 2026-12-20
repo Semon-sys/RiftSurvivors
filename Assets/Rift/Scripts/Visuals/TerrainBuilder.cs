@@ -171,6 +171,7 @@ namespace RiftSurvivors.Visuals
                 trunk.transform.SetParent(tree.transform, false);
                 trunk.transform.localPosition = new Vector3(0f, 1.4f * scale, 0f);
                 trunk.transform.localScale = new Vector3(0.28f * scale, 1.4f * scale, 0.28f * scale);
+                trunk.layer = 2; // Ignore Raycast: still solid, but never blocks the camera
                 trunk.GetComponent<MeshRenderer>().material = trunkMat;
 
                 GameObject leaves = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -210,6 +211,7 @@ namespace RiftSurvivors.Visuals
                 rock.transform.rotation = Quaternion.Euler(Random.Range(-12f, 12f), Random.Range(0f, 360f), Random.Range(-12f, 12f));
                 float s = Random.Range(0.6f, 2.2f);
                 rock.transform.localScale = new Vector3(s * Random.Range(0.7f, 1.4f), s * Random.Range(0.5f, 1f), s * Random.Range(0.7f, 1.4f));
+                rock.layer = 2; // Ignore Raycast: still solid, but never blocks the camera
                 rock.GetComponent<MeshRenderer>().material = mat;
             }
         }

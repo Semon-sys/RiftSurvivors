@@ -179,6 +179,7 @@ namespace RiftSurvivors.Gameplay
             foreach (Shrine shrine in _shrines) shrine.ResetShrine();
 
             Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f));
+            if (_cameraRig != null) _cameraRig.Target = Player.transform;
             Player.HpChanged += OnHpChanged;
             Player.Died += OnPlayerDied;
             Player.EquipCharacter(CharacterDatabase.All[_characterIndex],

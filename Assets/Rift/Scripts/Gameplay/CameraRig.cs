@@ -52,9 +52,12 @@ namespace RiftSurvivors.Gameplay
             Quaternion rotation = Quaternion.Euler(Pitch, Yaw, 0f);
             Vector3 desired = pivot - rotation * Vector3.forward * Distance;
 
-            // Pull in only for static geometry; dynamic objects (player, enemies) sit on the Ignore Raycast layer.
+            // Pull in only for static geometry; dynamic objects sit on the Ignore Raycast layer.
             if (Physics.Linecast(pivot, desired, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                desired = pivot - rotation * Vector3.forward * Mathf.Max(1.5f, (hit.point - pivot).magnitude - 0.3f);
+            {
+                float allowed = Mathf.Clamp((hit.point - pivot).magnitude - 0.35f, 4f, Distance);
+                desired = pivot - rotation * Vector3.forward * allowed;
+            }
 
             if (!_initialized)
             {
