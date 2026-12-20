@@ -52,6 +52,7 @@ namespace RiftSurvivors.Gameplay
             _target = target;
             Kind = kind;
             _phase = Random.value * 10f;
+            gameObject.layer = 2; // Ignore Raycast: camera and ground checks treat enemies as dynamic
 
             string modelName;
             float modelScale;
@@ -216,7 +217,7 @@ namespace RiftSurvivors.Gameplay
         bool IsGrounded()
         {
             Vector3 origin = transform.position + Vector3.up * 0.6f;
-            return Physics.Raycast(origin, Vector3.down, Radius + 0.9f, ~0, QueryTriggerInteraction.Ignore);
+            return Physics.Raycast(origin, Vector3.down, Radius + 0.9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>Turns this enemy into an elite: tougher, faster, gold-tinted, worth more XP.</summary>

@@ -17,6 +17,7 @@ namespace RiftSurvivors.UI
         GameObject _hud;
         GameObject _offers;
         GameObject _gameOver;
+        GameObject _pause;
 
         Text _kills;
         Text _best;
@@ -72,6 +73,7 @@ namespace RiftSurvivors.UI
             BuildMenu(root);
             BuildOffers(root);
             BuildGameOver(root);
+            BuildPause(root);
         }
 
         // ---------------------------------------------------------------- HUD
@@ -219,12 +221,31 @@ namespace RiftSurvivors.UI
 
         // ------------------------------------------------------------ public API
 
+        void BuildPause(Transform root)
+        {
+            _pause = MakeRect("PauseRoot", root).gameObject;
+            Stretch((RectTransform)_pause.transform);
+            _pause.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+
+            var title = MakeText(_pause.transform, "PauseTitle", Spaced("PAUSED"), 90, Color.white, TextAnchor.MiddleCenter);
+            Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1200, 120));
+            AddGlow(title, Palette.Cyan);
+
+            var hint = MakeText(_pause.transform, "PauseHint", "ESC  RESUME", 30, Palette.Cyan, TextAnchor.MiddleCenter);
+            Anchor((RectTransform)hint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -70), new Vector2(800, 40));
+        }
+
+        public void ShowPause() => _pause.SetActive(true);
+
+        public void HidePause() => _pause.SetActive(false);
+
         public void ShowMenu(int best, int silver, string characterName)
         {
             _menu.SetActive(true);
             _hud.SetActive(false);
             _offers.SetActive(false);
             _gameOver.SetActive(false);
+            _pause.SetActive(false);
             _menuBest.text = "BEST KILLS " + best.ToString("D3");
             _menuSilver.text = "SILVER " + silver.ToString("D3");
             _menuCharacter.text = characterName + "  [1-4] SELECT";
@@ -236,6 +257,7 @@ namespace RiftSurvivors.UI
             _hud.SetActive(true);
             _offers.SetActive(false);
             _gameOver.SetActive(false);
+            _pause.SetActive(false);
         }
 
         public void SetKills(int kills) => _kills.text = "KILLS " + kills.ToString("D3");

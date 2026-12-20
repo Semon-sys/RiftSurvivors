@@ -5,10 +5,19 @@ using Random = UnityEngine.Random;
 
 namespace RiftSurvivors.Visuals
 {
-    /// <summary>Builds the heightfield mesh, the forest, rocks and neon crystals from code.</summary>
+    public enum BiomeId
+    {
+        VerdantRuins,
+        CrystalCanyon,
+        AshenWastes
+    }
+
+    /// <summary>Builds the heightfield mesh, the forest, rocks and neon crystals from code. Rebuilds per biome.</summary>
     public sealed class TerrainBuilder : MonoBehaviour
     {
         const int Resolution = 128;
+
+        public BiomeId Biome { get; private set; } = BiomeId.VerdantRuins;
 
         public static TerrainBuilder Create(Transform parent)
         {
@@ -19,6 +28,16 @@ namespace RiftSurvivors.Visuals
             return builder;
         }
 
+        /// <summary>Rebuilds the world dressing in a biome (same heightfield).</summary>
+        public void SetBiome(BiomeId biome)
+        {
+            if (biome == Biome && transform.childCount > 0) return;
+            Biome = biome;
+            for (int i = transform.childCount - 1; i >= 0; i--)
+                Destroy(transform.GetChild(i).gameObject);
+            Build();
+        }
+
         void Build()
         {
             BuildTerrainMesh();
@@ -26,6 +45,20 @@ namespace RiftSurvivors.Visuals
             ScatterRocks();
             ScatterCrystals();
         }
+
+        Color GroundColor => Biome switch
+        {
+            BiomeId.CrystalCanyon => new Color(0.09f, 0.05f, 0.11f),
+            BiomeId.AshenWastes => new Color(0.10f, 0.05f, 0.05f),
+            _ => new Color(0.055f, 0.10f, 0.095f)
+        };
+
+        Color RockColor => Biome switch
+        {
+            BiomeId.CrystalCanyon => new Color(0.16f, 0.06f, 0.14f),
+            BiomeId.AshenWastes => new Color(0.12f, 0.10f, 0.10f),
+            _ => new Color(0.10f, 0.085f, 0.15f)
+        };
 
         void BuildTerrainMesh()
         {
@@ -77,8 +110,8 @@ namespace RiftSurvivors.Visuals
             var renderer = terrainGo.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[]
             {
-                PrimitiveFactory.Material(new Color(0.055f, 0.10f, 0.095f)),
-                PrimitiveFactory.Material(new Color(0.10f, 0.085f, 0.15f))
+                PrimitiveFactory.Material(GroundColor),
+                PrimitiveFactory.Material(RockColor)
             };
             terrainGo.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
@@ -87,11 +120,37 @@ namespace RiftSurvivors.Visuals
         {
             var root = new GameObject("Forest").transform;
             root.SetParent(transform, false);
-            var trunkMat = PrimitiveFactory.Material(new Color(0.10f, 0.07f, 0.06f));
-            var leafMat = PrimitiveFactory.Material(new Color(0.10f, 0.45f, 0.16f), 0.35f);
-            var leafMat2 = PrimitiveFactory.Material(new Color(0.24f, 0.65f, 0.20f), 0.55f);
 
-            const int count = 160;
+            Color trunkColor;
+            Color leafColor;
+            Color topColor;
+            int count;
+            switch (Biome)
+            {
+                case BiomeId.CrystalCanyon:
+                    trunkColor = new Color(0.08f, 0.05f, 0.10f);
+                    leafColor = new Color(0.30f, 0.12f, 0.45f);
+                    topColor = new Color(0.55f, 0.25f, 0.75f);
+                    count = 70;
+                    break;
+                case BiomeId.AshenWastes:
+                    trunkColor = new Color(0.05f, 0.04f, 0.04f);
+                    leafColor = new Color(0.35f, 0.10f, 0.08f);
+                    topColor = new Color(0.60f, 0.20f, 0.12f);
+                    count = 40;
+                    break;
+                default:
+                    trunkColor = new Color(0.10f, 0.07f, 0.06f);
+                    leafColor = new Color(0.10f, 0.45f, 0.16f);
+                    topColor = new Color(0.24f, 0.65f, 0.20f);
+                    count = 160;
+                    break;
+            }
+
+            var trunkMat = PrimitiveFactory.Material(trunkColor);
+            var leafMat = PrimitiveFactory.Material(leafColor, 0.35f);
+            var leafMat2 = PrimitiveFactory.Material(topColor, 0.55f);
+
             for (int i = 0; i < count; i++)
             {
                 float x = Random.Range(-52f, 52f);
@@ -137,7 +196,8 @@ namespace RiftSurvivors.Visuals
             var root = new GameObject("Rocks").transform;
             root.SetParent(transform, false);
             var mat = PrimitiveFactory.Material(new Color(0.16f, 0.14f, 0.20f));
-            for (int i = 0; i < 70; i++)
+            int count = Biome == BiomeId.AshenWastes ? 90 : 70;
+            for (int i = 0; i < count; i++)
             {
                 float x = Random.Range(-52f, 52f);
                 float z = Random.Range(-52f, 52f);
@@ -158,12 +218,35 @@ namespace RiftSurvivors.Visuals
         {
             var root = new GameObject("Crystals").transform;
             root.SetParent(transform, false);
-            var cyan = PrimitiveFactory.Material(new Color(0.15f, 0.9f, 1f), 2.2f);
-            var magenta = PrimitiveFactory.Material(new Color(1f, 0.2f, 0.8f), 2.2f);
-            for (int i = 0; i < 40; i++)
+
+            Color first;
+            Color second;
+            int count;
+            switch (Biome)
+            {
+                case BiomeId.CrystalCanyon:
+                    first = new Color(1f, 0.2f, 0.8f);
+                    second = new Color(1f, 0.7f, 0.15f);
+                    count = 95;
+                    break;
+                case BiomeId.AshenWastes:
+                    first = new Color(1f, 0.25f, 0.2f);
+                    second = new Color(1f, 0.55f, 0.1f);
+                    count = 60;
+                    break;
+                default:
+                    first = new Color(0.15f, 0.9f, 1f);
+                    second = new Color(1f, 0.2f, 0.8f);
+                    count = 40;
+                    break;
+            }
+
+            var matA = PrimitiveFactory.Material(first, 2.2f);
+            var matB = PrimitiveFactory.Material(second, 2.2f);
+            for (int i = 0; i < count; i++)
             {
                 float angle = Random.Range(0f, Mathf.PI * 2f);
-                float radius = Random.Range(26f, 48f);
+                float radius = Random.Range(24f, 48f);
                 float x = Mathf.Cos(angle) * radius;
                 float z = Mathf.Sin(angle) * radius;
                 float h = TerrainField.HeightAt(x, z);
@@ -174,7 +257,7 @@ namespace RiftSurvivors.Visuals
                 crystal.transform.rotation = Quaternion.Euler(Random.Range(-18f, 18f), Random.Range(0f, 360f), Random.Range(-18f, 18f));
                 crystal.transform.localScale = new Vector3(Random.Range(0.25f, 0.6f), Random.Range(2f, 5f), Random.Range(0.25f, 0.6f));
                 Destroy(crystal.GetComponent<Collider>());
-                crystal.GetComponent<MeshRenderer>().material = Random.value > 0.5f ? cyan : magenta;
+                crystal.GetComponent<MeshRenderer>().material = Random.value > 0.5f ? matA : matB;
             }
         }
     }

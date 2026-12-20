@@ -5,17 +5,20 @@ namespace RiftSurvivors.Gameplay
 {
     /// <summary>
     /// Smooth follow camera you can move yourself: right-drag to orbit,
-    /// scroll to zoom, Q/E to rotate. Pulls in when terrain blocks the view.
+    /// scroll to zoom, Q/E to rotate. Only terrain/static geometry can push it in.
     /// </summary>
     public sealed class CameraRig : MonoBehaviour
     {
         public Transform Target;
-        public float Distance = 12f;
+        public float Distance = 11f;
         public float MinDistance = 6f;
         public float MaxDistance = 20f;
         public float Yaw;
-        public float Pitch = 52f;
-        public float Smooth = 8f;
+        public float Pitch = 42f;
+        public float Smooth = 9f;
+
+        Vector3 _smoothedPosition;
+        bool _initialized;
 
         void Update()
         {
@@ -49,13 +52,22 @@ namespace RiftSurvivors.Gameplay
             Quaternion rotation = Quaternion.Euler(Pitch, Yaw, 0f);
             Vector3 desired = pivot - rotation * Vector3.forward * Distance;
 
-            if (Physics.Linecast(pivot, desired, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
-                desired = hit.point + hit.normal * 0.35f;
+            // Pull in only for static geometry; dynamic objects (player, enemies) sit on the Ignore Raycast layer.
+            if (Physics.Linecast(pivot, desired, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                desired = pivot - rotation * Vector3.forward * Mathf.Max(1.5f, (hit.point - pivot).magnitude - 0.3f);
+
+            if (!_initialized)
+            {
+                _smoothedPosition = desired;
+                _initialized = true;
+            }
 
             float t = 1f - Mathf.Exp(-Smooth * Time.unscaledDeltaTime);
-            transform.position = Vector3.Lerp(transform.position, desired, t);
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(pivot - transform.position), t);
-            transform.position += Fx.Juice.TickShake(Time.unscaledDeltaTime);
+            _smoothedPosition = Vector3.Lerp(_smoothedPosition, desired, t);
+
+            transform.position = _smoothedPosition + Fx.Juice.TickShake(Time.unscaledDeltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation,
+                Quaternion.LookRotation(pivot - _smoothedPosition), t);
         }
     }
 }

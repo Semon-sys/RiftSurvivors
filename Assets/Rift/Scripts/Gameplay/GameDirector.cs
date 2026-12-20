@@ -5,6 +5,7 @@ using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using RiftSurvivors.UI;
+using RiftSurvivors.Visuals;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Random = UnityEngine.Random;
@@ -22,7 +23,8 @@ namespace RiftSurvivors.Gameplay
             Menu,
             Playing,
             LevelUp,
-            GameOver
+            GameOver,
+            Paused
         }
 
         public static GameDirector I { get; private set; }
@@ -36,6 +38,9 @@ namespace RiftSurvivors.Gameplay
         Hud _hud;
         AudioDirector _audio;
         CameraRig _cameraRig;
+        TerrainBuilder _terrain;
+        DamageNumbers _damageNumbers;
+        readonly System.Collections.Generic.List<Shrine> _shrines = new System.Collections.Generic.List<Shrine>();
         Transform _enemiesRoot;
         Transform _projectilesRoot;
 
@@ -101,13 +106,14 @@ namespace RiftSurvivors.Gameplay
 
         // -------------------------------------------------------------- setup
 
-        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig)
+        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig, TerrainBuilder terrain)
         {
             I = this;
             Camera = cam;
             _hud = hud;
             _audio = audio;
             _cameraRig = cameraRig;
+            _terrain = terrain;
 
             _enemiesRoot = new GameObject("Enemies").transform;
             _projectilesRoot = new GameObject("Projectiles").transform;
@@ -125,7 +131,27 @@ namespace RiftSurvivors.Gameplay
             _chestMat = PrimitiveFactory.Material(Palette.Amber, 2.4f);
 
             _best = PlayerPrefs.GetInt("RiftSurvivors.BestKills", 0);
+            _damageNumbers = DamageNumbers.Create(transform);
+            SpawnProps();
             EnterMenu();
+        }
+
+        void SpawnProps()
+        {
+            var propsRoot = new GameObject("Props").transform;
+            for (int i = 0; i < 5; i++)
+            {
+                float angle = (i * 72f + 20f) * Mathf.Deg2Rad;
+                float radius = 13f + (i % 3) * 4f;
+                Vector3 pos = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                JumpPad.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), propsRoot);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = (i * 120f + 60f) * Mathf.Deg2Rad;
+                Vector3 pos = new Vector3(Mathf.Cos(angle) * 19f, 0f, Mathf.Sin(angle) * 19f);
+                _shrines.Add(Shrine.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), propsRoot));
+            }
         }
 
         void EnterMenu()
@@ -149,6 +175,8 @@ namespace RiftSurvivors.Gameplay
             _rerolls = 1;
             _banishes = 1;
             _runState = new RunState(System.Environment.TickCount);
+            if (_terrain != null) _terrain.SetBiome((BiomeId)(Mathf.Abs(_runState.Seed) % 3));
+            foreach (Shrine shrine in _shrines) shrine.ResetShrine();
 
             Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f));
             Player.HpChanged += OnHpChanged;
@@ -185,6 +213,9 @@ namespace RiftSurvivors.Gameplay
                     break;
                 case State.LevelUp:
                     HandleOfferInput();
+                    break;
+                case State.Paused:
+                    if (Pressed(k => k.escapeKey.wasPressedThisFrame)) Resume();
                     break;
                 case State.GameOver:
                     HandleGameOverInput();
@@ -224,6 +255,12 @@ namespace RiftSurvivors.Gameplay
 
         void TickPlaying(float dt)
         {
+            if (Pressed(k => k.escapeKey.wasPressedThisFrame))
+            {
+                Pause();
+                return;
+            }
+
             if (Juice.HitStop > 0f)
             {
                 Juice.HitStop -= Time.unscaledDeltaTime;
@@ -362,8 +399,10 @@ namespace RiftSurvivors.Gameplay
         {
             if (enemy == null) return;
             Vector3 pos = enemy.transform.position;
+            float radius = enemy.Radius;
             bool killed = enemy.TakeDamage(damage, direction, crit);
-            CombatFx.SpawnImpact(pos + Vector3.up * enemy.Radius, crit ? Palette.Amber : Color.white, crit ? 1.4f : 1f);
+            _damageNumbers?.Show(pos + Vector3.up * (radius + 0.6f), Mathf.RoundToInt(damage), crit);
+            CombatFx.SpawnImpact(pos + Vector3.up * radius, crit ? Palette.Amber : Color.white, crit ? 1.4f : 1f);
 
             if (Player != null)
             {
@@ -523,8 +562,9 @@ namespace RiftSurvivors.Gameplay
 
         void TickContact()
         {
-            if (Player == null) return;
-            Vector3 p = Player.transform.position;
+            PlayerController player = Player;
+            if (player == null) return;
+            Vector3 p = player.transform.position;
             for (int i = 0; i < _enemies.Count; i++)
             {
                 Enemy e = _enemies[i];
@@ -533,7 +573,8 @@ namespace RiftSurvivors.Gameplay
                 float vertical = Mathf.Abs(to.y);
                 to.y = 0f;
                 float radius = e.Radius + 0.5f;
-                if (vertical < 2f && to.sqrMagnitude <= radius * radius) Player.Damage(1, e.transform.position);
+                if (vertical < 2f && to.sqrMagnitude <= radius * radius) player.Damage(1, e.transform.position);
+                if (player == null) return; // died from that hit
             }
         }
 
@@ -591,6 +632,22 @@ namespace RiftSurvivors.Gameplay
         void RefreshGameOver()
         {
             _hud.ShowGameOver(_kills, _best, _wave.Wave, _elapsed, _lastSilverEarned, _lastQuests, _meta);
+        }
+
+        void Pause()
+        {
+            if (Current != State.Playing) return;
+            Current = State.Paused;
+            Time.timeScale = 0f;
+            _hud.ShowPause();
+        }
+
+        void Resume()
+        {
+            if (Current != State.Paused) return;
+            Current = State.Playing;
+            Time.timeScale = 1f;
+            _hud.HidePause();
         }
 
         void HandleGameOverInput()
@@ -810,6 +867,15 @@ namespace RiftSurvivors.Gameplay
             OfferContext ctx = BuildOfferContext();
             List<Offer> offers = OfferSystem.Roll(_runState?.Rng ?? new System.Random(), ctx, _upgradePool, 1, _banished);
             if (offers.Count > 0) ApplyOffer(offers[0]);
+        }
+
+        public void GrantShrineReward(Vector3 pos)
+        {
+            GrantChest();
+            Player?.Heal(1);
+            CombatFx.SpawnNova(pos, 4f, Palette.Magenta);
+            PlayAudio("levelup", 0.8f);
+            Juice.AddShake(0.2f);
         }
 
         // ---------------------------------------------------------- offers

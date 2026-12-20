@@ -34,6 +34,8 @@ Survive waves of chasers, swarms, brutes and the ring-firing **Warden**. Collect
 - **Characters** - Knight, Ranger, Mage and Berserker with different stats (pick with 1-4 on the menu)
 - **Meta progression** - Silver persists between runs and buys permanent Might/Vitality/Haste tome upgrades on the summary screen
 - **Quests** - six quests tracked across runs, each paying Silver once
+- **World** - three biome variants rebuilt each run (Verdant Ruins / Crystal Canyon / Ashen Wastes), jump pads you can launch off, and upgrade shrines scattered on the map
+- **Camera & UI** - orbit/zoom follow camera with terrain-aware collision, floating damage numbers, pause menu (Esc)
 
 ## Architecture
 

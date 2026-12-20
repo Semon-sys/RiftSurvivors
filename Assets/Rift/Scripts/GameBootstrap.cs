@@ -46,7 +46,7 @@ namespace RiftSurvivors
             light.shadows = LightShadows.Soft;
             lightGo.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
 
-            TerrainBuilder.Create(transform);
+            TerrainBuilder terrain = TerrainBuilder.Create(transform);
 
             var volumeGo = new GameObject("PostProcessing");
             var volume = volumeGo.AddComponent<Volume>();
@@ -72,7 +72,7 @@ namespace RiftSurvivors
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();
-            director.Initialize(cam, hud, audio, rig);
+            director.Initialize(cam, hud, audio, rig, terrain);
         }
     }
 }

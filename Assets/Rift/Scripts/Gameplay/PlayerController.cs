@@ -62,6 +62,7 @@ namespace RiftSurvivors.Gameplay
         {
             _director = director;
             _camera = director.Camera.transform;
+            gameObject.layer = 2; // Ignore Raycast: keeps the camera collision off the player
             BaseStats = new PlayerStats();
             Character = CharacterDatabase.Get("knight");
             Stats = StatPipeline.Compute(BaseStats, Character, Items);
@@ -194,8 +195,15 @@ namespace RiftSurvivors.Gameplay
                 }
             }
 
-            if (_moveInput.sqrMagnitude > 0.01f)
-                _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(_moveInput), 14f * dt);
+            Vector3 facing = _moveInput;
+            if (facing.sqrMagnitude < 0.01f)
+            {
+                Enemy nearest = _director.FindNearestEnemy(transform.position, 20f);
+                if (nearest != null) facing = nearest.transform.position - transform.position;
+            }
+            facing.y = 0f;
+            if (facing.sqrMagnitude > 0.01f)
+                _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(facing), 14f * dt);
 
             if (_animator != null)
             {
@@ -230,7 +238,7 @@ namespace RiftSurvivors.Gameplay
         void UpdateGrounded()
         {
             Vector3 origin = transform.position + Vector3.up * 0.15f;
-            _grounded = Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.42f, ~0, QueryTriggerInteraction.Ignore)
+            _grounded = Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.42f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                          && hit.rigidbody == null;
         }
 
@@ -260,6 +268,15 @@ namespace RiftSurvivors.Gameplay
         public void PlayAttack()
         {
             if (_animator != null) _animator.SetTrigger("Attack");
+        }
+
+        /// <summary>Overrides velocity, e.g. from a jump pad.</summary>
+        public void Launch(Vector3 velocity)
+        {
+            if (_rb == null) return;
+            _rb.linearVelocity = velocity;
+            _grounded = false;
+            _coyote = 0f;
         }
 
         public void Damage(int amount, Vector3 source)
