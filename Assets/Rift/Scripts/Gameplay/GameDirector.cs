@@ -224,6 +224,7 @@ namespace RiftSurvivors.Gameplay
 
             _audio.Play("shoot", 0.28f);
             Juice.AddShake(0.015f);
+            Player.PlayAttack();
         }
 
         void SpawnProjectile(Vector3 pos, Vector3 vel, float damage, int pierce, bool homing, bool crit, float size)
@@ -311,11 +312,6 @@ namespace RiftSurvivors.Gameplay
             }
 
             _hud.ShowGameOver(_kills, _best, _wave.Wave, _elapsed);
-            if (Player != null)
-            {
-                Destroy(Player.gameObject);
-                Player = null;
-            }
         }
 
         // ------------------------------------------------------------ enemies

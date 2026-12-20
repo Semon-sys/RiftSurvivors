@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace RiftSurvivors.Gameplay
 {
-    /// <summary>Third-person survivor: camera-relative WASD, dash with i-frames, auto-fire handled by the director.</summary>
+    /// <summary>Third-person survivor with a low-poly knight model: camera-relative WASD, dash, auto-fire.</summary>
     public sealed class PlayerController : MonoBehaviour
     {
         public PlayerStats Stats { get; private set; }
@@ -22,12 +22,11 @@ namespace RiftSurvivors.Gameplay
         CharacterController _cc;
         Transform _model;
         Transform _camera;
-        Material _bodyMat;
+        Animator _animator;
         float _yVel;
         float _dashTimer;
         float _invuln;
         float _regenTimer;
-        float _hurtFlash;
         bool _dead;
 
         public static PlayerController Create(GameDirector director, Vector3 position)
@@ -55,17 +54,28 @@ namespace RiftSurvivors.Gameplay
             modelGo.transform.SetParent(transform, false);
             _model = modelGo.transform;
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Hull";
-            body.transform.SetParent(_model, false);
-            body.transform.localPosition = new Vector3(0f, 0.8f, 0f);
-            body.transform.localScale = new Vector3(0.55f, 0.7f, 0.55f);
-            Destroy(body.GetComponent<Collider>());
-            _bodyMat = PrimitiveFactory.Material(Palette.Cyan, 1.4f);
-            body.GetComponent<MeshRenderer>().material = _bodyMat;
-
-            GameObject nose = PrimitiveFactory.Primitive(PrimitiveType.Cube, Vector3.zero, new Vector3(0.2f, 0.2f, 0.5f), Palette.Amber, 2f, _model);
-            nose.transform.localPosition = new Vector3(0f, 0.8f, 0.55f);
+            GameObject knightAsset = Resources.Load<GameObject>("Knight/Knight");
+            if (knightAsset != null)
+            {
+                GameObject knight = Instantiate(knightAsset, _model, false);
+                knight.transform.localPosition = Vector3.zero;
+                knight.transform.localRotation = Quaternion.identity;
+                knight.transform.localScale = Vector3.one;
+                _animator = knight.GetComponent<Animator>();
+                if (_animator == null) _animator = knight.AddComponent<Animator>();
+                _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("KnightAnimator");
+                _animator.applyRootMotion = false;
+            }
+            else
+            {
+                Debug.LogWarning("Knight model missing, using a fallback capsule.");
+                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                fallback.transform.SetParent(_model, false);
+                fallback.transform.localPosition = new Vector3(0f, 0.8f, 0f);
+                fallback.transform.localScale = new Vector3(0.55f, 0.7f, 0.55f);
+                Destroy(fallback.GetComponent<Collider>());
+                fallback.GetComponent<MeshRenderer>().material = PrimitiveFactory.Material(Palette.Cyan, 1.4f);
+            }
 
             HpChanged?.Invoke(Hp, Stats.MaxHp);
         }
@@ -118,17 +128,8 @@ namespace RiftSurvivors.Gameplay
                 }
             }
 
-            if (_hurtFlash > 0f)
-            {
-                _hurtFlash -= dt;
-                _bodyMat.SetColor("_BaseColor", Color.white);
-            }
-            else
-            {
-                _bodyMat.SetColor("_BaseColor", Palette.Cyan);
-            }
+            if (_animator != null) _animator.SetFloat("Speed", input.magnitude);
 
-            _model.localPosition = new Vector3(0f, Mathf.Sin(Time.time * 6f) * 0.05f, 0f);
             bool blink = _invuln > 0f && Mathf.Repeat(_invuln, 0.16f) < 0.08f;
             _model.gameObject.SetActive(!blink);
         }
@@ -160,12 +161,17 @@ namespace RiftSurvivors.Gameplay
             return pos;
         }
 
+        public void PlayAttack()
+        {
+            if (_animator != null) _animator.SetTrigger("Attack");
+        }
+
         public void Damage(int amount, Vector3 source)
         {
             if (_dead || _invuln > 0f || amount <= 0) return;
             Hp = Mathf.Max(0, Hp - amount);
             _invuln = 1.2f;
-            _hurtFlash = 0.15f;
+            if (_animator != null) _animator.SetTrigger("Hit");
             Vector3 push = transform.position - source;
             push.y = 0f;
             if (push.sqrMagnitude > 0.01f) _cc.Move(push.normalized * 0.8f);
@@ -174,6 +180,7 @@ namespace RiftSurvivors.Gameplay
             if (Hp <= 0)
             {
                 _dead = true;
+                if (_animator != null) _animator.SetBool("Dead", true);
                 Died?.Invoke();
             }
         }

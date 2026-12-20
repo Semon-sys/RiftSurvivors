@@ -1,11 +1,14 @@
 # RIFT SURVIVORS
 
-A 3D horde-survival roguelike for Unity 6 (URP), in the spirit of Megabonk: you auto-fire, the horde closes in, you level up and pick upgrades. Built end-to-end by an AI agent - every object is a Unity primitive, no art assets.
+A 3D horde-survival roguelike for Unity 6 (URP), in the spirit of Megabonk: you auto-fire, the horde closes in, you level up and pick upgrades. Built end-to-end by an AI agent on a procedurally generated forest/mountain world.
+
+The player is a low-poly knight by [KayKit](https://kaylousberg.itch.io/kaykit-adventurers) (CC0), with Idle / Run / Attack / Hit / Death animations driven by an AnimatorController generated from the FBX's 76 clips.
 
 ## Play
 
 - **WASD / Arrow keys** - move (camera-relative)
 - **Space / Left Shift** - dash (brief invulnerability)
+- **Right mouse drag** - orbit camera · **Scroll** - zoom · **Q / E** - rotate
 - Auto-fire locks onto the nearest enemy
 
 Survive waves of chasers, swarms, brutes and the ring-firing **Warden**. Collect lime XP shards, level up, choose one of three upgrades (keys **1/2/3**). Higher waves spawn faster and hit harder.
@@ -31,9 +34,10 @@ Assets/Rift/
     Audio/       AudioDirector
     UI/          Hud (menu, HUD, level-up cards, game over)
     GameBootstrap.cs  builds the entire scene at runtime
-  Editor/        ProjectSetup (scene + player settings)
+  Editor/        ProjectSetup (scene + player settings), KnightSetup (FBX import + AnimatorController)
   Tests/EditMode unit tests for the pure logic
   Resources/Audio/  synthesized SFX + music
+  Resources/Knight/ KayKit knight model + texture (CC0)
 ```
 
 The scene `Assets/Scenes/RiftSurvivors.unity` contains one object with `GameBootstrap`; everything else is built when you press Play.
