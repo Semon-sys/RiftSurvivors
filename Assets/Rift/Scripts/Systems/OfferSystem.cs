@@ -9,7 +9,8 @@ namespace RiftSurvivors.Systems
         NewWeapon,
         WeaponLevel,
         Item,
-        Stat
+        Stat,
+        Fallback
     }
 
     public sealed class Offer
@@ -74,6 +75,8 @@ namespace RiftSurvivors.Systems
                 foreach (string owned in ctx.OwnedItemIds)
                     if (owned == item.Id) copies++;
                 if (copies >= ctx.MaxItemCopies) continue;
+                // Integer effects (extra projectiles / pierce) cap at 2 copies regardless of MaxItemCopies.
+                if (copies >= 2 && (item.Effect == ItemEffect.Projectiles || item.Effect == ItemEffect.Pierce)) continue;
                 candidates.Add(new Offer
                 {
                     Type = OfferType.Item, Id = item.Id, Name = item.Name, Description = item.Description,
@@ -100,7 +103,27 @@ namespace RiftSurvivors.Systems
                 if (!usedIds.Add(pick.Id)) continue;
                 result.Add(pick);
             }
+
+            // Pool exhaustion: fill the remaining slots with fallback rewards so the row is never empty.
+            int target = count < 1 ? 1 : count;
+            for (int i = 0; result.Count < target; i++)
+                result.Add(FallbackOffer(i));
             return result;
+        }
+
+        static Offer FallbackOffer(int index)
+        {
+            if (index % 2 == 0)
+                return new Offer
+                {
+                    Type = OfferType.Fallback, Id = "fallback_heal", Name = "FIELD REPAIR",
+                    Description = "Restore 30% integrity", Rarity = UpgradeRarity.Common
+                };
+            return new Offer
+            {
+                Type = OfferType.Fallback, Id = "fallback_silver", Name = "SILVER CACHE",
+                Description = "+15 silver", Rarity = UpgradeRarity.Rare
+            };
         }
 
         static Offer PickWeighted(System.Random rng, List<Offer> candidates)

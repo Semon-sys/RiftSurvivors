@@ -72,6 +72,7 @@ namespace RiftSurvivors.Gameplay
         int _kills;
         int _best;
         int _killsSinceChest;
+        int _chestsOpened;
         float _elapsed;
         int _lastSilverEarned;
         List<QuestDefinition> _lastQuests = new List<QuestDefinition>();
@@ -120,6 +121,10 @@ namespace RiftSurvivors.Gameplay
             I = this;
             Camera = cam;
             _hud = hud;
+            _hud.MainOptionClicked += OnMainOptionClicked;
+            _hud.TomeRowClicked += OnTomeRowClicked;
+            _hud.SettingsRowClicked += OnSettingsRowClicked;
+            _hud.OfferClicked += OnOfferClicked;
             _audio = audio;
             _cameraRig = cameraRig;
             _terrain = terrain;
@@ -185,6 +190,7 @@ namespace RiftSurvivors.Gameplay
             _kills = 0;
             _elapsed = 0f;
             _killsSinceChest = 0;
+            _chestsOpened = 0;
             _banished.Clear();
             _statPicks.Clear();
             _rerolls = 1;
@@ -369,6 +375,38 @@ namespace RiftSurvivors.Gameplay
                     _hud.RefreshSettings(_settingsIndex);
                     break;
             }
+        }
+
+        void OnMainOptionClicked(int index)
+        {
+            if (Current != State.Menu || _menuScreen != UiScreen.Main) return;
+            _mainIndex = index;
+            _hud.SetMainSelection(index);
+            HandleMainScreen(false, false, true);
+        }
+
+        void OnTomeRowClicked(int index)
+        {
+            if (Current != State.Menu || _menuScreen != UiScreen.Tomes) return;
+            _tomeIndex = index;
+            if (_meta.BuyTome(index)) { _meta.Save(); PlayAudio("levelup", 0.5f); }
+            _hud.RefreshTomes(_meta, index);
+        }
+
+        void OnSettingsRowClicked(int index)
+        {
+            if (Current != State.Menu || _menuScreen != UiScreen.Settings) return;
+            _settingsIndex = index;
+            GameSettings.Adjust(index, 1);
+            GameSettings.Save();
+            GameSettings.Apply(_audio, _pixelStage);
+            _hud.RefreshSettings(index);
+            PlayAudio("pickup", 0.2f);
+        }
+
+        void OnOfferClicked(int index)
+        {
+            if (Current == State.LevelUp) ChooseOffer(index);
         }
 
         void TickPlaying(float dt)
@@ -868,6 +906,8 @@ namespace RiftSurvivors.Gameplay
             _enemies.Add(enemy);
         }
 
+        public static int ChestThreshold(int chestsOpened) => 50 + 25 * chestsOpened;
+
         void OnEnemyKilled(Enemy enemy)
         {
             if (enemy == null) return;
@@ -898,9 +938,10 @@ namespace RiftSurvivors.Gameplay
             if (loot < 0.05f) SpawnPickup(pos, PickupType.Silver);
             else if (loot < 0.07f) SpawnPickup(pos, PickupType.Heart);
 
-            if (++_killsSinceChest >= 50)
+            if (++_killsSinceChest >= ChestThreshold(_chestsOpened))
             {
                 _killsSinceChest = 0;
+                _chestsOpened++;
                 SpawnPickup(pos + Vector3.up, PickupType.Chest);
             }
 
@@ -1131,6 +1172,16 @@ namespace RiftSurvivors.Gameplay
                     Player.AddStatUpgrade(offer.Id);
                     _statPicks.TryGetValue(offer.Id, out int picks);
                     _statPicks[offer.Id] = picks + 1;
+                    break;
+                case OfferType.Fallback:
+                    if (offer.Id == "fallback_silver")
+                    {
+                        _runState?.AddSilver(15);
+                    }
+                    else if (Player != null)
+                    {
+                        Player.Heal(Mathf.Max(1, Mathf.RoundToInt(Player.MaxHp * 0.3f)));
+                    }
                     break;
             }
             _hud.SetWeapons(Player.Weapons);

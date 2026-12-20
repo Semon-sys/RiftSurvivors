@@ -34,7 +34,7 @@ namespace RiftSurvivors.Systems
                     ItemDefinition item = items[i];
                     if (item == null) continue;
                     counts.TryGetValue(item.Effect, out int previous);
-                    Apply(stats, item, Mathf.Pow(0.75f, previous));
+                    Apply(stats, item, Mathf.Pow(0.85f, previous));
                     counts[item.Effect] = previous + 1;
                 }
             }

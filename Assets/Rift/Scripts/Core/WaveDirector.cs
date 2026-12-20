@@ -1,4 +1,6 @@
 using System;
+using UnityEngine;
+using Random = System.Random;
 
 namespace RiftSurvivors.Core
 {
@@ -24,7 +26,7 @@ namespace RiftSurvivors.Core
 
         public int Wave => 1 + (int)(Elapsed / 25f);
         public float HpScale => 1f + Elapsed / 35f;
-        public float SpeedScale => 1f + Elapsed / 100f;
+        public float SpeedScale => Mathf.Min(1.65f, 1f + Elapsed / 240f);
         public float SpawnInterval => Math.Max(0.14f, 0.85f - Elapsed * 0.012f);
 
         /// <summary>Enemies spawned per spawn tick; grows as the run goes on.</summary>

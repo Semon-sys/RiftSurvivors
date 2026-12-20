@@ -11,11 +11,14 @@ namespace RiftSurvivors.Systems
         public static int PixelScale = 1; // index into PixelStage sizes
         public static bool Fullscreen;
 
-        const string KeyMaster = "Rift.Master";
-        const string KeyMusic = "Rift.Music";
-        const string KeySfx = "Rift.Sfx";
-        const string KeyPixel = "Rift.Pixel";
-        const string KeyFullscreen = "Rift.Fullscreen";
+        /// <summary>PlayerPrefs key prefix; tests can use a different one so real user prefs are not polluted.</summary>
+        public static string Prefix = "Rift.";
+
+        static string KeyMaster => Prefix + "Master";
+        static string KeyMusic => Prefix + "Music";
+        static string KeySfx => Prefix + "Sfx";
+        static string KeyPixel => Prefix + "Pixel";
+        static string KeyFullscreen => Prefix + "Fullscreen";
 
         public static void Load()
         {

@@ -6,6 +6,7 @@ using RiftSurvivors.Systems;
 using RiftSurvivors.Fx;
 using UnityEngine;
 using UnityEngine.UI;
+using static RiftSurvivors.UI.UiFactory;
 
 namespace RiftSurvivors.UI
 {
@@ -66,7 +67,14 @@ namespace RiftSurvivors.UI
         readonly Image[] _cardBg = new Image[3];
         readonly Outline[] _cardOutline = new Outline[3];
 
-        static Sprite _square;
+        /// <summary>Main menu option index (0-5) clicked with the mouse.</summary>
+        public event System.Action<int> MainOptionClicked;
+        /// <summary>Tome row index (0-2) clicked with the mouse.</summary>
+        public event System.Action<int> TomeRowClicked;
+        /// <summary>Settings row index clicked with the mouse.</summary>
+        public event System.Action<int> SettingsRowClicked;
+        /// <summary>Level-up offer card index (0-2) clicked with the mouse.</summary>
+        public event System.Action<int> OfferClicked;
 
         public static Hud Create()
         {
@@ -90,6 +98,11 @@ namespace RiftSurvivors.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 0.5f;
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            if (UnityEngine.EventSystems.EventSystem.current == null)
+                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+                    typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
 
             Transform root = canvasGo.transform;
             BuildHud(root);
@@ -110,19 +123,19 @@ namespace RiftSurvivors.UI
             _hud = MakeRect("HudRoot", root).gameObject;
             Stretch((RectTransform)_hud.transform);
 
-            _kills = MakeText(_hud.transform, "Kills", "KILLS 000", 46, Color.white, TextAnchor.UpperLeft);
+            _kills = MakeText(_hud.transform, "Kills", "KILLS 000", 46, Color.white, TextAnchor.UpperLeft, _font);
             Anchor((RectTransform)_kills.transform, new Vector2(0, 1), new Vector2(40, -30), new Vector2(700, 60));
 
-            _best = MakeText(_hud.transform, "Best", "BEST 000", 22, Palette.A(Palette.Cyan, 0.65f), TextAnchor.UpperLeft);
+            _best = MakeText(_hud.transform, "Best", "BEST 000", 22, Palette.A(Palette.Cyan, 0.65f), TextAnchor.UpperLeft, _font);
             Anchor((RectTransform)_best.transform, new Vector2(0, 1), new Vector2(42, -86), new Vector2(700, 30));
 
-            _wave = MakeText(_hud.transform, "Wave", "WAVE 1", 32, Palette.Magenta, TextAnchor.UpperCenter);
+            _wave = MakeText(_hud.transform, "Wave", "WAVE 1", 32, Palette.Magenta, TextAnchor.UpperCenter, _font);
             Anchor((RectTransform)_wave.transform, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(400, 40));
 
-            _timer = MakeText(_hud.transform, "Timer", "00:00", 22, Palette.A(Palette.Magenta, 0.7f), TextAnchor.UpperCenter);
+            _timer = MakeText(_hud.transform, "Timer", "00:00", 22, Palette.A(Palette.Magenta, 0.7f), TextAnchor.UpperCenter, _font);
             Anchor((RectTransform)_timer.transform, new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(300, 28));
 
-            _weapons = MakeText(_hud.transform, "Weapons", "", 22, Palette.A(Palette.Lime, 0.85f), TextAnchor.LowerLeft);
+            _weapons = MakeText(_hud.transform, "Weapons", "", 22, Palette.A(Palette.Lime, 0.85f), TextAnchor.LowerLeft, _font);
             Anchor((RectTransform)_weapons.transform, new Vector2(0, 0), new Vector2(40, 80), new Vector2(900, 30));
 
             var hpRoot = MakeRect("Hearts", _hud.transform);
@@ -144,7 +157,7 @@ namespace RiftSurvivors.UI
             _xpFill.fillMethod = Image.FillMethod.Horizontal;
             _xpFill.fillAmount = 0f;
 
-            _level = MakeText(_hud.transform, "Level", "LV 1", 26, Palette.Cyan, TextAnchor.MiddleLeft);
+            _level = MakeText(_hud.transform, "Level", "LV 1", 26, Palette.Cyan, TextAnchor.MiddleLeft, _font);
             Anchor((RectTransform)_level.transform, new Vector2(0.5f, 0), new Vector2(-700, 18), new Vector2(200, 34));
         }
 
@@ -156,31 +169,33 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_menu.transform);
             _menu.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
 
-            var title = MakeText(_menu.transform, "Title", Spaced("RIFT SURVIVORS"), 84, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_menu.transform, "Title", Spaced("RIFT SURVIVORS"), 84, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(1600, 110));
             AddGlow(title, Palette.Magenta);
 
-            var sub = MakeText(_menu.transform, "Sub", Spaced("3D HORDE PROTOCOL"), 28, Palette.Cyan, TextAnchor.MiddleCenter);
+            var sub = MakeText(_menu.transform, "Sub", Spaced("3D HORDE PROTOCOL"), 28, Palette.Cyan, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)sub.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1200, 46));
 
-            _menuBest = MakeText(_menu.transform, "MenuBest", "BEST KILLS 000", 26, Palette.Amber, TextAnchor.MiddleCenter);
+            _menuBest = MakeText(_menu.transform, "MenuBest", "BEST KILLS 000", 26, Palette.Amber, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_menuBest.transform, new Vector2(0.5f, 0.5f), new Vector2(-260, 190), new Vector2(500, 36));
 
-            _menuSilver = MakeText(_menu.transform, "MenuSilver", "SILVER 000", 26, new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter);
+            _menuSilver = MakeText(_menu.transform, "MenuSilver", "SILVER 000", 26, new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_menuSilver.transform, new Vector2(0.5f, 0.5f), new Vector2(260, 190), new Vector2(500, 36));
 
             string[] labels = { "PLAY", "CHARACTERS", "TOMES", "QUESTS", "SETTINGS", "QUIT" };
             for (int i = 0; i < labels.Length; i++)
             {
-                var option = MakeText(_menu.transform, "Main" + i, labels[i], 38, Color.white, TextAnchor.MiddleCenter);
+                var option = MakeText(_menu.transform, "Main" + i, labels[i], 38, Color.white, TextAnchor.MiddleCenter, _font);
                 Anchor((RectTransform)option.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 100 - i * 62), new Vector2(700, 52));
+                int index = i;
+                MakeClickable(option, () => MainOptionClicked?.Invoke(index));
                 _mainOptions.Add(option);
             }
 
-            _menuCharacter = MakeText(_menu.transform, "MenuCharacter", "KNIGHT", 24, Palette.Magenta, TextAnchor.MiddleCenter);
+            _menuCharacter = MakeText(_menu.transform, "MenuCharacter", "KNIGHT", 24, Palette.Magenta, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_menuCharacter.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -310), new Vector2(800, 30));
 
-            _menuHint = MakeText(_menu.transform, "MenuHint", "ENTER SELECT    ARROWS NAVIGATE", 22, Palette.A(Palette.Cyan, 0.75f), TextAnchor.MiddleCenter);
+            _menuHint = MakeText(_menu.transform, "MenuHint", "ENTER SELECT    ARROWS NAVIGATE", 22, Palette.A(Palette.Cyan, 0.75f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_menuHint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -360), new Vector2(900, 30));
         }
 
@@ -192,25 +207,25 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_characters.transform);
             _characters.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
 
-            var title = MakeText(_characters.transform, "CharTitle", Spaced("CHARACTERS"), 60, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_characters.transform, "CharTitle", Spaced("CHARACTERS"), 60, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 350), new Vector2(1200, 80));
             AddGlow(title, Palette.Cyan);
 
             for (int i = 0; i < 8; i++)
             {
-                var option = MakeText(_characters.transform, "Char" + i, "", 30, Color.white, TextAnchor.MiddleLeft);
+                var option = MakeText(_characters.transform, "Char" + i, "", 30, Color.white, TextAnchor.MiddleLeft, _font);
                 Anchor((RectTransform)option.transform, new Vector2(0.5f, 0.5f), new Vector2(-420, 250 - i * 58), new Vector2(360, 46));
                 _characterOptions.Add(option);
             }
 
-            _characterDetails = MakeText(_characters.transform, "CharDetails", "", 26, Color.white, TextAnchor.UpperLeft);
+            _characterDetails = MakeText(_characters.transform, "CharDetails", "", 26, Color.white, TextAnchor.UpperLeft, _font);
             Anchor((RectTransform)_characterDetails.transform, new Vector2(0.5f, 0.5f), new Vector2(250, 130), new Vector2(620, 320));
 
-            _characterWeapon = MakeText(_characters.transform, "CharWeapon", "", 28, Palette.Lime, TextAnchor.MiddleCenter);
+            _characterWeapon = MakeText(_characters.transform, "CharWeapon", "", 28, Palette.Lime, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_characterWeapon.transform, new Vector2(0.5f, 0.5f), new Vector2(250, -100), new Vector2(700, 40));
 
             var hint = MakeText(_characters.transform, "CharHint", "UP/DOWN CHARACTER    LEFT/RIGHT STARTING WEAPON    ENTER CONFIRM    ESC BACK", 20,
-                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter);
+                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)hint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(1500, 30));
         }
 
@@ -222,21 +237,23 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_tomes.transform);
             _tomes.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
 
-            var title = MakeText(_tomes.transform, "TomeTitle", Spaced("SILVER TOME"), 60, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_tomes.transform, "TomeTitle", Spaced("SILVER TOME"), 60, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
             AddGlow(title, Palette.Amber);
 
-            _tomesSilver = MakeText(_tomes.transform, "TomeSilver", "SILVER 000", 28, new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter);
+            _tomesSilver = MakeText(_tomes.transform, "TomeSilver", "SILVER 000", 28, new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_tomesSilver.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(600, 36));
 
             for (int i = 0; i < 3; i++)
             {
-                var option = MakeText(_tomes.transform, "Tome" + i, "", 32, Color.white, TextAnchor.MiddleCenter);
+                var option = MakeText(_tomes.transform, "Tome" + i, "", 32, Color.white, TextAnchor.MiddleCenter, _font);
                 Anchor((RectTransform)option.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 150 - i * 70), new Vector2(1100, 50));
+                int index = i;
+                MakeClickable(option, () => TomeRowClicked?.Invoke(index));
                 _tomeOptions.Add(option);
             }
 
-            var hint = MakeText(_tomes.transform, "TomeHint", "ENTER BUY    ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter);
+            var hint = MakeText(_tomes.transform, "TomeHint", "ENTER BUY    ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)hint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(900, 30));
         }
 
@@ -248,18 +265,18 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_quests.transform);
             _quests.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
 
-            var title = MakeText(_quests.transform, "QuestTitle", Spaced("QUESTS"), 60, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_quests.transform, "QuestTitle", Spaced("QUESTS"), 60, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
             AddGlow(title, Palette.Lime);
 
             for (int i = 0; i < 6; i++)
             {
-                var line = MakeText(_quests.transform, "Quest" + i, "", 26, Color.white, TextAnchor.MiddleLeft);
+                var line = MakeText(_quests.transform, "Quest" + i, "", 26, Color.white, TextAnchor.MiddleLeft, _font);
                 Anchor((RectTransform)line.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 220 - i * 56), new Vector2(1100, 40));
                 _questLines.Add(line);
             }
 
-            var hint = MakeText(_quests.transform, "QuestHint", "ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter);
+            var hint = MakeText(_quests.transform, "QuestHint", "ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)hint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(600, 30));
         }
 
@@ -271,18 +288,20 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_settings.transform);
             _settings.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
 
-            var title = MakeText(_settings.transform, "SetTitle", Spaced("SETTINGS"), 60, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_settings.transform, "SetTitle", Spaced("SETTINGS"), 60, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
             AddGlow(title, Palette.Violet);
 
             for (int i = 0; i < GameSettings.Labels.Length; i++)
             {
-                var option = MakeText(_settings.transform, "Set" + i, "", 30, Color.white, TextAnchor.MiddleCenter);
+                var option = MakeText(_settings.transform, "Set" + i, "", 30, Color.white, TextAnchor.MiddleCenter, _font);
                 Anchor((RectTransform)option.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 170 - i * 62), new Vector2(1100, 46));
+                int index = i;
+                MakeClickable(option, () => SettingsRowClicked?.Invoke(index));
                 _settingsOptions.Add(option);
             }
 
-            _settingsHint = MakeText(_settings.transform, "SetHint", "LEFT/RIGHT ADJUST    ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter);
+            _settingsHint = MakeText(_settings.transform, "SetHint", "LEFT/RIGHT ADJUST    ESC BACK", 20, Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_settingsHint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(900, 30));
         }
 
@@ -294,10 +313,10 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_offers.transform);
             _offers.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
 
-            _offerTitle = MakeText(_offers.transform, "OfferTitle", Spaced("LEVEL UP") + "  //  CHOOSE AUGMENT", 46, Palette.Cyan, TextAnchor.MiddleCenter);
+            _offerTitle = MakeText(_offers.transform, "OfferTitle", Spaced("LEVEL UP") + "  //  CHOOSE AUGMENT", 46, Palette.Cyan, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_offerTitle.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 320), new Vector2(1400, 60));
 
-            _offerHint = MakeText(_offers.transform, "OfferHint", "[R] REROLL   [B] BANISH", 24, Palette.A(Color.white, 0.6f), TextAnchor.MiddleCenter);
+            _offerHint = MakeText(_offers.transform, "OfferHint", "[R] REROLL   [B] BANISH", 24, Palette.A(Color.white, 0.6f), TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_offerHint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 270), new Vector2(900, 30));
 
             for (int i = 0; i < 3; i++)
@@ -310,17 +329,17 @@ namespace RiftSurvivors.UI
                 _cardOutline[i] = card.gameObject.AddComponent<Outline>();
                 _cardOutline[i].effectDistance = new Vector2(2, -2);
 
-                _cardKey[i] = MakeText(card, "Key", "[1]", 30, Color.white, TextAnchor.MiddleCenter);
+                _cardKey[i] = MakeText(card, "Key", "[1]", 30, Color.white, TextAnchor.MiddleCenter, _font);
                 Anchor((RectTransform)_cardKey[i].transform, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(120, 40));
 
-                _cardType[i] = MakeText(card, "Type", "", 20, Color.white, TextAnchor.MiddleCenter);
+                _cardType[i] = MakeText(card, "Type", "", 20, Color.white, TextAnchor.MiddleCenter, _font);
                 Anchor((RectTransform)_cardType[i].transform, new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(340, 30));
 
-                _cardName[i] = MakeText(card, "Name", "", 28, Color.white, TextAnchor.MiddleCenter);
+                _cardName[i] = MakeText(card, "Name", "", 28, Color.white, TextAnchor.MiddleCenter, _font);
                 _cardName[i].horizontalOverflow = HorizontalWrapMode.Wrap;
                 Anchor((RectTransform)_cardName[i].transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(370, 60));
 
-                _cardDesc[i] = MakeText(card, "Desc", "", 24, Palette.A(Color.white, 0.85f), TextAnchor.UpperCenter);
+                _cardDesc[i] = MakeText(card, "Desc", "", 24, Palette.A(Color.white, 0.85f), TextAnchor.UpperCenter, _font);
                 _cardDesc[i].horizontalOverflow = HorizontalWrapMode.Wrap;
                 Anchor((RectTransform)_cardDesc[i].transform, new Vector2(0.5f, 0.5f), new Vector2(0, -70), new Vector2(340, 140));
 
@@ -329,6 +348,10 @@ namespace RiftSurvivors.UI
                 var barImage = bar.gameObject.AddComponent<Image>();
                 barImage.sprite = Square();
                 barImage.color = Color.white;
+                barImage.raycastTarget = false;
+
+                int index = i;
+                MakeClickable(_cardBg[i], () => OfferClicked?.Invoke(index));
             }
         }
 
@@ -340,14 +363,14 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_gameOver.transform);
             _gameOver.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
 
-            var title = MakeText(_gameOver.transform, "GoTitle", Spaced("YOU DIED"), 90, Palette.Red, TextAnchor.MiddleCenter);
+            var title = MakeText(_gameOver.transform, "GoTitle", Spaced("YOU DIED"), 90, Palette.Red, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1400, 120));
             AddGlow(title, Palette.Magenta);
 
-            _goStats = MakeText(_gameOver.transform, "GoStats", "", 28, Color.white, TextAnchor.MiddleCenter);
+            _goStats = MakeText(_gameOver.transform, "GoStats", "", 28, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_goStats.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1500, 320));
 
-            _goHint = MakeText(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 34, Palette.Cyan, TextAnchor.MiddleCenter);
+            _goHint = MakeText(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 34, Palette.Cyan, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)_goHint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(900, 46));
         }
 
@@ -359,11 +382,11 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_pause.transform);
             _pause.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
 
-            var title = MakeText(_pause.transform, "PauseTitle", Spaced("PAUSED"), 90, Color.white, TextAnchor.MiddleCenter);
+            var title = MakeText(_pause.transform, "PauseTitle", Spaced("PAUSED"), 90, Color.white, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 60), new Vector2(1200, 120));
             AddGlow(title, Palette.Cyan);
 
-            var hint = MakeText(_pause.transform, "PauseHint", "ESC  RESUME        Q  QUIT TO MENU", 30, Palette.Cyan, TextAnchor.MiddleCenter);
+            var hint = MakeText(_pause.transform, "PauseHint", "ESC  RESUME        Q  QUIT TO MENU", 30, Palette.Cyan, TextAnchor.MiddleCenter, _font);
             Anchor((RectTransform)hint.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -50), new Vector2(900, 40));
         }
 
@@ -446,7 +469,7 @@ namespace RiftSurvivors.UI
                 }
                 QuestDefinition quest = all[i];
                 bool done = meta.IsQuestComplete(quest.Id);
-                _questLines[i].text = (done ? "[DONE]  " : "[    ]  ") + quest.Name + "   -   " + quest.SilverReward + " silver";
+                _questLines[i].text = (done ? "[DONE]  " : "[    ]  ") + quest.Name + "   -   target " + quest.Target + "   -   " + quest.SilverReward + " silver";
                 _questLines[i].color = done ? Palette.A(Palette.Lime, 0.6f) : Color.white;
             }
         }
@@ -602,81 +625,13 @@ namespace RiftSurvivors.UI
 
         public void HidePause() => _pause.SetActive(false);
 
-        // --------------------------------------------------------------- helpers
-
-        static void Highlight(List<Text> options, int index)
-        {
-            for (int i = 0; i < options.Count; i++)
-            {
-                bool selected = i == index;
-                options[i].color = selected ? Palette.Cyan : Palette.A(Color.white, 0.55f);
-                options[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
-            }
-        }
+        // ---------------------------------------------------------------- loop
 
         void Update()
         {
             float blink = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f);
             if (_menuHint != null && _menu.activeSelf) _menuHint.color = Palette.A(Palette.Cyan, blink);
             if (_goHint != null && _gameOver.activeSelf) _goHint.color = Palette.A(Palette.Cyan, blink);
-        }
-
-        static Sprite Square()
-        {
-            if (_square != null) return _square;
-            _square = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f));
-            return _square;
-        }
-
-        RectTransform MakeRect(string name, Transform parent)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            return (RectTransform)go.transform;
-        }
-
-        Text MakeText(Transform parent, string name, string content, int size, Color color, TextAnchor anchor)
-        {
-            var rt = MakeRect(name, parent);
-            var text = rt.gameObject.AddComponent<Text>();
-            text.font = _font;
-            text.text = content;
-            text.fontSize = size;
-            text.color = color;
-            text.alignment = anchor;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        void AddGlow(Text text, Color color)
-        {
-            var outline = text.gameObject.AddComponent<Outline>();
-            outline.effectColor = Palette.A(color, 0.8f);
-            outline.effectDistance = new Vector2(3, -3);
-            var outline2 = text.gameObject.AddComponent<Outline>();
-            outline2.effectColor = Palette.A(color, 0.35f);
-            outline2.effectDistance = new Vector2(6, -6);
-        }
-
-        static string Spaced(string s) => string.Join(" ", s.ToCharArray());
-
-        static void Stretch(RectTransform rt)
-        {
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-        }
-
-        static void Anchor(RectTransform rt, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            rt.anchorMin = anchor;
-            rt.anchorMax = anchor;
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = position;
-            rt.sizeDelta = size;
         }
     }
 }

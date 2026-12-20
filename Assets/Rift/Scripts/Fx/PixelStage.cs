@@ -9,17 +9,16 @@ namespace RiftSurvivors.Fx
     /// </summary>
     public sealed class PixelStage : MonoBehaviour
     {
-        static readonly Vector2Int[] Sizes =
-        {
-            new Vector2Int(320, 180),
-            new Vector2Int(480, 270),
-            new Vector2Int(720, 405)
-        };
+        static readonly int[] Heights = { 180, 270, 405 };
 
         Camera _camera;
         RawImage _display;
         RenderTexture _texture;
         int _level = -1;
+        int _screenWidth;
+        int _screenHeight;
+
+        public RenderTexture CurrentTexture => _texture;
 
         public static PixelStage Create(Camera camera)
         {
@@ -34,33 +33,69 @@ namespace RiftSurvivors.Fx
             rect.offsetMax = Vector2.zero;
 
             var stage = go.AddComponent<PixelStage>();
-            stage._camera = camera;
-            stage._display = go.GetComponent<RawImage>();
+            stage.Bind(camera, go.GetComponent<RawImage>());
             stage.SetLevel(1);
             return stage;
         }
 
+        public void Bind(Camera camera, RawImage display)
+        {
+            _camera = camera;
+            _display = display;
+        }
+
         public void SetLevel(int level)
         {
-            level = Mathf.Clamp(level, 0, Sizes.Length - 1);
+            level = Mathf.Clamp(level, 0, Heights.Length - 1);
             if (level == _level) return;
             _level = level;
+            Refresh();
+        }
 
-            if (_texture != null)
-            {
-                if (_camera != null && _camera.targetTexture == _texture) _camera.targetTexture = null;
-                _texture.Release();
-                Destroy(_texture);
-            }
+        void Update()
+        {
+            if (!Application.isPlaying) return;
+            if (Screen.width == _screenWidth && Screen.height == _screenHeight) return;
+            Refresh();
+        }
 
-            Vector2Int size = Sizes[level];
-            _texture = new RenderTexture(size.x, size.y, 24)
+        void OnDestroy()
+        {
+            ReleaseTexture();
+        }
+
+        void Refresh()
+        {
+            _screenWidth = Screen.width;
+            _screenHeight = Screen.height;
+            if (_level < 0) return;
+            Rebuild();
+        }
+
+        void Rebuild()
+        {
+            ReleaseTexture();
+
+            int height = Heights[_level];
+            int width = Mathf.Max(64, Mathf.RoundToInt(height * ((float)Screen.width / Mathf.Max(1, Screen.height))));
+            _texture = new RenderTexture(width, height, 24)
             {
                 filterMode = FilterMode.Point,
                 name = "PixelRT"
             };
             if (_camera != null) _camera.targetTexture = _texture;
             if (_display != null) _display.texture = _texture;
+        }
+
+        void ReleaseTexture()
+        {
+            if (_texture == null) return;
+            if (_camera != null && _camera.targetTexture == _texture) _camera.targetTexture = null;
+            if (_display != null) _display.texture = null;
+            _texture.Release();
+            if (Application.isPlaying) Destroy(_texture);
+            else DestroyImmediate(_texture);
+            _texture = null;
         }
     }
 }

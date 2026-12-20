@@ -84,7 +84,7 @@ namespace RiftSurvivors.Systems
             _ => Data.TomeHaste
         };
 
-        public int TomeCost(int index) => 25 + TomeLevel(index) * 20;
+        public int TomeCost(int index) => 15 + TomeLevel(index) * 15 + TomeLevel(index) * TomeLevel(index) * 10;
 
         public bool BuyTome(int index)
         {
