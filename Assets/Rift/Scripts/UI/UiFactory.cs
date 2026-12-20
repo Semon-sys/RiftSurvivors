@@ -80,6 +80,50 @@ namespace RiftSurvivors.UI
             }
         }
 
+        // ------------------------------------------------------------- layout
+
+        /// <summary>Full-rect panel with a flat background image.</summary>
+        public static RectTransform MakePanel(string name, Transform parent, Color color)
+        {
+            var rt = MakeRect(name, parent);
+            var image = rt.gameObject.AddComponent<Image>();
+            image.sprite = Square();
+            image.color = color;
+            return rt;
+        }
+
+        /// <summary>Text with an explicit anchor, position and size in one call.</summary>
+        public static Text MakeTextAt(Transform parent, string name, string content, int size, Color color,
+            TextAnchor align, Font font, Vector2 anchor, Vector2 position, Vector2 rectSize)
+        {
+            Text text = MakeText(parent, name, content, size, color, align, font);
+            Anchor((RectTransform)text.transform, anchor, position, rectSize);
+            return text;
+        }
+
+        /// <summary>Horizontal filled bar; returns the fill image so callers can drive fillAmount.</summary>
+        public static Image MakeBar(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size,
+            Color background, Color fill)
+        {
+            var bg = MakeRect(name, parent);
+            Anchor(bg, anchor, position, size);
+            var bgImage = bg.gameObject.AddComponent<Image>();
+            bgImage.sprite = Square();
+            bgImage.color = background;
+            bgImage.raycastTarget = false;
+
+            var fillRt = MakeRect("Fill", bg);
+            Stretch(fillRt);
+            var fillImage = fillRt.gameObject.AddComponent<Image>();
+            fillImage.sprite = Square();
+            fillImage.color = fill;
+            fillImage.type = Image.Type.Filled;
+            fillImage.fillMethod = Image.FillMethod.Horizontal;
+            fillImage.fillAmount = 1f;
+            fillImage.raycastTarget = false;
+            return fillImage;
+        }
+
         // ------------------------------------------------------------ pointer
 
         /// <summary>Makes a text clickable and adds hover brightening.</summary>

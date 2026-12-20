@@ -11,7 +11,11 @@ namespace RiftSurvivors.Visuals
     {
         public const float WorldSize = 110f;
 
-        public static float HeightAt(float x, float z)
+        /// <summary>Legacy alias, identical to <see cref="SampleHeight"/>; kept so existing call sites compile.</summary>
+        public static float HeightAt(float x, float z) => SampleHeight(x, z);
+
+        /// <summary>Terrain height at a world position.</summary>
+        public static float SampleHeight(float x, float z)
         {
             float radial = Mathf.Sqrt(x * x + z * z);
             float hills = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(8f, 30f, radial));
@@ -28,9 +32,18 @@ namespace RiftSurvivors.Visuals
             return h;
         }
 
+        /// <summary>Upward-facing terrain normal from central differences.</summary>
+        public static Vector3 SampleNormal(float x, float z)
+        {
+            const float e = 0.25f;
+            float dx = (SampleHeight(x + e, z) - SampleHeight(x - e, z)) / (2f * e);
+            float dz = (SampleHeight(x, z + e) - SampleHeight(x, z - e)) / (2f * e);
+            return new Vector3(-dx, 1f, -dz).normalized;
+        }
+
         public static Vector3 Snap(Vector3 position)
         {
-            position.y = HeightAt(position.x, position.z);
+            position.y = SampleHeight(position.x, position.z);
             return position;
         }
     }

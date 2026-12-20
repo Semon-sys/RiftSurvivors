@@ -11,6 +11,13 @@ namespace RiftSurvivors.Systems
         public static int PixelScale = 1; // index into PixelStage sizes
         public static bool Fullscreen;
 
+        // Camera and presentation extras (0.5-3, 6-18, toggles, 0-2 color index).
+        public static float Sensitivity = 1f;
+        public static float CameraDistance = 10f;
+        public static bool DamageNumbers = true;
+        public static bool Speedometer = true;
+        public static int TelegraphColorIndex;
+
         /// <summary>PlayerPrefs key prefix; tests can use a different one so real user prefs are not polluted.</summary>
         public static string Prefix = "Rift.";
 
@@ -19,6 +26,11 @@ namespace RiftSurvivors.Systems
         static string KeySfx => Prefix + "Sfx";
         static string KeyPixel => Prefix + "Pixel";
         static string KeyFullscreen => Prefix + "Fullscreen";
+        static string KeySensitivity => Prefix + "Sensitivity";
+        static string KeyCameraDistance => Prefix + "CameraDistance";
+        static string KeyDamageNumbers => Prefix + "DamageNumbers";
+        static string KeySpeedometer => Prefix + "Speedometer";
+        static string KeyTelegraph => Prefix + "TelegraphColor";
 
         public static void Load()
         {
@@ -27,6 +39,12 @@ namespace RiftSurvivors.Systems
             Sfx = PlayerPrefs.GetFloat(KeySfx, 1f);
             PixelScale = PlayerPrefs.GetInt(KeyPixel, 1);
             Fullscreen = PlayerPrefs.GetInt(KeyFullscreen, 0) == 1;
+
+            Sensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(KeySensitivity, 1f), 0.5f, 3f);
+            CameraDistance = Mathf.Clamp(PlayerPrefs.GetFloat(KeyCameraDistance, 10f), 6f, 18f);
+            DamageNumbers = PlayerPrefs.GetInt(KeyDamageNumbers, 1) == 1;
+            Speedometer = PlayerPrefs.GetInt(KeySpeedometer, 1) == 1;
+            TelegraphColorIndex = Mathf.Clamp(PlayerPrefs.GetInt(KeyTelegraph, 0), 0, 2);
         }
 
         public static void Save()
@@ -36,6 +54,12 @@ namespace RiftSurvivors.Systems
             PlayerPrefs.SetFloat(KeySfx, Sfx);
             PlayerPrefs.SetInt(KeyPixel, PixelScale);
             PlayerPrefs.SetInt(KeyFullscreen, Fullscreen ? 1 : 0);
+
+            PlayerPrefs.SetFloat(KeySensitivity, Mathf.Clamp(Sensitivity, 0.5f, 3f));
+            PlayerPrefs.SetFloat(KeyCameraDistance, Mathf.Clamp(CameraDistance, 6f, 18f));
+            PlayerPrefs.SetInt(KeyDamageNumbers, DamageNumbers ? 1 : 0);
+            PlayerPrefs.SetInt(KeySpeedometer, Speedometer ? 1 : 0);
+            PlayerPrefs.SetInt(KeyTelegraph, Mathf.Clamp(TelegraphColorIndex, 0, 2));
             PlayerPrefs.Save();
         }
 

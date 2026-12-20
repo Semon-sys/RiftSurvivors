@@ -39,6 +39,20 @@ namespace RiftSurvivors.Content
             Rarity = rarity;
             Tag = tag;
             Description = description;
+            Tier = RarityTiers.FromUpgradeRarity(rarity);
+        }
+
+        /// <summary>New-content constructor: takes a RarityTier and maps it onto the legacy UpgradeRarity field.</summary>
+        public ItemDefinition(string id, string name, ItemEffect effect, float magnitude, RarityTier tier, string tag, string description)
+        {
+            Id = id;
+            Name = name;
+            Effect = effect;
+            Magnitude = magnitude;
+            Rarity = RarityTiers.ToUpgradeRarity(tier);
+            Tag = tag;
+            Description = description;
+            Tier = tier;
         }
 
         public string Id { get; }
@@ -46,6 +60,7 @@ namespace RiftSurvivors.Content
         public ItemEffect Effect { get; }
         public float Magnitude { get; }
         public UpgradeRarity Rarity { get; }
+        public RarityTier Tier { get; }
         public string Tag { get; }
         public string Description { get; }
     }
@@ -83,7 +98,23 @@ namespace RiftSurvivors.Content
             new ItemDefinition("gravity_well", "GRAVITY WELL", ItemEffect.MagnetPct, 0.60f, UpgradeRarity.Rare, "utility", "Pickup radius +60%"),
             new ItemDefinition("chrono_spring", "CHRONO SPRING", ItemEffect.DashCooldownPct, 0.25f, UpgradeRarity.Rare, "mobility", "Dash cooldown -25%"),
             new ItemDefinition("hunter_scope", "HUNTER SCOPE", ItemEffect.CritChance, 0.10f, UpgradeRarity.Epic, "offense", "Crit chance +10%"),
-            new ItemDefinition("bio_canister", "BIO CANISTER", ItemEffect.Regen, 6f, UpgradeRarity.Common, "defense", "Regenerate 1 HP every 6s")
+            new ItemDefinition("bio_canister", "BIO CANISTER", ItemEffect.Regen, 6f, UpgradeRarity.Common, "defense", "Regenerate 1 HP every 6s"),
+            // RarityTier wave: every entry reuses an existing ItemEffect (no new PlayerStats fields needed).
+            new ItemDefinition("vampire_fang", "VAMPIRE FANG", ItemEffect.Lifesteal, 0.06f, RarityTier.Rare, "offense", "6% chance to heal on hit"),
+            new ItemDefinition("blast_core", "BLAST CORE", ItemEffect.ExplodeOnKill, 1f, RarityTier.Uncommon, "proc", "Kills explode"),
+            new ItemDefinition("static_coil", "STATIC COIL", ItemEffect.ChainOnHit, 1f, RarityTier.Rare, "proc", "Hits chain to a nearby enemy"),
+            new ItemDefinition("sky_feather", "SKY FEATHER", ItemEffect.MoveSpeedPct, 0.08f, RarityTier.Common, "mobility", "Move speed +8%"),
+            new ItemDefinition("shrine_wrench", "SHRINE WRENCH", ItemEffect.SilverGain, 0.15f, RarityTier.Uncommon, "utility", "Silver gain +15% (closest existing shrine-payout effect)"),
+            new ItemDefinition("sanctuary_beacon", "SANCTUARY BEACON", ItemEffect.Regen, 5f, RarityTier.Rare, "defense", "Regenerate 1 HP every 5s"),
+            new ItemDefinition("skeleton_key", "SKELETON KEY", ItemEffect.XpPct, 0.15f, RarityTier.Uncommon, "utility", "XP gain +15%"),
+            new ItemDefinition("turbo_boots", "TURBO BOOTS", ItemEffect.DashCooldownPct, 0.20f, RarityTier.Rare, "mobility", "Dash cooldown -20%"),
+            new ItemDefinition("iron_plate", "IRON PLATE", ItemEffect.Armor, 1f, RarityTier.Common, "defense", "Armor +1 (reduces hits)"),
+            new ItemDefinition("clover", "CLOVER", ItemEffect.CritChance, 0.05f, RarityTier.Uncommon, "offense", "Crit chance +5%"),
+            new ItemDefinition("magnet_charm", "MAGNET CHARM", ItemEffect.MagnetPct, 0.30f, RarityTier.Common, "utility", "Pickup radius +30%"),
+            new ItemDefinition("overclock_battery", "OVERCLOCK BATTERY", ItemEffect.FireRatePct, 0.10f, RarityTier.Uncommon, "offense", "Fire rate +10%"),
+            new ItemDefinition("freeze_shard", "FREEZE SHARD", ItemEffect.ProjectileSpeedPct, 0.15f, RarityTier.Uncommon, "offense", "Projectile speed +15% (closest existing chill effect - no freeze stat)"),
+            new ItemDefinition("shield_generator", "SHIELD GENERATOR", ItemEffect.Armor, 1f, RarityTier.Rare, "defense", "Armor +1 (shield plating)"),
+            new ItemDefinition("greed_coin", "GREED COIN", ItemEffect.SilverGain, 0.20f, RarityTier.Uncommon, "utility", "Silver gain +20%")
         };
 
         public static ItemDefinition Get(string id)

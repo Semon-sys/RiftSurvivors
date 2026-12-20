@@ -43,23 +43,28 @@ namespace RiftSurvivors.Systems
             return stats;
         }
 
+        /// <summary>Rarity multiplier for percentage item effects (Common 1.0 → Legendary 2.1).</summary>
+        public static float RarityMultiplier(RarityTier rarity) => RarityTiers.StatMultiplier(rarity);
+
         static void Apply(PlayerStats stats, ItemDefinition item, float diminishing)
         {
             if (item == null) return;
+            // Diminishing returns first, then rarity scaling; integer effects below stay unscaled.
             float magnitude = item.Magnitude * diminishing;
+            float percent = magnitude * RarityTiers.StatMultiplier(item.Tier);
             switch (item.Effect)
             {
-                case ItemEffect.DamagePct: stats.Damage *= 1f + magnitude; break;
-                case ItemEffect.FireRatePct: stats.FireRate *= 1f + magnitude; break;
-                case ItemEffect.MoveSpeedPct: stats.MoveSpeed *= 1f + magnitude; break;
-                case ItemEffect.CritChance: stats.CritChance += magnitude; break;
-                case ItemEffect.MagnetPct: stats.Magnet *= 1f + magnitude; break;
-                case ItemEffect.XpPct: stats.XpGain *= 1f + magnitude; break;
-                case ItemEffect.ProjectileSpeedPct: stats.ProjectileSpeed *= 1f + magnitude; break;
-                case ItemEffect.DashCooldownPct: stats.DashCooldown *= 1f - magnitude; break;
-                case ItemEffect.Lifesteal: stats.Lifesteal += magnitude; break;
-                case ItemEffect.ProjectileSizePct: stats.ProjectileSize *= 1f + magnitude; break;
-                case ItemEffect.SilverGain: stats.SilverGain *= 1f + magnitude; break;
+                case ItemEffect.DamagePct: stats.Damage *= 1f + percent; break;
+                case ItemEffect.FireRatePct: stats.FireRate *= 1f + percent; break;
+                case ItemEffect.MoveSpeedPct: stats.MoveSpeed *= 1f + percent; break;
+                case ItemEffect.CritChance: stats.CritChance += percent; break;
+                case ItemEffect.MagnetPct: stats.Magnet *= 1f + percent; break;
+                case ItemEffect.XpPct: stats.XpGain *= 1f + percent; break;
+                case ItemEffect.ProjectileSpeedPct: stats.ProjectileSpeed *= 1f + percent; break;
+                case ItemEffect.DashCooldownPct: stats.DashCooldown *= Mathf.Max(0.1f, 1f - percent); break;
+                case ItemEffect.Lifesteal: stats.Lifesteal += percent; break;
+                case ItemEffect.ProjectileSizePct: stats.ProjectileSize *= 1f + percent; break;
+                case ItemEffect.SilverGain: stats.SilverGain *= 1f + percent; break;
                 case ItemEffect.MaxHp: stats.MaxHp += Mathf.RoundToInt(item.Magnitude); break;
                 case ItemEffect.Regen: stats.RegenInterval = stats.RegenInterval <= 0f ? item.Magnitude : Mathf.Min(stats.RegenInterval, item.Magnitude); break;
                 case ItemEffect.Armor: stats.Armor += Mathf.RoundToInt(item.Magnitude); break;

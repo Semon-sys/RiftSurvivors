@@ -4,6 +4,7 @@ using RiftSurvivors.Content;
 using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
+using RiftSurvivors.Visuals;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -26,6 +27,12 @@ namespace RiftSurvivors.Gameplay
         public bool IsGrounded => _grounded;
         public Transform Model => _model;
 
+        /// <summary>Horizontal speed (m/s), updated every frame. Read by the camera's FOV kick.</summary>
+        public float CurrentSpeed { get; private set; }
+
+        /// <summary>Extra jumps allowed while airborne. Items can raise this later.</summary>
+        public int ExtraAirJumps;
+
         public event Action<int, int> HpChanged;
         public event Action Died;
 
@@ -45,9 +52,25 @@ namespace RiftSurvivors.Gameplay
         int _tomeMight;
         int _tomeVitality;
         int _tomeHaste;
+        int _airJumpsUsed;
+        float _slideTimer;
+        float _slideCooldown;
+        Vector3 _slideDirection;
 
         const float JumpSpeed = 9.4f;
         const float GravityLimit = -30f;
+        const float CoyoteTime = 0.12f;
+        const float JumpBufferTime = 0.12f;
+        const float GroundAcceleration = 55f;
+        const float AirAcceleration = 24f;
+        const float AirDrag = 0.75f;
+        const float AirSpeedMultiplier = 1.6f;
+        const float MomentumFriction = 8f;
+        const float SlideDuration = 0.55f;
+        const float SlideCooldown = 0.7f;
+        const float SlideBoost = 1.4f;
+        const float SlideFriction = 4f;
+        const float SlideSlopeAcceleration = 0.5f;
 
         public static PlayerController Create(GameDirector director, Vector3 position)
         {
@@ -160,6 +183,7 @@ namespace RiftSurvivors.Gameplay
             Vector2 input = Vector2.zero;
             bool jumpPressed = false;
             bool dashPressed = false;
+            bool slidePressed = false;
             if (kb != null)
             {
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
@@ -168,6 +192,7 @@ namespace RiftSurvivors.Gameplay
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
                 jumpPressed = kb.spaceKey.wasPressedThisFrame;
                 dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
+                slidePressed = kb.leftCtrlKey.wasPressedThisFrame;
             }
             if (input.sqrMagnitude > 1f) input.Normalize();
 
@@ -176,10 +201,23 @@ namespace RiftSurvivors.Gameplay
             _moveInput = camForward * input.y + camRight * input.x;
             if (_moveInput.sqrMagnitude > 1f) _moveInput.Normalize();
 
-            if (_grounded) _coyote = 0.12f;
+            if (_grounded)
+            {
+                _coyote = CoyoteTime;
+                _airJumpsUsed = 0;
+            }
             else _coyote -= dt;
-            _jumpBuffer = jumpPressed ? 0.12f : _jumpBuffer - dt;
-            if (_jumpBuffer > 0f && _coyote > 0f) Jump();
+
+            _jumpBuffer = jumpPressed ? JumpBufferTime : _jumpBuffer - dt;
+            if (_jumpBuffer > 0f)
+            {
+                if (_coyote > 0f) Jump();
+                else if (_airJumpsUsed < ExtraAirJumps) AirJump();
+            }
+
+            if (slidePressed && _grounded && _slideTimer <= 0f && _slideCooldown <= 0f) StartSlide();
+            _slideTimer = Mathf.Max(0f, _slideTimer - dt);
+            _slideCooldown = Mathf.Max(0f, _slideCooldown - dt);
 
             _dashTimer -= dt;
             if (dashPressed && _dashTimer <= 0f) Dash(_moveInput);
@@ -205,6 +243,12 @@ namespace RiftSurvivors.Gameplay
             if (facing.sqrMagnitude > 0.01f)
                 _model.rotation = Quaternion.Slerp(_model.rotation, Quaternion.LookRotation(facing), 14f * dt);
 
+            if (_rb != null)
+            {
+                Vector3 velocity = _rb.linearVelocity;
+                CurrentSpeed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
+            }
+
             if (_animator != null)
             {
                 Vector3 v = _rb.linearVelocity;
@@ -228,11 +272,98 @@ namespace RiftSurvivors.Gameplay
 
             float dt = Time.fixedDeltaTime;
             Vector3 v = _rb.linearVelocity;
-            Vector3 target = _moveInput * Stats.MoveSpeed;
             Vector3 horizontal = new Vector3(v.x, 0f, v.z);
-            float acceleration = _grounded ? 55f : 16f;
-            horizontal = Vector3.MoveTowards(horizontal, target, acceleration * dt);
+            float maxAirSpeed = Stats.MoveSpeed * AirSpeedMultiplier;
+
+            if (_grounded)
+            {
+                if (_slideTimer > 0f) SlideStep(dt, ref horizontal);
+                else GroundStep(dt, ref horizontal);
+            }
+            else
+            {
+                AirStep(dt, ref horizontal, maxAirSpeed);
+            }
+
             _rb.linearVelocity = new Vector3(horizontal.x, Mathf.Max(v.y, GravityLimit), horizontal.z);
+        }
+
+        /// <summary>Normal ground acceleration, but excess momentum bleeds off instead of snapping.</summary>
+        void GroundStep(float dt, ref Vector3 horizontal)
+        {
+            float speed = horizontal.magnitude;
+            if (speed > Stats.MoveSpeed)
+            {
+                Vector3 dir = horizontal / speed;
+                if (_moveInput.sqrMagnitude > 0.01f)
+                    dir = Vector3.Slerp(dir, _moveInput.normalized, 8f * dt).normalized;
+                speed = Mathf.MoveTowards(speed, Stats.MoveSpeed, MomentumFriction * dt);
+                horizontal = dir * speed;
+                return;
+            }
+
+            Vector3 target = _moveInput * Stats.MoveSpeed;
+            horizontal = Vector3.MoveTowards(horizontal, target, GroundAcceleration * dt);
+        }
+
+        /// <summary>Quake-style air control: steering builds speed up to 1.6x MoveSpeed.</summary>
+        void AirStep(float dt, ref Vector3 horizontal, float maxAirSpeed)
+        {
+            bool wasOverCap = horizontal.magnitude > maxAirSpeed;
+
+            if (_moveInput.sqrMagnitude > 0.01f)
+            {
+                Vector3 wish = _moveInput.normalized;
+                float projected = Vector3.Dot(horizontal, wish);
+                float add = maxAirSpeed - projected;
+                if (add > 0f)
+                    horizontal += wish * Mathf.Min(AirAcceleration * dt, add);
+            }
+            else
+            {
+                // No steering: keep the momentum, just a hint of drag.
+                float speed = horizontal.magnitude;
+                if (speed > 0f) horizontal *= Mathf.Max(0f, speed - AirDrag * dt) / speed;
+            }
+
+            float magnitude = horizontal.magnitude;
+            if (wasOverCap && magnitude > maxAirSpeed)
+                horizontal = horizontal.normalized * Mathf.MoveTowards(magnitude, maxAirSpeed, MomentumFriction * dt);
+            else
+                horizontal = Vector3.ClampMagnitude(horizontal, maxAirSpeed);
+        }
+
+        /// <summary>Low-friction slide with slope gravity; momentum survives when it ends.</summary>
+        void SlideStep(float dt, ref Vector3 horizontal)
+        {
+            Vector3 position = _rb.position;
+            Vector3 normal = TerrainField.SampleNormal(position.x, position.z);
+            Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
+            horizontal += downhill * (Physics.gravity.magnitude * SlideSlopeAcceleration * dt);
+
+            float speed = horizontal.magnitude;
+            Vector3 dir = speed > 0.01f ? horizontal / speed : _slideDirection;
+            if (_moveInput.sqrMagnitude > 0.01f)
+                dir = Vector3.Slerp(dir, _moveInput.normalized, 3f * dt).normalized;
+
+            speed = Mathf.MoveTowards(speed, 0f, SlideFriction * dt);
+            horizontal = dir * speed;
+        }
+
+        void StartSlide()
+        {
+            if (_rb == null) return;
+            Vector3 v = _rb.linearVelocity;
+            Vector3 horizontal = new Vector3(v.x, 0f, v.z);
+            if (horizontal.magnitude < 0.5f) return; // must be moving
+
+            _slideDirection = _moveInput.sqrMagnitude > 0.01f ? _moveInput.normalized : horizontal.normalized;
+            _slideTimer = SlideDuration;
+            _slideCooldown = SlideDuration + SlideCooldown;
+
+            Vector3 boosted = horizontal * SlideBoost;
+            _rb.linearVelocity = new Vector3(boosted.x, v.y, boosted.z);
+            _director.PlayAudio("dash", 0.35f, 0.18f);
         }
 
         void UpdateGrounded()
@@ -247,9 +378,19 @@ namespace RiftSurvivors.Gameplay
             _jumpBuffer = 0f;
             _coyote = 0f;
             _grounded = false;
+            _slideTimer = 0f; // end the slide but keep its horizontal momentum
             Vector3 v = _rb.linearVelocity;
             _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
             _director.PlayAudio("dash", 0.28f, 0.3f);
+        }
+
+        void AirJump()
+        {
+            _jumpBuffer = 0f;
+            _airJumpsUsed++;
+            Vector3 v = _rb.linearVelocity;
+            _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
+            _director.PlayAudio("dash", 0.22f, 0.35f);
         }
 
         void Dash(Vector3 direction)
@@ -257,6 +398,7 @@ namespace RiftSurvivors.Gameplay
             if (direction.sqrMagnitude < 0.01f) direction = _model.forward;
             direction.y = 0f;
             direction.Normalize();
+            _slideTimer = 0f;
             Vector3 v = _rb.linearVelocity;
             _rb.linearVelocity = new Vector3(v.x * 0.2f, Mathf.Max(v.y, 0f), v.z * 0.2f) + direction * 14f;
             _invuln = Mathf.Max(_invuln, 0.35f);

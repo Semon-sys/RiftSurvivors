@@ -25,6 +25,7 @@ namespace RiftSurvivors.EditorTools
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.resizableWindow = true;
+            if (PlayerSettings.colorSpace != ColorSpace.Linear) PlayerSettings.colorSpace = ColorSpace.Linear;
 
             AssetDatabase.SaveAssets();
             Debug.Log("Rift Survivors: project setup complete (scene, build settings, player settings).");

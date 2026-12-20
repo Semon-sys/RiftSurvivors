@@ -40,8 +40,19 @@ namespace RiftSurvivors.Fx
 
         public void Bind(Camera camera, RawImage display)
         {
+            if (_camera != null && _camera != camera && _camera.targetTexture == _texture)
+                _camera.targetTexture = null;
+
             _camera = camera;
             _display = display;
+
+            // The pixel stage is a full-screen visual layer: it must never eat UI clicks.
+            if (_display != null)
+            {
+                _display.raycastTarget = false;
+                _display.texture = _texture;
+            }
+            if (_camera != null && _texture != null) _camera.targetTexture = _texture;
         }
 
         public void SetLevel(int level)
@@ -90,8 +101,11 @@ namespace RiftSurvivors.Fx
         void ReleaseTexture()
         {
             if (_texture == null) return;
+
+            // Detach first so nothing renders into (or samples) the texture while it is freed.
             if (_camera != null && _camera.targetTexture == _texture) _camera.targetTexture = null;
-            if (_display != null) _display.texture = null;
+            if (_display != null && _display.texture == _texture) _display.texture = null;
+
             _texture.Release();
             if (Application.isPlaying) Destroy(_texture);
             else DestroyImmediate(_texture);

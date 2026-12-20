@@ -243,14 +243,37 @@ namespace RiftSurvivors.Gameplay
             if (Hp <= 0f)
             {
                 _dead = true;
-                Killed?.Invoke(this);
-                if (_animator != null) _animator.SetBool("Dead", true);
-                if (_collider != null) _collider.enabled = false;
-                if (_rb != null) _rb.isKinematic = true;
-                Destroy(gameObject, 1.4f);
+                Die(direction, crit);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Runs exactly once: flashes the model, launches it as a tumbling corpse and pops the body.</summary>
+        void Die(Vector3 direction, bool crit)
+        {
+            if (_model != null)
+            {
+                Renderer[] renderers = _model.GetComponentsInChildren<Renderer>();
+                if (renderers.Length > 0) CombatFeedback.HitFlash(renderers, Color.white, 0.08f);
+                if (_animator != null) _animator.SetBool("Dead", true);
+
+                Vector3 impulse = direction.normalized * (crit ? 7f : 5f) + Vector3.up * (crit ? 6f : 4.5f);
+                GameObject corpse = _model.gameObject;
+                corpse.transform.SetParent(null, true);
+                CombatFeedback.LaunchCorpse(corpse, impulse);
+                _model = null;
+            }
+            else if (_animator != null)
+            {
+                _animator.SetBool("Dead", true);
+            }
+
+            Killed?.Invoke(this);
+
+            if (_collider != null) _collider.enabled = false;
+            if (_rb != null) _rb.isKinematic = true;
+            Destroy(gameObject);
         }
     }
 }

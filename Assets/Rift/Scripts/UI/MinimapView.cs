@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using RiftSurvivors.Fx;
+using UnityEngine;
+using UnityEngine.UI;
+using static RiftSurvivors.UI.UiFactory;
+
+namespace RiftSurvivors.UI
+{
+    /// <summary>
+    /// Top-right radar: a 220x220 RawImage backed by a small procedural texture.
+    /// Terrain contours scroll with the player, blips are drawn in world XZ and the
+    /// arrow at the center rotates with the camera yaw.
+    /// </summary>
+    public sealed class MinimapView
+    {
+        const int TexSize = 110;
+        const int PatternSize = 128;
+        const float PixelsPerWorldUnit = 1.7f;
+
+        static readonly Color32 Background = new Color32(6, 10, 22, 235);
+        static readonly Color32 Contour = new Color32(30, 90, 120, 255);
+        static readonly Color32 Grid = new Color32(38, 48, 78, 255);
+        static readonly Color32 Clear = new Color32(0, 0, 0, 0);
+
+        RawImage _image;
+        Texture2D _texture;
+        Color32[] _pixels;
+        Color32[] _pattern;
+
+        public void Build(Transform hudRoot, Font font)
+        {
+            RectTransform frame = MakeRect("Minimap", hudRoot);
+            Anchor(frame, new Vector2(1, 1), new Vector2(-40, -96), new Vector2(228, 228));
+            frame.pivot = new Vector2(1, 1);
+
+            Image frameBg = frame.gameObject.AddComponent<Image>();
+            frameBg.sprite = Square();
+            frameBg.color = new Color(0f, 0f, 0f, 0.55f);
+            frameBg.raycastTarget = false;
+
+            RectTransform inner = MakeRect("Map", frame);
+            Anchor(inner, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220, 220));
+            _image = inner.gameObject.AddComponent<RawImage>();
+            _image.raycastTarget = false;
+
+            _texture = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            _pixels = new Color32[TexSize * TexSize];
+            _image.texture = _texture;
+
+            BuildPattern();
+            for (int i = 0; i < _pixels.Length; i++) _pixels[i] = Background;
+            _texture.SetPixels32(_pixels);
+            _texture.Apply(false);
+
+            Text north = MakeText(frame, "Compass", "N", 16, Palette.A(Palette.Cyan, 0.85f),
+                TextAnchor.MiddleCenter, font);
+            Anchor((RectTransform)north.transform, new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(24, 20));
+        }
+
+        /// <summary>Precomputes a tiling contour pattern once; sampling it per frame is cheap.</summary>
+        void BuildPattern()
+        {
+            _pattern = new Color32[PatternSize * PatternSize];
+            for (int y = 0; y < PatternSize; y++)
+            {
+                for (int x = 0; x < PatternSize; x++)
+                {
+                    float v = Mathf.Sin(x * 0.14f) + Mathf.Cos(y * 0.11f) + Mathf.Sin((x + y) * 0.045f);
+                    float band = Mathf.Abs(Mathf.Repeat(v * 0.5f, 1f) - 0.5f);
+                    _pattern[y * PatternSize + x] = band < 0.05f ? Contour : Clear;
+                }
+            }
+        }
+
+        /// <summary>Redraws the radar. Position is world XZ; yaw is the camera yaw in degrees.</summary>
+        public void Update(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips)
+        {
+            if (_pixels == null) return;
+
+            const int center = TexSize / 2;
+            for (int y = 0; y < TexSize; y++)
+            {
+                float worldZ = player.z + (y - center) / PixelsPerWorldUnit;
+                int py = Wrap(Mathf.FloorToInt(worldZ * 6f));
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float worldX = player.x + (x - center) / PixelsPerWorldUnit;
+                    int px = Wrap(Mathf.FloorToInt(worldX * 6f));
+
+                    Color32 color = Background;
+                    Color32 pattern = _pattern[py * PatternSize + px];
+                    if (pattern.a > 0) color = pattern;
+
+                    float dx = x - center;
+                    float dy = y - center;
+                    float distance = Mathf.Sqrt(dx * dx + dy * dy) / PixelsPerWorldUnit;
+                    if (Mathf.Abs(distance - 10f) < 0.35f || Mathf.Abs(distance - 20f) < 0.35f) color = Grid;
+
+                    _pixels[y * TexSize + x] = color;
+                }
+            }
+
+            if (blips != null)
+            {
+                for (int i = 0; i < blips.Count; i++)
+                {
+                    MinimapBlip blip = blips[i];
+                    int bx = center + Mathf.RoundToInt((blip.Position.x - player.x) * PixelsPerWorldUnit);
+                    int by = center + Mathf.RoundToInt((blip.Position.y - player.z) * PixelsPerWorldUnit);
+                    int radius = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0.5f, blip.Size) * PixelsPerWorldUnit * 0.5f), 1, 6);
+                    DrawDot(bx, by, radius, blip.Color);
+                }
+            }
+
+            DrawArrow(center, center, yaw);
+
+            _texture.SetPixels32(_pixels);
+            _texture.Apply(false);
+        }
+
+        static int Wrap(int value)
+        {
+            int result = value % PatternSize;
+            return result < 0 ? result + PatternSize : result;
+        }
+
+        void DrawArrow(int cx, int cy, float yaw)
+        {
+            float rad = yaw * Mathf.Deg2Rad;
+            Vector2 forward = new Vector2(Mathf.Sin(rad), Mathf.Cos(rad));
+            Vector2 right = new Vector2(forward.y, -forward.x);
+
+            Vector2 tip = new Vector2(cx, cy) + forward * 7f;
+            Vector2 back = new Vector2(cx, cy) - forward * 4f;
+            Vector2 left = back - right * 4f;
+            Vector2 rightWing = back + right * 4f;
+
+            Color arrow = Palette.Cyan;
+            DrawLine(cx, cy, Mathf.RoundToInt(tip.x), Mathf.RoundToInt(tip.y), arrow);
+            DrawLine(Mathf.RoundToInt(tip.x), Mathf.RoundToInt(tip.y), Mathf.RoundToInt(left.x), Mathf.RoundToInt(left.y), arrow);
+            DrawLine(Mathf.RoundToInt(tip.x), Mathf.RoundToInt(tip.y), Mathf.RoundToInt(rightWing.x), Mathf.RoundToInt(rightWing.y), arrow);
+            DrawDot(cx, cy, 1, Color.white);
+        }
+
+        void DrawDot(int cx, int cy, int radius, Color color)
+        {
+            for (int y = -radius; y <= radius; y++)
+            {
+                for (int x = -radius; x <= radius; x++)
+                {
+                    if (x * x + y * y > radius * radius) continue;
+                    Plot(cx + x, cy + y, color);
+                }
+            }
+        }
+
+        void DrawLine(int x0, int y0, int x1, int y1, Color color)
+        {
+            int dx = Mathf.Abs(x1 - x0);
+            int dy = -Mathf.Abs(y1 - y0);
+            int sx = x0 < x1 ? 1 : -1;
+            int sy = y0 < y1 ? 1 : -1;
+            int error = dx + dy;
+
+            while (true)
+            {
+                Plot(x0, y0, color);
+                if (x0 == x1 && y0 == y1) break;
+                int e2 = 2 * error;
+                if (e2 >= dy)
+                {
+                    error += dy;
+                    x0 += sx;
+                }
+                if (e2 <= dx)
+                {
+                    error += dx;
+                    y0 += sy;
+                }
+            }
+        }
+
+        void Plot(int x, int y, Color color)
+        {
+            if (x < 0 || y < 0 || x >= TexSize || y >= TexSize) return;
+            _pixels[y * TexSize + x] = color;
+        }
+    }
+}

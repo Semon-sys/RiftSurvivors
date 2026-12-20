@@ -1,0 +1,366 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace RiftSurvivors.Fx
+{
+    /// <summary>
+    /// Self-contained combat feedback built from pooled primitives: hit flashes, tumbling corpses,
+    /// pop bursts and ground telegraph rings. Callers only need one static call; the small helper
+    /// MonoBehaviours that drive each effect live at the bottom of this file.
+    /// </summary>
+    public static class CombatFeedback
+    {
+        /// <summary>Default color for telegraph rings. Callers may pass their own color instead.</summary>
+        public static Color TelegraphColor = Palette.Cyan;
+
+        // ------------------------------------------------------------ hit flash
+
+        /// <summary>Flashes the given renderers to <paramref name="color"/> for a short duration.</summary>
+        public static void HitFlash(Renderer[] renderers, Color color, float duration)
+        {
+            if (renderers == null || renderers.Length == 0) return;
+            var host = new GameObject("FxHitFlash");
+            HitFlashDriver flash = host.AddComponent<HitFlashDriver>();
+            flash.Begin(renderers, color, Mathf.Max(0.02f, duration));
+        }
+
+        // --------------------------------------------------------- corpse launch
+
+        /// <summary>
+        /// Tumbles an already-detached corpse with the given impulse and random spin,
+        /// then pops it (burst + destroy) after roughly 0.45 seconds.
+        /// </summary>
+        public static void LaunchCorpse(GameObject body, Vector3 impulse)
+        {
+            if (body == null) return;
+
+            Collider[] colliders = body.GetComponentsInChildren<Collider>();
+            for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = false;
+
+            Rigidbody rb = body.GetComponent<Rigidbody>();
+            if (rb == null) rb = body.AddComponent<Rigidbody>();
+            rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.constraints = RigidbodyConstraints.None;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.linearDamping = 0.1f;
+            rb.angularDamping = 0.35f;
+            rb.AddForce(impulse, ForceMode.VelocityChange);
+            rb.AddTorque(
+                new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)).normalized
+                * Random.Range(7f, 13f), ForceMode.VelocityChange);
+
+            CorpseTumbler tumbler = body.AddComponent<CorpseTumbler>();
+            tumbler.Duration = 0.45f;
+            tumbler.PopColor = BodyColor(body);
+        }
+
+        // ------------------------------------------------------------- pop burst
+
+        /// <summary>Spawns a small burst of tinted shards that flies outwards and fades.</summary>
+        public static void SpawnPopBurst(Vector3 pos, Color color)
+        {
+            PopBurstDriver.Rent().Play(pos, color);
+        }
+
+        // --------------------------------------------------------- telegraph ring
+
+        /// <summary>An expanding, flat ring on the ground that warns of an area for <paramref name="duration"/>.</summary>
+        public static void TelegraphRing(Vector3 pos, float radius, float duration, Color color)
+        {
+            TelegraphRingDriver.Rent().Play(pos, Mathf.Max(0.2f, radius), Mathf.Max(0.05f, duration), color);
+        }
+
+        /// <summary>Telegraph ring using <see cref="TelegraphColor"/>.</summary>
+        public static void TelegraphRing(Vector3 pos, float radius, float duration)
+        {
+            TelegraphRing(pos, radius, duration, TelegraphColor);
+        }
+
+        static Color BodyColor(GameObject body)
+        {
+            Renderer renderer = body.GetComponentInChildren<Renderer>();
+            if (renderer != null && renderer.sharedMaterial != null) return renderer.sharedMaterial.color;
+            return Palette.Amber;
+        }
+    }
+
+    /// <summary>Property-block flash over a set of renderers, then clears them.</summary>
+    internal sealed class HitFlashDriver : MonoBehaviour
+    {
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        Renderer[] _renderers;
+        MaterialPropertyBlock _block;
+        Color _color;
+        float _duration;
+        float _time;
+
+        public void Begin(Renderer[] renderers, Color color, float duration)
+        {
+            _renderers = renderers;
+            _color = color;
+            _duration = duration;
+            _block = new MaterialPropertyBlock();
+        }
+
+        void Update()
+        {
+            _time += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(_time / _duration);
+            float strength = 1f - t * t;
+
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                Renderer renderer = _renderers[i];
+                if (renderer == null) continue;
+                _block.SetColor(BaseColorId, _color);
+                _block.SetColor(ColorId, _color);
+                _block.SetColor(EmissionColorId, _color * (strength * 3f));
+                renderer.SetPropertyBlock(_block);
+            }
+
+            if (t >= 1f) Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            if (_renderers == null) return;
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                if (_renderers[i] != null) _renderers[i].SetPropertyBlock(null);
+            }
+        }
+    }
+
+    /// <summary>Scales a corpse up at the end of its tumble, pops a burst and destroys it.</summary>
+    internal sealed class CorpseTumbler : MonoBehaviour
+    {
+        public float Duration = 0.45f;
+        public Color PopColor = Color.white;
+
+        Vector3 _startScale;
+        float _time;
+
+        void Awake()
+        {
+            _startScale = transform.localScale;
+        }
+
+        void Update()
+        {
+            _time += Time.deltaTime;
+            float t = _time / Mathf.Max(0.01f, Duration);
+            if (t < 0.85f) return;
+
+            float pop = Mathf.InverseLerp(0.85f, 1f, t);
+            transform.localScale = _startScale * (1f + pop * 0.4f);
+            if (t >= 1f)
+            {
+                CombatFeedback.SpawnPopBurst(transform.position + Vector3.up * 0.4f, PopColor);
+                Destroy(gameObject);
+            }
+        }
+    }
+
+    /// <summary>Pooled shard burst.</summary>
+    internal sealed class PopBurstDriver : MonoBehaviour
+    {
+        const int ShardCount = 7;
+        const float Lifetime = 0.28f;
+
+        static readonly Stack<PopBurstDriver> Pool = new Stack<PopBurstDriver>();
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        readonly Transform[] _shards = new Transform[ShardCount];
+        readonly Renderer[] _renderers = new Renderer[ShardCount];
+        readonly Vector3[] _directions = new Vector3[ShardCount];
+        readonly Vector3[] _spins = new Vector3[ShardCount];
+
+        MaterialPropertyBlock _block;
+        Color _color;
+        float _time;
+
+        public static PopBurstDriver Rent()
+        {
+            while (Pool.Count > 0)
+            {
+                PopBurstDriver pooled = Pool.Pop();
+                if (pooled == null) continue;
+                pooled.gameObject.SetActive(true);
+                return pooled;
+            }
+
+            var go = new GameObject("FxPopBurst");
+            PopBurstDriver driver = go.AddComponent<PopBurstDriver>();
+            driver.Build();
+            return driver;
+        }
+
+        void Build()
+        {
+            _block = new MaterialPropertyBlock();
+            Material material = PrimitiveFactory.Material(Color.white, 1.6f);
+            for (int i = 0; i < ShardCount; i++)
+            {
+                GameObject shard = PrimitiveFactory.Primitive(PrimitiveType.Cube, Vector3.zero, Vector3.one * 0.12f, Color.white);
+                shard.transform.SetParent(transform, false);
+                var renderer = shard.GetComponent<MeshRenderer>();
+                Material original = renderer.sharedMaterial;
+                renderer.sharedMaterial = material;
+                if (original != null) Destroy(original);
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                _shards[i] = shard.transform;
+                _renderers[i] = renderer;
+
+                float angle = i / (float)ShardCount * Mathf.PI * 2f;
+                _directions[i] = new Vector3(Mathf.Cos(angle), Random.Range(0.35f, 1.2f), Mathf.Sin(angle)).normalized;
+                _spins[i] = new Vector3(Random.Range(120f, 420f), Random.Range(120f, 420f), Random.Range(120f, 420f));
+            }
+        }
+
+        public void Play(Vector3 position, Color color)
+        {
+            transform.position = position;
+            _color = color;
+            _time = 0f;
+            for (int i = 0; i < ShardCount; i++)
+            {
+                _shards[i].localPosition = Vector3.zero;
+                _shards[i].localScale = Vector3.one * 0.1f;
+                _shards[i].localRotation = Random.rotation;
+            }
+        }
+
+        void Update()
+        {
+            _time += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(_time / Lifetime);
+            float ease = 1f - (1f - t) * (1f - t);
+            Color tint = _color * (1f - t);
+            Color emission = _color * (3f * (1f - t));
+
+            for (int i = 0; i < ShardCount; i++)
+            {
+                Transform shard = _shards[i];
+                shard.localPosition = _directions[i] * (ease * 1.1f) + Vector3.up * (0.4f * t - 1.4f * t * t);
+                shard.localScale = Vector3.one * Mathf.Lerp(0.14f, 0.01f, t);
+                shard.Rotate(_spins[i] * Time.unscaledDeltaTime, Space.Self);
+                _block.SetColor(BaseColorId, tint);
+                _block.SetColor(ColorId, tint);
+                _block.SetColor(EmissionColorId, emission);
+                _renderers[i].SetPropertyBlock(_block);
+            }
+
+            if (t >= 1f)
+            {
+                gameObject.SetActive(false);
+                Pool.Push(this);
+            }
+        }
+    }
+
+    /// <summary>Pooled expanding ground ring made of flat segments.</summary>
+    internal sealed class TelegraphRingDriver : MonoBehaviour
+    {
+        const int SegmentCount = 28;
+
+        static readonly Stack<TelegraphRingDriver> Pool = new Stack<TelegraphRingDriver>();
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        readonly Transform[] _segments = new Transform[SegmentCount];
+        readonly Renderer[] _renderers = new Renderer[SegmentCount];
+
+        MaterialPropertyBlock _block;
+        Color _color;
+        float _radius;
+        float _duration;
+        float _time;
+
+        public static TelegraphRingDriver Rent()
+        {
+            while (Pool.Count > 0)
+            {
+                TelegraphRingDriver pooled = Pool.Pop();
+                if (pooled == null) continue;
+                pooled.gameObject.SetActive(true);
+                return pooled;
+            }
+
+            var go = new GameObject("FxTelegraphRing");
+            TelegraphRingDriver driver = go.AddComponent<TelegraphRingDriver>();
+            driver.Build();
+            return driver;
+        }
+
+        void Build()
+        {
+            _block = new MaterialPropertyBlock();
+            Material material = PrimitiveFactory.Material(Color.white, 2.2f);
+            for (int i = 0; i < SegmentCount; i++)
+            {
+                GameObject segment = PrimitiveFactory.Primitive(PrimitiveType.Cube, Vector3.zero, Vector3.one * 0.08f, Color.white);
+                segment.transform.SetParent(transform, false);
+                var renderer = segment.GetComponent<MeshRenderer>();
+                Material original = renderer.sharedMaterial;
+                renderer.sharedMaterial = material;
+                if (original != null) Destroy(original);
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                _segments[i] = segment.transform;
+                _renderers[i] = renderer;
+            }
+        }
+
+        public void Play(Vector3 position, float radius, float duration, Color color)
+        {
+            transform.position = position + Vector3.up * 0.06f;
+            _radius = radius;
+            _duration = duration;
+            _color = color;
+            _time = 0f;
+            for (int i = 0; i < SegmentCount; i++) _segments[i].localScale = Vector3.zero;
+        }
+
+        void Update()
+        {
+            _time += Time.deltaTime;
+            float t = Mathf.Clamp01(_time / _duration);
+            float ease = 1f - (1f - t) * (1f - t);
+            float radius = Mathf.Lerp(_radius * 0.2f, _radius, ease);
+            float alpha = 1f - t;
+            float thickness = Mathf.Max(0.05f, radius * 0.035f);
+            float length = Mathf.Max(0.1f, 2f * Mathf.PI * radius / SegmentCount * 1.15f);
+
+            for (int i = 0; i < SegmentCount; i++)
+            {
+                float angle = i / (float)SegmentCount * Mathf.PI * 2f;
+                Transform segment = _segments[i];
+                segment.localPosition = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                segment.localRotation = Quaternion.LookRotation(
+                    new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle)), Vector3.up);
+                segment.localScale = new Vector3(thickness, thickness, length);
+
+                Color tint = _color * alpha;
+                _block.SetColor(BaseColorId, tint);
+                _block.SetColor(ColorId, tint);
+                _block.SetColor(EmissionColorId, tint * 2.5f);
+                _renderers[i].SetPropertyBlock(_block);
+            }
+
+            if (t >= 1f)
+            {
+                gameObject.SetActive(false);
+                Pool.Push(this);
+            }
+        }
+    }
+}

@@ -49,7 +49,11 @@ namespace RiftSurvivors.Content
             new CharacterDefinition("gunslinger", "GUNSLINGER", "RAPID FIRE", "Fires fast, hits a little lighter.",
                 0f, 1f, 0.9f, 1.25f, 0f),
             new CharacterDefinition("druid", "DRUID", "NATURE'S WRATH", "Nature hits hard, but frail and rarely crits.",
-                -1f, 1f, 1.2f, 1f, -0.05f)
+                -1f, 1f, 1.2f, 1f, -0.05f),
+            new CharacterDefinition("sentinel", "SENTINEL", "BULWARK", "Endures hits and answers with weight, but slow.",
+                3f, 0.94f, 0.95f, 0.95f, 0f),
+            new CharacterDefinition("warlock", "WARLOCK", "SOUL DRAIN", "Steals life with every strike, but frail.",
+                -1f, 1f, 1.15f, 1f, 0.05f)
         };
 
         public static CharacterDefinition Get(string id)

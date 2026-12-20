@@ -20,6 +20,7 @@ namespace RiftSurvivors.Systems
         public string Name;
         public string Description;
         public UpgradeRarity Rarity;
+        public RarityTier Tier;
         public int Weight;
     }
 
@@ -33,6 +34,9 @@ namespace RiftSurvivors.Systems
         public int MaxWeapons = 5;
         public int MaxItemCopies = 3;
         public int MaxStatPicks = 4;
+
+        /// <summary>Luck shifts rarity weights upward; 0 keeps the classic weights. See RarityTiers.LuckWeightBonus.</summary>
+        public float Luck;
     }
 
     /// <summary>Builds mixed level-up offers: new weapon / weapon level / item / stat. Pure logic.</summary>
@@ -51,7 +55,7 @@ namespace RiftSurvivors.Systems
                     candidates.Add(new Offer
                     {
                         Type = OfferType.NewWeapon, Id = w.Id, Name = w.Name, Description = w.Description,
-                        Rarity = UpgradeRarity.Rare, Weight = 10
+                        Rarity = UpgradeRarity.Rare, Tier = w.Rarity, Weight = WeightWithLuck(10, w.Rarity, ctx.Luck)
                     });
                 }
             }
@@ -77,10 +81,11 @@ namespace RiftSurvivors.Systems
                 if (copies >= ctx.MaxItemCopies) continue;
                 // Integer effects (extra projectiles / pierce) cap at 2 copies regardless of MaxItemCopies.
                 if (copies >= 2 && (item.Effect == ItemEffect.Projectiles || item.Effect == ItemEffect.Pierce)) continue;
+                int baseWeight = item.Rarity == UpgradeRarity.Common ? 10 : item.Rarity == UpgradeRarity.Rare ? 5 : 2;
                 candidates.Add(new Offer
                 {
                     Type = OfferType.Item, Id = item.Id, Name = item.Name, Description = item.Description,
-                    Rarity = item.Rarity, Weight = item.Rarity == UpgradeRarity.Common ? 10 : item.Rarity == UpgradeRarity.Rare ? 5 : 2
+                    Rarity = item.Rarity, Tier = item.Tier, Weight = WeightWithLuck(baseWeight, item.Tier, ctx.Luck)
                 });
             }
 
@@ -109,6 +114,39 @@ namespace RiftSurvivors.Systems
             for (int i = 0; result.Count < target; i++)
                 result.Add(FallbackOffer(i));
             return result;
+        }
+
+        /// <summary>Luck-scaled offer weight: base * (1 + Luck * tier bonus), never below 1.</summary>
+        public static int WeightWithLuck(int baseWeight, RarityTier tier, float luck)
+        {
+            if (luck <= 0f) return baseWeight;
+            float scaled = baseWeight * (1f + luck * RarityTiers.LuckWeightBonus(tier));
+            int weight = (int)(scaled + 0.5f);
+            return weight < 1 ? 1 : weight;
+        }
+
+        /// <summary>Reroll helper: rebuilds an offer row (same behavior as Roll).</summary>
+        public static List<Offer> Refresh(System.Random rng, OfferContext ctx, UpgradePool statPool, int count,
+            ICollection<string> banished = null)
+        {
+            return Roll(rng, ctx, statPool, count, banished);
+        }
+
+        /// <summary>Banish helper: adds the id to the banished set, then rerolls the row.</summary>
+        public static List<Offer> Banish(string id, System.Random rng, OfferContext ctx, UpgradePool statPool, int count,
+            ICollection<string> banished)
+        {
+            if (banished != null && !string.IsNullOrEmpty(id) && !banished.Contains(id)) banished.Add(id);
+            return Roll(rng, ctx, statPool, count, banished);
+        }
+
+        /// <summary>Skip helper: the fallback rewards a player gets for passing on the row.</summary>
+        public static List<Offer> Skip(int count)
+        {
+            var offers = new List<Offer>();
+            int target = count < 1 ? 1 : count;
+            for (int i = 0; i < target; i++) offers.Add(FallbackOffer(i));
+            return offers;
         }
 
         static Offer FallbackOffer(int index)
