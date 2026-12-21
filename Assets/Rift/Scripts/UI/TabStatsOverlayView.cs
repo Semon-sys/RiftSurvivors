@@ -16,6 +16,9 @@ namespace RiftSurvivors.UI
         };
 
         readonly Text[] _values = new Text[Labels.Length];
+        static readonly string[] ExtraLabels = { "ULTIMATE", "KEYSTONE", "SUMMONERS", "DRAKES", "FORGE" };
+        readonly Text[] _extras = new Text[ExtraLabels.Length];
+        static readonly string ExtraLabelTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Cyan) + ">";
         GameObject _root;
         Text _banished;
         Text _footer;
@@ -26,7 +29,7 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_root.transform);
 
             RectTransform panel = MakePanel("Panel", _root.transform, new Color(0.01f, 0.02f, 0.06f, 0.90f));
-            Anchor(panel, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(470, 600));
+            Anchor(panel, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(470, 640));
 
             Text title = MakeTextAt(panel, "Title", Spaced("RUN STATS"), 30, Palette.Cyan,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(420, 40));
@@ -34,26 +37,34 @@ namespace RiftSurvivors.UI
 
             for (int i = 0; i < Labels.Length; i++)
             {
-                float y = 180 - i * 46;
+                float y = 206 - i * 42;
                 MakeTextAt(panel, "Label" + i, Labels[i], 24, Palette.A(Color.white, 0.65f),
                     TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, y), new Vector2(260, 30));
                 _values[i] = MakeTextAt(panel, "Value" + i, "-", 24, Color.white,
                     TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-40, y), new Vector2(200, 30));
             }
 
+            // Loadout / objective lines: one per optional TabStatsData string, hidden while empty.
+            for (int i = 0; i < ExtraLabels.Length; i++)
+            {
+                _extras[i] = MakeTextAt(panel, "Extra" + i, "", 18, Palette.A(Color.white, 0.9f),
+                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(220, -78 - i * 24), new Vector2(400, 20));
+                _extras[i].gameObject.SetActive(false);
+            }
+
             MakeTextAt(panel, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.8f),
-                TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, -140), new Vector2(260, 28));
+                TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, -200), new Vector2(260, 28));
 
             _banished = MakeTextAt(panel, "Banished", "-", 20, Color.white, TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -190), new Vector2(400, 80));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(400, 56));
             _banished.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             _footer = MakeTextAt(panel, "Footer", "", 18, Palette.A(Palette.Cyan, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -244), new Vector2(420, 26));
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -282), new Vector2(420, 26));
 
             MakeTextAt(panel, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 18,
                 Palette.A(Color.white, 0.55f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0),
-                new Vector2(0, 28), new Vector2(420, 26));
+                new Vector2(0, 12), new Vector2(420, 22));
 
             _root.SetActive(false);
         }
@@ -81,6 +92,21 @@ namespace RiftSurvivors.UI
 
             if (_banished != null) _banished.text = string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished;
             if (_footer != null) _footer.text = BuildFooter(stats);
+
+            SetExtra(0, stats.UltimateRank);
+            SetExtra(1, stats.Keystone);
+            SetExtra(2, stats.Summoners);
+            SetExtra(3, stats.Drakes);
+            SetExtra(4, stats.Forge);
+        }
+
+        void SetExtra(int index, string value)
+        {
+            Text line = _extras[index];
+            if (line == null) return;
+            bool show = !string.IsNullOrEmpty(value);
+            line.gameObject.SetActive(show);
+            if (show) line.text = ExtraLabelTag + ExtraLabels[index] + "</color>  " + value;
         }
 
         /// <summary>

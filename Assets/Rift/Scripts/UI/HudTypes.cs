@@ -37,5 +37,15 @@ namespace RiftSurvivors.UI
         public int Wave;
         /// <summary>Biome label shown next to the difficulty; empty hides it.</summary>
         public string Biome;
+        /// <summary>Ultimate rank badge (for example "R2"); empty hides the line.</summary>
+        public string UltimateRank;
+        /// <summary>Equipped keystone name; empty hides the line.</summary>
+        public string Keystone;
+        /// <summary>Summoner spells (for example "F BLINK  V BULWARK"); empty hides the line.</summary>
+        public string Summoners;
+        /// <summary>Drake / objective counts line; empty hides the line.</summary>
+        public string Drakes;
+        /// <summary>Forge status line; empty hides the line.</summary>
+        public string Forge;
     }
 }

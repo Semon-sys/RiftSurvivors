@@ -51,6 +51,14 @@ namespace RiftSurvivors.UI
         public event System.Action<int> BiomeSelected;
         /// <summary>Tier selector index changed on the character screen (see <see cref="CharacterSelectView.TierNames"/>).</summary>
         public event System.Action<int> TierSelected;
+        /// <summary>Keystone selector index changed on the character screen (0-5, see <see cref="RiftSurvivors.Content.KeystoneDatabase"/>).</summary>
+        public event System.Action<int> KeystoneSelected;
+        /// <summary>Character loadout changed: keystone index, summoner F index and summoner V index.</summary>
+        public event System.Action<int, int, int> LoadoutSelected;
+        /// <summary>Forge recipe row index clicked with the mouse.</summary>
+        public event System.Action<int> ForgeRecipeClicked;
+        /// <summary>Forge close hint clicked with the mouse.</summary>
+        public event System.Action ForgeClosedRequested;
         /// <summary>Refresh requested from the level-up offer row (button or R).</summary>
         public event System.Action RefreshRequested;
         /// <summary>Banish requested from the level-up offer row (button or B).</summary>
@@ -90,8 +98,12 @@ namespace RiftSurvivors.UI
             canvasGo.AddComponent<GraphicRaycaster>();
 
             if (UnityEngine.EventSystems.EventSystem.current == null)
-                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+            {
+                var eventSystem = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
                     typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+                // The module ships with no actions bound; without this real OS mouse clicks never reach uGUI.
+                eventSystem.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
+            }
 
             Transform root = canvasGo.transform;
 
@@ -106,6 +118,8 @@ namespace RiftSurvivors.UI
             _announcer = new AnnouncerView(root, _font);
             _forge = new ForgeShopView(root, _font);
             _forge.SetVisible(false);
+            _forge.RecipeClicked = index => ForgeRecipeClicked?.Invoke(index);
+            _forge.CloseRequested = () => ForgeClosedRequested?.Invoke();
 
             // Menu screens.
             _mainMenu = new MainMenuView();
@@ -117,6 +131,8 @@ namespace RiftSurvivors.UI
             _characters.RowClicked = index => CharacterRowClicked?.Invoke(index);
             _characters.BiomeChanged = index => BiomeSelected?.Invoke(index);
             _characters.TierChanged = index => TierSelected?.Invoke(index);
+            _characters.KeystoneChanged = index => KeystoneSelected?.Invoke(index);
+            _characters.LoadoutChanged = (keystone, spellF, spellV) => LoadoutSelected?.Invoke(keystone, spellF, spellV);
 
             _unlocks = new UnlocksShopView();
             _unlocks.Build(root, _font);
@@ -176,6 +192,10 @@ namespace RiftSurvivors.UI
         /// <summary>Updates the biome / tier selector display without raising the change events.</summary>
         public void RefreshSelectors(int biomeIndex, int tierIndex) =>
             _characters.RefreshSelectors(biomeIndex, tierIndex);
+
+        /// <summary>Updates the keystone / summoner selector display without raising the change events.</summary>
+        public void RefreshCharacterLoadout(int keystoneIndex, int summonerF, int summonerV) =>
+            _characters.RefreshLoadout(keystoneIndex, summonerF, summonerV);
 
         public void RefreshTomes(MetaProgression meta, int selected) => _unlocks.RefreshTomes(meta, selected);
 
@@ -240,12 +260,24 @@ namespace RiftSurvivors.UI
 
         public void SetPowerups(IReadOnlyList<PowerupStatus> powerups) => _gameHud.SetPowerups(powerups);
 
+        /// <summary>Jungle buff / drake / iconic badge line; empty hides it.</summary>
+        public void SetBuffs(string text) => _gameHud.SetBuffs(text);
+
+        /// <summary>Stealth indicator while hidden in brush.</summary>
+        public void SetStealth(bool inBrush) => _gameHud.SetStealth(inBrush);
+
+        /// <summary>Shield / invulnerability indicator.</summary>
+        public void SetDefense(bool shielded) => _gameHud.SetDefense(shielded);
+
         public void SetLoadout(List<WeaponInstance> weapons, List<TomeInstance> tomes) =>
             _gameHud.SetLoadout(weapons, tomes);
 
         /// <summary>Feeds the top-right radar: player world position, camera yaw and world blips.</summary>
         public void UpdateMinimap(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips) =>
             _minimap.Update(player, yaw, blips);
+
+        /// <summary>Objective-count legend shown under the minimap; empty hides it.</summary>
+        public void SetMinimapLegend(string text) => _minimap.SetLegend(text);
 
         /// <summary>Shows or hides the Tab stats overlay and refreshes its values.</summary>
         public void SetTabOverlay(bool visible, TabStatsData stats)

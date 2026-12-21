@@ -1,3 +1,4 @@
+using System.Text;
 using RiftSurvivors.Fx;
 using UnityEngine;
 using UnityEngine.UI;
@@ -38,8 +39,13 @@ namespace RiftSurvivors.UI
         readonly RectTransform _root;
         readonly Font _font;
         readonly Slot _primary, _secondary, _ultimate, _spell1, _spell2;
+        readonly StringBuilder _badgeText = new StringBuilder(96);
+        Text _keystoneBadge;
         bool _ultimateUnlocked;
         bool _ultimateCooling;
+
+        static readonly string KeystoneTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Violet) + ">";
+        static readonly string SmiteTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Cyan) + ">";
 
         /// <summary>The bar's rect under the HUD root; hide it with <see cref="SetVisible"/>.</summary>
         public RectTransform Root => _root;
@@ -56,6 +62,11 @@ namespace RiftSurvivors.UI
             _ultimate = MakeSlot(2, "R", Palette.Violet, true);
             _spell1 = MakeSlot(3, "F", Palette.Lime, false);
             _spell2 = MakeSlot(4, "V", Palette.Lime, false);
+
+            // Keystone badge with stack count and Smite charge pips, centered under the F / V boxes.
+            _keystoneBadge = MakeTextAt(_root, "KeystoneBadge", "", 12, Palette.A(Color.white, 0.9f),
+                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(120f, -66f), new Vector2(320f, 16f));
+            _keystoneBadge.gameObject.SetActive(false);
         }
 
         // --------------------------------------------------------------- build
@@ -173,6 +184,37 @@ namespace RiftSurvivors.UI
             ApplySlot(_ultimate, data.Ultimate, true, RankForLevel(data.Level));
             ApplySpell(_spell1, data.Spell1);
             ApplySpell(_spell2, data.Spell2);
+            RefreshKeystoneBadge(data);
+        }
+
+        void RefreshKeystoneBadge(AbilityBarData data)
+        {
+            if (_keystoneBadge == null) return;
+
+            string keystone = (data.Keystone ?? "").Trim();
+            int stacks = Mathf.Max(0, data.KeystoneStacks);
+            int smite = Mathf.Clamp(data.SmiteCharges, 0, 9);
+            bool show = keystone.Length > 0 || stacks > 0 || smite > 0;
+
+            _keystoneBadge.gameObject.SetActive(show);
+            if (!show) return;
+
+            _badgeText.Length = 0;
+            if (keystone.Length > 0)
+                _badgeText.Append(KeystoneTag).Append(keystone.ToUpperInvariant()).Append("</color>");
+            if (stacks > 0)
+            {
+                if (_badgeText.Length > 0) _badgeText.Append("  ");
+                _badgeText.Append('x').Append(stacks);
+            }
+            if (smite > 0)
+            {
+                if (_badgeText.Length > 0) _badgeText.Append("   ");
+                _badgeText.Append(SmiteTag).Append("SMITE ");
+                for (int i = 0; i < smite; i++) _badgeText.Append('|');
+                _badgeText.Append("</color>");
+            }
+            _keystoneBadge.text = _badgeText.ToString();
         }
 
         void ApplySlot(Slot slot, AbilitySlotStatus status, bool ultimate, int rank)

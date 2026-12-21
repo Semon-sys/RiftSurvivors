@@ -27,5 +27,11 @@ namespace RiftSurvivors.UI
         public string Spell2;
         /// <summary>Player level, used for the ultimate lock / rank badge (ranks at 6, 11 and 16).</summary>
         public int Level;
+        /// <summary>Equipped keystone name; empty hides the keystone badge.</summary>
+        public string Keystone;
+        /// <summary>Current keystone stacks; 0 hides the count.</summary>
+        public int KeystoneStacks;
+        /// <summary>Remaining Smite charges drawn as pips under the F/V slots; 0 hides them.</summary>
+        public int SmiteCharges;
     }
 }

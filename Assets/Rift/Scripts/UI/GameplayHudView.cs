@@ -37,6 +37,9 @@ namespace RiftSurvivors.UI
         Text _currency;
         Text _chest;
         Text _speed;
+        Text _buffs;
+        Text _stealth;
+        Text _defense;
         Image _xpFill;
         bool _overtime;
 
@@ -57,6 +60,19 @@ namespace RiftSurvivors.UI
 
             _elapsed = MakeTextAt(hudRoot, "Elapsed", "00:00", 22, Palette.A(Palette.Magenta, 0.7f),
                 TextAnchor.UpperLeft, font, new Vector2(0, 1), new Vector2(44, -160), new Vector2(300, 28));
+
+            // Top-left status rows under the wave clock; each hides itself while empty.
+            _buffs = MakeTextAt(hudRoot, "Buffs", "", 20, Palette.A(Palette.Amber, 0.9f), TextAnchor.UpperLeft,
+                font, new Vector2(0, 1), new Vector2(44, -196), new Vector2(700, 24));
+            _buffs.gameObject.SetActive(false);
+
+            _stealth = MakeTextAt(hudRoot, "Stealth", "", 20, Palette.A(Palette.Cyan, 0.9f), TextAnchor.UpperLeft,
+                font, new Vector2(0, 1), new Vector2(44, -222), new Vector2(700, 24));
+            _stealth.gameObject.SetActive(false);
+
+            _defense = MakeTextAt(hudRoot, "Defense", "", 20, Palette.A(Palette.Lime, 0.9f), TextAnchor.UpperLeft,
+                font, new Vector2(0, 1), new Vector2(44, -248), new Vector2(700, 24));
+            _defense.gameObject.SetActive(false);
 
             // Top-center: stage clock, stage info and boss bar.
             _stageTimer = MakeTextAt(hudRoot, "StageTimer", "10:00", 54, Color.white, TextAnchor.UpperCenter,
@@ -282,6 +298,31 @@ namespace RiftSurvivors.UI
 
         // ----------------------------------------------------------- powerups
 
+        /// <summary>Jungle buff / drake / iconic badge line; empty hides it.</summary>
+        public void SetBuffs(string text)
+        {
+            if (_buffs == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            _buffs.gameObject.SetActive(show);
+            if (show) _buffs.text = text;
+        }
+
+        /// <summary>Stealth indicator while hidden in brush.</summary>
+        public void SetStealth(bool inBrush)
+        {
+            if (_stealth == null) return;
+            _stealth.gameObject.SetActive(inBrush);
+            if (inBrush) _stealth.text = "STEALTH  HIDDEN IN BRUSH";
+        }
+
+        /// <summary>Shield / invulnerability indicator.</summary>
+        public void SetDefense(bool shielded)
+        {
+            if (_defense == null) return;
+            _defense.gameObject.SetActive(shielded);
+            if (shielded) _defense.text = "DEFENSE  SHIELDED";
+        }
+
         public void SetPowerups(IReadOnlyList<PowerupStatus> powerups)
         {
             int count = powerups?.Count ?? 0;
@@ -290,7 +331,7 @@ namespace RiftSurvivors.UI
                 int i = _powerupRows.Count;
                 Text row = MakeTextAt(_hudRoot, "Powerup" + i, "", 22, Palette.Lime,
                     TextAnchor.MiddleRight, _font,
-                    new Vector2(1, 1), new Vector2(-40, -340 - i * 28), new Vector2(220, 24));
+                    new Vector2(1, 1), new Vector2(-40, -376 - i * 28), new Vector2(220, 24));
                 RectTransform rt = (RectTransform)row.transform;
                 rt.pivot = new Vector2(1, 1);
                 _powerupRows.Add(row);

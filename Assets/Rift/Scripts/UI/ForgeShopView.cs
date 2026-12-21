@@ -26,6 +26,8 @@ namespace RiftSurvivors.UI
 
         /// <summary>Raised with the recipe row index when a row is clicked.</summary>
         public System.Action<int> RecipeClicked;
+        /// <summary>Raised when the bottom close hint is clicked.</summary>
+        public System.Action CloseRequested;
 
         public ForgeShopView()
         {
@@ -65,9 +67,10 @@ namespace RiftSurvivors.UI
             _rowsRoot = MakeRect("ForgeRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            MakeTextAt(_root.transform, "ForgeHint", "B RECALL    CLICK A RECIPE TO CRAFT    ESC BACK", 20,
+            Text hint = MakeTextAt(_root.transform, "ForgeHint", "B RECALL    CLICK A RECIPE TO CRAFT    ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
                 new Vector2(0, -350), new Vector2(900, 30));
+            MakeClickable(hint, () => CloseRequested?.Invoke());
         }
 
         void EnsureRows(int count)

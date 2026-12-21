@@ -37,13 +37,19 @@ namespace RiftSurvivors.UI
         Text _biomeRow;
         Text _tierRow;
         Text _loadout;
+        Text _keystoneRow;
+        Text _summonerFRow;
+        Text _summonerVRow;
 
         string _characterName = "-";
         string _weaponName = "RANDOM";
 
         int _biomeIndex;
         int _tierIndex;
-        int _focus; // 0 = none, 1 = biome, 2 = tier
+        int _keystoneIndex;
+        int _summonerF;
+        int _summonerV = (int)SummonerSpellId.Bulwark;
+        int _focus; // 0 = none, 1 = biome, 2 = tier, 3 = keystone, 4 = summoner F, 5 = summoner V
 
         /// <summary>Raised with the character row index when clicked.</summary>
         public System.Action<int> RowClicked;
@@ -51,9 +57,16 @@ namespace RiftSurvivors.UI
         public System.Action<int> BiomeChanged;
         /// <summary>Raised with the new tier index (see <see cref="TierNames"/>).</summary>
         public System.Action<int> TierChanged;
+        /// <summary>Raised with the new keystone index (0-5, see KeystoneDatabase).</summary>
+        public System.Action<int> KeystoneChanged;
+        /// <summary>Raised with (keystone, summoner F, summoner V) whenever the loadout changes.</summary>
+        public System.Action<int, int, int> LoadoutChanged;
 
         public int BiomeIndex => _biomeIndex;
         public int TierIndex => _tierIndex;
+        public int KeystoneIndex => _keystoneIndex;
+        public int SummonerF => _summonerF;
+        public int SummonerV => _summonerV;
 
         public void Build(Transform parent, Font font)
         {
@@ -80,25 +93,39 @@ namespace RiftSurvivors.UI
                 font, new Vector2(0.5f, 0.5f), new Vector2(250, -118), new Vector2(620, 168));
 
             _weapon = MakeTextAt(_root.transform, "CharWeapon", "", 28, Palette.Lime, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, -226), new Vector2(700, 40));
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -268), new Vector2(700, 40));
+
+            // Keystone and summoner selectors: click cycles, Tab focuses, left/right changes the focused one.
+            // Number keys 1-6 pick a keystone directly; F / V cycle the two summoner slots.
+            _keystoneRow = MakeTextAt(_root.transform, "CharKeystone", "", 22, Palette.Lime, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -208), new Vector2(620, 26));
+            MakeClickable(_keystoneRow, () => { _focus = 3; CycleKeystone(1); });
+
+            _summonerFRow = MakeTextAt(_root.transform, "CharSummonerF", "", 20, Palette.Cyan, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(90, -234), new Vector2(320, 26));
+            MakeClickable(_summonerFRow, () => { _focus = 4; CycleSummonerF(1); });
+
+            _summonerVRow = MakeTextAt(_root.transform, "CharSummonerV", "", 20, Palette.Cyan, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(410, -234), new Vector2(320, 26));
+            MakeClickable(_summonerVRow, () => { _focus = 5; CycleSummonerV(1); });
 
             // Biome and tier selectors: click cycles, Tab focuses, left/right changes the focused one.
             _biomeRow = MakeTextAt(_root.transform, "CharBiome", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -286), new Vector2(760, 36));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -306), new Vector2(760, 36));
             MakeClickable(_biomeRow, () => { _focus = 1; CycleBiome(1); });
 
             _tierRow = MakeTextAt(_root.transform, "CharTier", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -330), new Vector2(760, 36));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -344), new Vector2(760, 36));
             MakeClickable(_tierRow, () => { _focus = 2; CycleTier(1); });
 
-            // One-line pre-game summary: character, starting weapon, biome and tier.
+            // One-line pre-game summary: character, starting weapon, biome, tier, keystone and summoners.
             _loadout = MakeTextAt(_root.transform, "CharLoadout", "", 20, Palette.Amber, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -362), new Vector2(1500, 28));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -376), new Vector2(1500, 28));
 
             MakeTextAt(_root.transform, "CharHint",
-                "UP/DOWN CHARACTER    LEFT/RIGHT STARTING WEAPON    TAB FOCUS BIOME/TIER    ENTER CONFIRM    ESC BACK", 20,
+                "UP/DOWN CHARACTER   LEFT/RIGHT WEAPON   TAB FOCUS   1-6 KEYSTONE   F/V SUMMONERS   ENTER CONFIRM   ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -388), new Vector2(1600, 30));
+                new Vector2(0, -406), new Vector2(1600, 30));
 
             EnsureRows(CharacterDatabase.All.Count);
             RenderSelectors();
@@ -193,9 +220,49 @@ namespace RiftSurvivors.UI
             TierChanged?.Invoke(_tierIndex);
         }
 
+        static readonly int SummonerCount = System.Enum.GetValues(typeof(SummonerSpellId)).Length;
+        static int KeystoneCount => Mathf.Max(1, KeystoneDatabase.All.Count);
+
+        /// <summary>Sets the displayed keystone / summoner slots without raising the change callbacks.</summary>
+        public void RefreshLoadout(int keystoneIndex, int summonerF, int summonerV)
+        {
+            _keystoneIndex = Wrap(keystoneIndex, KeystoneCount);
+            _summonerF = Wrap(summonerF, SummonerCount);
+            _summonerV = Wrap(summonerV, SummonerCount);
+            RenderSelectors();
+        }
+
+        public void SetKeystone(int index)
+        {
+            _keystoneIndex = Wrap(index, KeystoneCount);
+            RenderSelectors();
+            KeystoneChanged?.Invoke(_keystoneIndex);
+            LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
+        }
+
+        public void SetSummonerF(int index)
+        {
+            _summonerF = Wrap(index, SummonerCount);
+            RenderSelectors();
+            LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
+        }
+
+        public void SetSummonerV(int index)
+        {
+            _summonerV = Wrap(index, SummonerCount);
+            RenderSelectors();
+            LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
+        }
+
         void CycleBiome(int delta) => SetBiome(_biomeIndex + delta);
 
         void CycleTier(int delta) => SetTier(_tierIndex + delta);
+
+        void CycleKeystone(int delta) => SetKeystone(_keystoneIndex + delta);
+
+        void CycleSummonerF(int delta) => SetSummonerF(_summonerF + delta);
+
+        void CycleSummonerV(int delta) => SetSummonerV(_summonerV + delta);
 
         static int Wrap(int value, int count) => ((value % count) + count) % count;
 
@@ -206,9 +273,40 @@ namespace RiftSurvivors.UI
             _biomeRow.color = _focus == 1 ? Palette.Amber : Palette.A(Palette.Cyan, 0.9f);
             _tierRow.text = (_focus == 2 ? "> " : "") + "TIER:  < " + TierNames[_tierIndex] + " >";
             _tierRow.color = _focus == 2 ? Palette.Amber : Palette.A(Palette.Violet, 0.9f);
+
+            if (_keystoneRow != null)
+            {
+                _keystoneRow.text = (_focus == 3 ? "> " : "") + "KEYSTONE:  < " + KeystoneName(_keystoneIndex) + " >";
+                _keystoneRow.color = _focus == 3 ? Palette.Amber : Palette.A(Palette.Lime, 0.9f);
+            }
+            if (_summonerFRow != null)
+            {
+                _summonerFRow.text = (_focus == 4 ? "> " : "") + "F:  < " + SummonerName(_summonerF) + " >";
+                _summonerFRow.color = _focus == 4 ? Palette.Amber : Palette.A(Palette.Cyan, 0.85f);
+            }
+            if (_summonerVRow != null)
+            {
+                _summonerVRow.text = (_focus == 5 ? "> " : "") + "V:  < " + SummonerName(_summonerV) + " >";
+                _summonerVRow.color = _focus == 5 ? Palette.Amber : Palette.A(Palette.Cyan, 0.85f);
+            }
+
             if (_loadout != null)
                 _loadout.text = "LOADOUT:  " + _characterName + "  |  " + _weaponName + "  |  "
-                                + BiomeNames[_biomeIndex] + "  |  " + TierNames[_tierIndex];
+                                + BiomeNames[_biomeIndex] + "  |  " + TierNames[_tierIndex]
+                                + "  |  KS " + KeystoneName(_keystoneIndex)
+                                + "  |  F " + SummonerName(_summonerF) + "  V " + SummonerName(_summonerV);
+        }
+
+        static string KeystoneName(int index)
+        {
+            if (index >= 0 && index < KeystoneDatabase.All.Count) return KeystoneDatabase.All[index].Name;
+            return ((KeystoneId)index).ToString().ToUpperInvariant();
+        }
+
+        static string SummonerName(int index)
+        {
+            SummonerSpellDefinition definition = SummonerSpellDatabase.Get((SummonerSpellId)index);
+            return definition != null ? definition.Name : ((SummonerSpellId)index).ToString().ToUpperInvariant();
         }
 
         /// <summary>Keyboard focus and left/right handling for the selectors; called from the Hud facade.</summary>
@@ -220,10 +318,16 @@ namespace RiftSurvivors.UI
 
             if (kb.tabKey.wasPressedThisFrame)
             {
-                _focus = (_focus + 1) % 3;
+                _focus = (_focus + 1) % 6;
                 RenderSelectors();
                 return;
             }
+
+            // Direct picks: 1-6 for the keystone, F / V to cycle the summoner slots.
+            if (TryKeystoneDigit(kb)) return;
+            if (kb.fKey.wasPressedThisFrame) { CycleSummonerF(1); return; }
+            if (kb.vKey.wasPressedThisFrame) { CycleSummonerV(1); return; }
+
             if (_focus == 0) return;
 
             int direction = 0;
@@ -231,8 +335,25 @@ namespace RiftSurvivors.UI
             else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) direction = -1;
             if (direction == 0) return;
 
-            if (_focus == 1) CycleBiome(direction);
-            else CycleTier(direction);
+            switch (_focus)
+            {
+                case 1: CycleBiome(direction); break;
+                case 2: CycleTier(direction); break;
+                case 3: CycleKeystone(direction); break;
+                case 4: CycleSummonerF(direction); break;
+                case 5: CycleSummonerV(direction); break;
+            }
+        }
+
+        bool TryKeystoneDigit(Keyboard kb)
+        {
+            if (kb.digit1Key.wasPressedThisFrame) { SetKeystone(0); return true; }
+            if (kb.digit2Key.wasPressedThisFrame) { SetKeystone(1); return true; }
+            if (kb.digit3Key.wasPressedThisFrame) { SetKeystone(2); return true; }
+            if (kb.digit4Key.wasPressedThisFrame) { SetKeystone(3); return true; }
+            if (kb.digit5Key.wasPressedThisFrame) { SetKeystone(4); return true; }
+            if (kb.digit6Key.wasPressedThisFrame) { SetKeystone(5); return true; }
+            return false;
         }
 
         // --------------------------------------------------------- champion kit

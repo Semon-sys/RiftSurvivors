@@ -26,6 +26,7 @@ namespace RiftSurvivors.UI
         Texture2D _texture;
         Color32[] _pixels;
         Color32[] _pattern;
+        Text _legend;
 
         public void Build(Transform hudRoot, Font font)
         {
@@ -59,6 +60,22 @@ namespace RiftSurvivors.UI
             Text north = MakeText(frame, "Compass", "N", 16, Palette.A(Palette.Cyan, 0.85f),
                 TextAnchor.MiddleCenter, font);
             Anchor((RectTransform)north.transform, new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(24, 20));
+
+            // Objective-count legend under the map; hidden until SetLegend is fed.
+            _legend = MakeTextAt(frame, "Legend", "", 13, Palette.A(Palette.Cyan, 0.85f),
+                TextAnchor.UpperCenter, font, new Vector2(0.5f, 0f), new Vector2(0, -22), new Vector2(300, 34));
+            _legend.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _legend.verticalOverflow = VerticalWrapMode.Overflow;
+            _legend.gameObject.SetActive(false);
+        }
+
+        /// <summary>Objective-count legend shown under the map; empty hides it. Supports rich text.</summary>
+        public void SetLegend(string text)
+        {
+            if (_legend == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            _legend.gameObject.SetActive(show);
+            if (show) _legend.text = text;
         }
 
         /// <summary>Precomputes a tiling contour pattern once; sampling it per frame is cheap.</summary>

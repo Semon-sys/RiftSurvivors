@@ -83,6 +83,7 @@ namespace RiftSurvivors.Gameplay
         float _streakTimer;
         bool _forgeOpen;
         int _forgeIndex;
+        int _forgeCrafts;
         int _best;
         int _killsSinceChest;
         int _chestsOpened;
@@ -120,6 +121,21 @@ namespace RiftSurvivors.Gameplay
         float _baseMagnet = -1f;
         float _baseMoveSpeed = -1f;
 
+        // Smite charges (ability-bar feed): two on tap, one regenerates every 15 seconds.
+        const int SmiteMaxCharges = 2;
+        const float SmiteRegenSeconds = 15f;
+        int _smiteCharges = SmiteMaxCharges;
+        float _smiteRegenTimer;
+
+        // Announcer one-shots: each cue fires once until the matching flag is re-armed.
+        bool _golemWarningShown;
+        bool _bossSlainAnnounced;
+        bool _overtimeAnnounced;
+        bool _campClearedAnnounced;
+        bool _stageClearedAnnounced;
+
+        System.Action<int> _forgeRecipeHandler;
+
         QuestTracker _questTracker;
         readonly HashSet<Enemy> _stageBosses = new HashSet<Enemy>();
         int _lastBossCopies;
@@ -135,11 +151,14 @@ namespace RiftSurvivors.Gameplay
         readonly List<PowerupType> _powerupKeys = new List<PowerupType>();
         readonly List<PowerupStatus> _powerupStatuses = new List<PowerupStatus>();
         readonly List<MinimapBlip> _blips = new List<MinimapBlip>();
+        readonly List<string> _buffParts = new List<string>();
 
         GreedShrine[] _mapGreedShrines = System.Array.Empty<GreedShrine>();
         ChargeShrine[] _mapChargeShrines = System.Array.Empty<ChargeShrine>();
         Chest[] _mapChests = System.Array.Empty<Chest>();
         BossPortal _mapPortal;
+        ElementalDrake[] _mapDrakes = System.Array.Empty<ElementalDrake>();
+        RiftPit[] _mapPits = System.Array.Empty<RiftPit>();
 
         static readonly Dictionary<PowerupType, float> PowerupDurations = new Dictionary<PowerupType, float>
         {
@@ -280,6 +299,7 @@ namespace RiftSurvivors.Gameplay
         void StartRun()
         {
             ClearWorld();
+            SubscribeForgeRecipes();
             _wave.Reset();
             _xp.Reset();
             _kills = 0;
@@ -295,6 +315,10 @@ namespace RiftSurvivors.Gameplay
             _tabOpen = false;
             _hudFeedTimer = 0f;
             _powerupTimers.Clear();
+            _forgeCrafts = 0;
+            _smiteCharges = SmiteMaxCharges;
+            _smiteRegenTimer = 0f;
+            ResetAnnouncerFlags();
             _baseMagnet = -1f;
             _baseMoveSpeed = -1f;
             _runState = new RunState(System.Environment.TickCount);
@@ -1354,7 +1378,26 @@ namespace RiftSurvivors.Gameplay
             if (kind != EnemyKind.Golem && _wave.Elapsed > 15f && Random.value < 0.10f) enemy.MakeElite();
             enemy.Killed += OnEnemyKilled;
             _enemies.Add(enemy);
+            if (kind == EnemyKind.Golem) AnnounceGolemSpawn();
             return enemy;
+        }
+
+        void AnnounceGolemSpawn()
+        {
+            _bossSlainAnnounced = false;
+            if (_golemWarningShown) return;
+            _golemWarningShown = true;
+            _hud.Announce("WARNING", "RIFT GOLEM", Palette.Red);
+        }
+
+        /// <summary>Re-arms the one-shot announcer cues for a fresh run or stage.</summary>
+        void ResetAnnouncerFlags()
+        {
+            _golemWarningShown = false;
+            _bossSlainAnnounced = false;
+            _overtimeAnnounced = false;
+            _campClearedAnnounced = false;
+            _stageClearedAnnounced = false;
         }
 
         public static int ChestThreshold(int chestsOpened) => 50 + 25 * chestsOpened;
@@ -1379,6 +1422,13 @@ namespace RiftSurvivors.Gameplay
             {
                 if (_timeline != null && _timeline.IsFinalStage) TriggerVictory();
                 else _mapPortal?.NotifyStageBossDefeated();
+            }
+
+            if (kind == EnemyKind.Golem && !_bossSlainAnnounced)
+            {
+                _bossSlainAnnounced = true;
+                _golemWarningShown = false; // the next golem encounter warns again
+                _hud.Announce("BOSS SLAIN", "Rift Golem destroyed", Palette.Amber);
             }
 
             PlayAudio("explode", kind == EnemyKind.Golem ? 0.9f : kind == EnemyKind.Warden ? 0.7f : 0.4f);
@@ -1579,32 +1629,74 @@ namespace RiftSurvivors.Gameplay
             ForgeRecipe recipe = ForgeDatabase.All[_forgeIndex];
             var owned = new List<string>();
             foreach (ItemDefinition item in Player.Items) owned.Add(item.Id);
+            var before = new List<string>(owned);
 
-            if (!ForgeRunner.CanCraft(recipe, Gold, owned) || !SpendGold(recipe.GoldCost))
+            int gold = Gold;
+            if (!ForgeRunner.TryCraft(recipe, ref gold, owned))
             {
                 PlayAudio("hurt", 0.2f);
                 return;
             }
+            SpendGold(recipe.GoldCost);
 
-            foreach (string componentId in recipe.ComponentItemIds)
+            // The crafted collection is the inventory snapshot with the components consumed
+            // and the result appended: remove exactly the entries that no longer appear in it.
+            var remaining = new Dictionary<string, int>();
+            foreach (string id in owned)
             {
-                for (int i = 0; i < Player.Items.Count; i++)
+                remaining.TryGetValue(id, out int count);
+                remaining[id] = count + 1;
+            }
+            for (int i = 0; i < before.Count; i++)
+            {
+                string id = before[i];
+                if (remaining.TryGetValue(id, out int count) && count > 0)
                 {
-                    if (Player.Items[i].Id != componentId) continue;
-                    Player.Items.RemoveAt(i);
+                    remaining[id] = count - 1;
+                    continue;
+                }
+                for (int j = 0; j < Player.Items.Count; j++)
+                {
+                    if (Player.Items[j] == null || Player.Items[j].Id != id) continue;
+                    Player.Items.RemoveAt(j);
                     break;
                 }
             }
-            Player.AddItem(ItemDatabase.Get(recipe.ResultItemId));
+
+            ItemDefinition result = ItemDatabase.Get(recipe.ResultItemId);
+            if (result != null) Player.AddItem(result);
+            _forgeCrafts++;
             RebuildRunStats();
             PlayAudio("levelup", 0.6f);
-            _hud.Announce("FORGED", ItemDatabase.Get(recipe.ResultItemId).Name, Palette.Amber);
+            if (result != null) _hud.Announce("FORGED", result.Name, Palette.Amber);
             RefreshForge();
+        }
+
+        void SubscribeForgeRecipes()
+        {
+            if (_forgeRecipeHandler != null) return;
+            _forgeRecipeHandler = OnForgeRecipeClicked;
+            _hud.ForgeRecipeClicked += _forgeRecipeHandler;
+        }
+
+        void UnsubscribeForgeRecipes()
+        {
+            if (_forgeRecipeHandler == null) return;
+            _hud.ForgeRecipeClicked -= _forgeRecipeHandler;
+            _forgeRecipeHandler = null;
+        }
+
+        void OnForgeRecipeClicked(int index)
+        {
+            if (!_forgeOpen) return;
+            _forgeIndex = index;
+            TryForgeSelected();
         }
 
         void TickAbilities(float dt)
         {
             if (_abilityRunner == null || Player == null) return;
+            TickSmiteCharges(dt);
             _abilityRunner.Level = _xp.Level;
             _abilityRunner.AbilityHaste = Mathf.Max(0f, Player.Stats.AbilityHaste);
             _abilityRunner.Tick(dt);
@@ -1634,8 +1726,41 @@ namespace RiftSurvivors.Gameplay
                 Ultimate = SlotStatus("R", AbilitySlot.Ultimate),
                 Spell1 = SpellName(_summonerRunner != null ? _summonerRunner.Spell1 : SummonerSpellId.Blink),
                 Spell2 = SpellName(_summonerRunner != null ? _summonerRunner.Spell2 : SummonerSpellId.Bulwark),
-                Level = _xp.Level
+                Level = _xp.Level,
+                Keystone = KeystoneName(),
+                KeystoneStacks = KeystoneStacks(),
+                SmiteCharges = _smiteCharges
             };
+        }
+
+        /// <summary>One smite charge regenerates every <see cref="SmiteRegenSeconds"/>, capped at the max.</summary>
+        void TickSmiteCharges(float dt)
+        {
+            if (_smiteCharges >= SmiteMaxCharges)
+            {
+                _smiteRegenTimer = 0f;
+                return;
+            }
+            _smiteRegenTimer += dt;
+            if (_smiteRegenTimer < SmiteRegenSeconds) return;
+            _smiteRegenTimer -= SmiteRegenSeconds;
+            _smiteCharges = Mathf.Min(SmiteMaxCharges, _smiteCharges + 1);
+        }
+
+        string KeystoneName()
+        {
+            if (_keystoneEngine == null) return "";
+            KeystoneDefinition definition = KeystoneDatabase.Get(_keystoneEngine.Keystone);
+            return definition != null ? definition.Name : _keystoneEngine.Keystone.ToString().ToUpperInvariant();
+        }
+
+        /// <summary>Stack counter matching the equipped keystone (tempo streak or soul harvest).</summary>
+        int KeystoneStacks()
+        {
+            if (_keystoneEngine == null) return 0;
+            return _keystoneEngine.Keystone == KeystoneId.SoulHarvest
+                ? _keystoneEngine.SoulStacks
+                : _keystoneEngine.TempoStacks;
         }
 
         AbilitySlotStatus SlotStatus(string key, AbilitySlot slot)
@@ -1678,6 +1803,8 @@ namespace RiftSurvivors.Gameplay
         {
             if (Player == null) return;
 
+            if (spell == SummonerSpellId.Smite && _smiteCharges > 0) _smiteCharges--;
+
             // SummonerRunner now resolves each spell's world effect itself (blink, smite,
             // scorch, enfeeble...). The director only applies the defensive windows it
             // reports. PlayerController has no public invulnerability setter, so a window is
@@ -1708,6 +1835,9 @@ namespace RiftSurvivors.Gameplay
         {
             AddGold(10);
             PlayAudio("levelup", 0.3f);
+            if (_campClearedAnnounced) return;
+            _campClearedAnnounced = true;
+            _hud.Announce("CAMP CLEARED", "Jungle buff secured", Palette.Lime);
         }
 
         void OnJungleBuff(float multiplier, float duration)
@@ -2048,6 +2178,8 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
+            _mapDrakes = System.Array.Empty<ElementalDrake>();
+            _mapPits = System.Array.Empty<RiftPit>();
 
             for (int i = 0; i < _enemies.Count; i++)
                 if (_enemies[i] != null) Destroy(_enemies[i].gameObject);
@@ -2086,6 +2218,11 @@ namespace RiftSurvivors.Gameplay
             _tabOpen = false;
             _hud.SetTabOverlay(false, default);
             _hud.HideBossHp();
+            _forgeOpen = false;
+            _forgeIndex = 0;
+            _hud.ShowForge(false);
+            UnsubscribeForgeRecipes();
+            ResetAnnouncerFlags();
             Juice.Reset();
             Time.timeScale = 1f;
         }
@@ -2114,6 +2251,8 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = _worldRoot.GetComponentsInChildren<ChargeShrine>(true);
             _mapChests = _worldRoot.GetComponentsInChildren<Chest>(true);
             _mapPortal = _worldRoot.GetComponentInChildren<BossPortal>(true);
+            _mapDrakes = _worldRoot.GetComponentsInChildren<ElementalDrake>(true);
+            _mapPits = _worldRoot.GetComponentsInChildren<RiftPit>(true);
             SubscribeWorldEvents();
         }
 
@@ -2306,6 +2445,11 @@ namespace RiftSurvivors.Gameplay
                     _wave.ApplyStagePressure(_timeline.StageIndex, true);
                     PlayAudio("sfx_portal_activate", 0.9f);
                     Juice.AddShake(0.4f);
+                    if (!_overtimeAnnounced)
+                    {
+                        _overtimeAnnounced = true;
+                        _hud.Announce("OVERTIME", "The rift is collapsing", Palette.Red);
+                    }
                     break;
             }
         }
@@ -2377,9 +2521,15 @@ namespace RiftSurvivors.Gameplay
             StageSnapshot snapshot = CaptureStageSnapshot();
 
             _questTracker?.OnStageCleared(_timeline.StageIndex + 1);
+            if (!_stageClearedAnnounced)
+            {
+                _stageClearedAnnounced = true;
+                _hud.Announce("STAGE CLEARED", StageName(), Palette.Cyan);
+            }
 
             ClearStageWorld();
             _timeline.NextStage();
+            ResetAnnouncerFlags();
             GreedShrine.StageScale = _timeline.StageIndex;
 
             SpawnRunWorld();
@@ -2451,6 +2601,8 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
+            _mapDrakes = System.Array.Empty<ElementalDrake>();
+            _mapPits = System.Array.Empty<RiftPit>();
 
             for (int i = 0; i < _enemies.Count; i++)
                 if (_enemies[i] != null) Destroy(_enemies[i].gameObject);
@@ -2659,10 +2811,37 @@ namespace RiftSurvivors.Gameplay
             _hud.SetChestCost(ChestCost(_chestsOpened));
             if (Player.Stats != null) _hud.SetSpeed(Player.CurrentSpeed, Player.Stats.MoveSpeed);
             FeedPowerups();
+            FeedBuffs();
+            _hud.SetStealth(StealthBrush.PlayerInBrush);
+            _hud.SetDefense(Player.IsInvulnerable);
             RefreshLoadout();
             FeedMinimap();
             FeedBossHp();
             UpdateBossMusic();
+        }
+
+        /// <summary>One compact buff line: active powerups, drakes collected and iconic passives.</summary>
+        void FeedBuffs()
+        {
+            _buffParts.Clear();
+            foreach (KeyValuePair<PowerupType, float> pair in _powerupTimers)
+            {
+                if (pair.Value <= 0f) continue;
+                _buffParts.Add(PowerupName(pair.Key) + " " + Mathf.CeilToInt(pair.Value) + "s");
+            }
+            if (_drakeDirector != null && _drakeDirector.Collected.Count > 0)
+                _buffParts.Add("DRAKES " + _drakeDirector.Collected.Count);
+            if (Player != null)
+            {
+                for (int i = 0; i < Player.Items.Count; i++)
+                {
+                    IconicPassive? passive = IconicPassives.PassiveFor(Player.Items[i] != null ? Player.Items[i].Id : null);
+                    if (!passive.HasValue) continue;
+                    string label = passive.Value.ToString().ToUpperInvariant();
+                    if (!_buffParts.Contains(label)) _buffParts.Add(label);
+                }
+            }
+            _hud.SetBuffs(string.Join("  ", _buffParts));
         }
 
         void FeedMinimap()
@@ -2714,7 +2893,32 @@ namespace RiftSurvivors.Gameplay
             }
 
             float yaw = _thirdPerson != null ? _thirdPerson.Yaw : (_cameraRig != null ? _cameraRig.Yaw : 0f);
+            _hud.SetMinimapLegend(BuildMinimapLegend());
             _hud.UpdateMinimap(p, yaw, _blips);
+        }
+
+        /// <summary>Short legend under the radar: how much of each marked thing is left.</summary>
+        string BuildMinimapLegend()
+        {
+            int shrines = 0;
+            for (int i = 0; i < _mapGreedShrines.Length; i++)
+                if (_mapGreedShrines[i] != null && !_mapGreedShrines[i].Consumed) shrines++;
+            for (int i = 0; i < _mapChargeShrines.Length; i++)
+                if (_mapChargeShrines[i] != null && !_mapChargeShrines[i].Consumed) shrines++;
+
+            int chests = 0;
+            for (int i = 0; i < _mapChests.Length; i++)
+                if (_mapChests[i] != null && _mapChests[i].gameObject.activeSelf) chests++;
+
+            int drakes = 0;
+            for (int i = 0; i < _mapDrakes.Length; i++)
+                if (_mapDrakes[i] != null && !_mapDrakes[i].IsSlain) drakes++;
+
+            int pits = 0;
+            for (int i = 0; i < _mapPits.Length; i++)
+                if (_mapPits[i] != null && !_mapPits[i].IsCleared) pits++;
+
+            return "SHRINE " + shrines + "  CHEST " + chests + "  DRAKE " + drakes + "  PIT " + pits;
         }
 
         void AddBlip(float x, float z, Color color, float size)
@@ -2766,6 +2970,25 @@ namespace RiftSurvivors.Gameplay
             stats.Luck = 1f + _meta.Data.SilverGainLevel * 0.1f;
             stats.Difficulty = _tier;
             stats.Banished = _banished.Count > 0 ? string.Join(", ", _banished) : "";
+
+            int ultimateRank = _abilityRunner != null ? _abilityRunner.RankOf(AbilitySlot.Ultimate) : 0;
+            stats.UltimateRank = ultimateRank > 0 ? "RANK " + ultimateRank : "LV " + (_xp != null ? _xp.Level : 1);
+
+            string keystone = KeystoneName();
+            int stacks = KeystoneStacks();
+            stats.Keystone = stacks > 0 ? keystone + " x" + stacks : keystone;
+
+            stats.Summoners = _summonerRunner != null
+                ? SpellName(_summonerRunner.Spell1) + " / " + SpellName(_summonerRunner.Spell2)
+                : "";
+
+            if (_drakeDirector != null)
+            {
+                int drakes = _drakeDirector.Collected.Count;
+                stats.Drakes = drakes > 0 ? drakes + " - " + string.Join(", ", _drakeDirector.Collected) : "0";
+            }
+
+            stats.Forge = _forgeCrafts.ToString();
             return stats;
         }
 
