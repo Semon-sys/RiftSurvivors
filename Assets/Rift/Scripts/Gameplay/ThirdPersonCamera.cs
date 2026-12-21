@@ -164,15 +164,23 @@ namespace RiftSurvivors.Gameplay
                 Quaternion.LookRotation(_pivot - _smoothedPosition), t);
         }
 
+        /// <summary>FOV only widens past this multiple of walk speed; hop #1 stays at 1.0x.</summary>
+        const float RushSpeedMultiplier = 1.25f;
+
         void UpdateFov(float dt)
         {
             if (_camera == null) return;
 
             float speedRatio = 0f;
             if (Target != null && Target.Stats != null)
-                speedRatio = Mathf.Clamp(Target.CurrentSpeed / Mathf.Max(1f, Target.Stats.MoveSpeed), 0f, 1.6f);
+                speedRatio = Target.CurrentSpeed / Mathf.Max(1f, Target.Stats.MoveSpeed);
 
-            float targetFov = _baseFov + FovKick * speedRatio;
+            float rushStart = RushSpeedMultiplier * PlayerController.WalkSpeedReference;
+            float rush = speedRatio > rushStart
+                ? Mathf.Clamp01((speedRatio - rushStart) / (PlayerController.MaxHopSpeedMultiplier - rushStart))
+                : 0f;
+
+            float targetFov = _baseFov + FovKick * rush;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, 1f - Mathf.Exp(-FovSmooth * dt));
         }
     }

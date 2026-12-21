@@ -16,13 +16,10 @@ namespace RiftSurvivors.UI
 
         static readonly string[] RowIcons =
         {
-            "icon_weapon", "icon_ability_q", "icon_keystone", "icon_gold", "icon_summoner_f", "icon_summoner_v", "icon_boss"
+            "icon_weapon", "icon_clock", "icon_powerup", "icon_dice", "icon_speed", "icon_heart", "icon_boss"
         };
 
         readonly Text[] _values = new Text[Labels.Length];
-        static readonly string[] ExtraLabels = { "ULTIMATE", "KEYSTONE", "SUMMONERS", "DRAKES" };
-        readonly Text[] _extras = new Text[ExtraLabels.Length];
-        static readonly string ExtraLabelTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Cyan) + ">";
         GameObject _root;
         Text _banished;
         Text _footer;
@@ -33,49 +30,48 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_root.transform);
 
             Image panel = MakeSliced(_root.transform, "Panel", "panel_dark", Color.white);
-            Anchor(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(490, 660));
+            Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(60, 0), new Vector2(540, 780));
 
-            Text title = MakeHeadingAt(panel.transform, "Title", Spaced("RUN STATS"), 30, Palette.Cyan,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(420, 40));
+            Text title = MakeHeadingAt(panel.transform, "Title", "RUN STATS", 34, Palette.Cyan,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -44), new Vector2(460, 44));
             AddGlow(title, Palette.Cyan);
 
             for (int i = 0; i < Labels.Length; i++)
             {
-                float y = 206 - i * 42;
-                MakeIcon(panel.transform, "Icon" + i, RowIcons[i], Palette.A(Palette.Cyan, 0.9f),
-                    new Vector2(0, 0.5f), new Vector2(36, y), new Vector2(24, 24));
+                float y = 250 - i * 62;
 
-                Text label = MakeTextAt(panel.transform, "Label" + i, Labels[i], 22, Palette.A(Color.white, 0.65f),
-                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(58, y), new Vector2(260, 30));
+                Image zebra = MakePanel("Row" + i, panel.transform,
+                    new Color(1f, 1f, 1f, i % 2 == 0 ? 0.05f : 0.02f));
+                Place(zebra.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    new Vector2(0, y), new Vector2(460, 52));
+
+                MakeIcon(zebra.transform, "Icon" + i, RowIcons[i], Palette.A(Palette.Cyan, 0.9f),
+                    new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
+
+                Text label = MakeTextAt(zebra.transform, "Label" + i, Labels[i], 22, Palette.A(Color.white, 0.75f),
+                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(56, 0), new Vector2(280, 30));
                 label.rectTransform.pivot = new Vector2(0, 0.5f);
 
-                _values[i] = MakeTextAt(panel.transform, "Value" + i, "-", 22, Color.white,
-                    TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-30, y), new Vector2(220, 30));
+                _values[i] = MakeTextAt(zebra.transform, "Value" + i, "-", 24, Color.white,
+                    TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(220, 30));
                 _values[i].rectTransform.pivot = new Vector2(1, 0.5f);
+                _values[i].fontStyle = FontStyle.Bold;
             }
 
-            // Loadout / objective lines: one per optional TabStatsData string, hidden while empty.
-            for (int i = 0; i < ExtraLabels.Length; i++)
-            {
-                _extras[i] = MakeTextAt(panel.transform, "Extra" + i, "", 17, Palette.A(Color.white, 0.9f),
-                    TextAnchor.MiddleLeft, font, new Vector2(0.5f, 0.5f), new Vector2(0, -72 - i * 24), new Vector2(430, 20));
-                _extras[i].gameObject.SetActive(false);
-            }
-
-            Text banishedLabel = MakeTextAt(panel.transform, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.8f),
-                TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, -200), new Vector2(260, 28));
+            Text banishedLabel = MakeTextAt(panel.transform, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.85f),
+                TextAnchor.MiddleLeft, font, new Vector2(0.5f, 0.5f), new Vector2(0, -218), new Vector2(300, 28));
             banishedLabel.rectTransform.pivot = new Vector2(0, 0.5f);
 
             _banished = MakeTextAt(panel.transform, "Banished", "-", 20, Color.white, TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -244), new Vector2(410, 56));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -262), new Vector2(440, 60));
             _banished.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             _footer = MakeTextAt(panel.transform, "Footer", "", 18, Palette.A(Palette.Cyan, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -286), new Vector2(430, 26));
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -320), new Vector2(460, 26));
 
-            MakeTextAt(panel.transform, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 17,
+            MakeTextAt(panel.transform, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 16,
                 Palette.A(Color.white, 0.55f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0),
-                new Vector2(0, 12), new Vector2(430, 22));
+                new Vector2(0, 14), new Vector2(460, 22));
 
             _root.SetActive(false);
         }
@@ -102,20 +98,6 @@ namespace RiftSurvivors.UI
 
             if (_banished != null) _banished.text = string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished;
             if (_footer != null) _footer.text = BuildFooter(stats);
-
-            SetExtra(0, stats.UltimateRank);
-            SetExtra(1, stats.Keystone);
-            SetExtra(2, stats.Summoners);
-            SetExtra(3, stats.Drakes);
-        }
-
-        void SetExtra(int index, string value)
-        {
-            Text line = _extras[index];
-            if (line == null) return;
-            bool show = !string.IsNullOrEmpty(value);
-            line.gameObject.SetActive(show);
-            if (show) line.text = ExtraLabelTag + ExtraLabels[index] + "</color>  " + value;
         }
 
         static string BuildFooter(TabStatsData stats)

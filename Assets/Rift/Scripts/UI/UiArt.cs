@@ -21,9 +21,13 @@ namespace RiftSurvivors.UI
         {
             { "panel_dark", new Vector4(18, 18, 18, 18) },
             { "panel_wood", new Vector4(18, 18, 18, 18) },
+            { "panel_slot", new Vector4(8, 8, 8, 8) },
             { "button_gold", new Vector4(12, 12, 12, 12) },
+            { "button_gold_hover", new Vector4(12, 12, 12, 12) },
             { "button_gold_pressed", new Vector4(12, 12, 12, 12) },
             { "button_cyan", new Vector4(12, 12, 12, 12) },
+            { "button_cyan_hover", new Vector4(12, 12, 12, 12) },
+            { "button_disabled", new Vector4(12, 12, 12, 12) },
             { "banner", new Vector4(32, 14, 32, 14) },
             { "minimap_frame", new Vector4(12, 12, 12, 12) },
             { "card_common", new Vector4(22, 22, 22, 22) },

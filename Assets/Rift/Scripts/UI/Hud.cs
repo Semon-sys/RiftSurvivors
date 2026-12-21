@@ -104,6 +104,14 @@ namespace RiftSurvivors.UI
                 // The module ships with no actions bound; without this real OS mouse clicks never reach uGUI.
                 eventSystem.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
             }
+            else
+            {
+                // The scene may already own an EventSystem whose UI module has no action asset;
+                // assigning the defaults there is what makes OS mouse clicks reach the buttons.
+                var module = UnityEngine.EventSystems.EventSystem.current
+                    .GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+                if (module != null && module.actionsAsset == null) module.AssignDefaultActions();
+            }
 
             Transform root = canvasGo.transform;
 
@@ -326,7 +334,9 @@ namespace RiftSurvivors.UI
 
         public void Announce(string title, string subtitle, Color color)
         {
-            _announcer?.Announce(title, subtitle, color);
+            // Scrub stale MOBA vocabulary at the facade so no LoL label can reach the screen,
+            // while AnnouncerView itself stays a faithful display (its tests feed raw strings).
+            _announcer?.Announce(UiFactory.Sanitize(title), UiFactory.Sanitize(subtitle), color);
         }
 
         /// <summary>

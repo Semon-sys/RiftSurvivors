@@ -169,6 +169,7 @@ namespace RiftSurvivors.Gameplay
                 if (_animator == null) _animator = model.AddComponent<Animator>();
                 _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("Monsters/Controllers/" + modelName);
                 _animator.applyRootMotion = false;
+                RiftArtMaterials.Apply(model);
             }
             else
             {

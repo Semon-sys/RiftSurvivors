@@ -65,7 +65,7 @@ namespace RiftSurvivors.UI
             _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 1f);
             _root.pivot = new Vector2(0.5f, 1f);
             _root.anchoredPosition = _restPosition;
-            _root.sizeDelta = new Vector2(660f, 96f);
+            _root.sizeDelta = new Vector2(760f, 104f);
 
             _group = _root.gameObject.AddComponent<CanvasGroup>();
             _group.alpha = 0f;
@@ -81,13 +81,13 @@ namespace RiftSurvivors.UI
             _accentGlow = MakeLeftStrip("AccentGlow", _root, 26f, 18f, Palette.A(Color.white, 0.18f));
             _accentBar = MakeLeftStrip("AccentBar", _root, 6f, 22f, Color.white);
 
-            _title = MakeText(_root, "Title", "", 30, Color.white, TextAnchor.MiddleLeft, font);
+            _title = MakeText(_root, "Title", "", 34, Color.white, TextAnchor.MiddleLeft, font);
             _title.fontStyle = FontStyle.Bold;
             AddDepth(_title, new Color(0f, 0f, 0f, 0.9f), false);
-            PlaceTopLeft((RectTransform)_title.transform, new Vector2(38f, -16f), new Vector2(560f, 38f));
+            PlaceTopLeft((RectTransform)_title.transform, new Vector2(40f, -14f), new Vector2(680f, 42f));
 
-            _subtitle = MakeText(_root, "Subtitle", "", 15, Palette.A(Color.white, 0.6f), TextAnchor.MiddleLeft, font);
-            PlaceTopLeft((RectTransform)_subtitle.transform, new Vector2(39f, -54f), new Vector2(560f, 24f));
+            _subtitle = MakeText(_root, "Subtitle", "", 16, Palette.A(Color.white, 0.65f), TextAnchor.MiddleLeft, font);
+            PlaceTopLeft((RectTransform)_subtitle.transform, new Vector2(41f, -56f), new Vector2(680f, 26f));
         }
 
         static Image MakeLeftStrip(string name, Transform parent, float width, float verticalMargin, Color color)

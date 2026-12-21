@@ -10,7 +10,7 @@ namespace RiftSurvivors.UI
     /// <summary>
     /// Quest log: one framed row per quest from <see cref="QuestCatalog"/> (or the legacy
     /// <see cref="QuestDatabase"/> when the catalog is empty) with its persisted progress,
-    /// a chunky fill bar, the silver reward and an unlock badge.
+    /// a chunky fill bar, the silver reward and an unlock badge. Rows flow in three columns.
     /// </summary>
     public sealed class QuestsView
     {
@@ -19,6 +19,7 @@ namespace RiftSurvivors.UI
             public GameObject Root;
             public Text Label;
             public Text Badge;
+            public Text Icon;
             public Image Fill;
         }
 
@@ -31,7 +32,11 @@ namespace RiftSurvivors.UI
             public int Reward;
         }
 
-        const int RowsPerColumn = 15;
+        const int RowsPerColumn = 10;
+        const int Columns = 3;
+        const float RowWidth = 580f;
+        const float RowPitch = 58f;
+        const float ColumnGap = 620f;
 
         readonly List<QuestRow> _rows = new List<QuestRow>();
         GameObject _root;
@@ -44,25 +49,23 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("QuestsRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            var backdrop = _root.AddComponent<Image>();
-            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
-            backdrop.raycastTarget = false;
+            MakeBackdrop(_root.transform, new Color(0.008f, 0.010f, 0.028f, 0.78f));
 
             Image ribbon = MakeSliced(_root.transform, "QuestRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(660, 100));
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 424), new Vector2(660, 104));
 
-            Text title = MakeHeadingAt(_root.transform, "QuestTitle", Spaced("QUESTS"), 54, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
+            Text title = MakeHeadingAt(_root.transform, "QuestTitle", "QUESTS", 46, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
             AddGlow(title, Palette.Lime);
 
-            _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 24, Palette.A(Palette.Lime, 0.9f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 272), new Vector2(800, 32));
+            _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 22, Palette.A(Palette.Lime, 0.9f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 356), new Vector2(800, 32));
 
             _rowsRoot = MakeRect("QuestRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            MakeTextAt(_root.transform, "QuestHint", "ESC BACK", 20, Palette.A(Color.white, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -470), new Vector2(600, 30));
+            MakeTextAt(_root.transform, "QuestHint", "ESC BACK", 18, Palette.A(Color.white, 0.7f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -500), new Vector2(600, 30));
 
             EnsureRows(QuestCatalog.All.Count);
         }
@@ -76,22 +79,33 @@ namespace RiftSurvivors.UI
 
                 int column = i / RowsPerColumn;
                 int line = i % RowsPerColumn;
-                float x = column == 0 ? -470f : 470f;
+                float x = (column - (Columns - 1) * 0.5f) * ColumnGap;
+                float y = 210f - line * RowPitch;
 
-                Text label = MakeMenuRow(_rowsRoot, "Quest" + i, "", 19, _font,
-                    new Vector2(0.5f, 0.5f), new Vector2(x, 200f - line * 44f), new Vector2(900f, 40f),
-                    "button_cyan", new Color(0.32f, 0.38f, 0.5f, 0.42f), Color.white, null,
-                    TextAnchor.MiddleLeft, 44f);
+                RectTransform rowRt = MakeRect("Quest" + i, _rowsRoot);
+                Anchor(rowRt, new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(RowWidth, 52f));
 
-                RectTransform rowRoot = (RectTransform)label.transform.parent;
-                row.Root = rowRoot.gameObject;
-                row.Label = label;
+                var background = rowRt.gameObject.AddComponent<Image>();
+                ApplyArt(background, "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+                background.raycastTarget = false;
 
-                MakeIcon(rowRoot, "Icon", "icon_chest", Palette.A(Palette.Amber, 0.9f),
-                    new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(24, 24));
+                row.Root = rowRt.gameObject;
 
-                var barBgRt = MakeRect("BarBg", rowRoot);
-                Anchor(barBgRt, new Vector2(0.5f, 0f), new Vector2(0, 4f), new Vector2(860f, 8f));
+                row.Icon = MakeText(rowRt, "Icon", "?", 20, Palette.Amber, TextAnchor.MiddleCenter, _font);
+                Place((RectTransform)row.Icon.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                    new Vector2(10, 2), new Vector2(30, 30));
+
+                row.Label = MakeText(rowRt, "Label", "", 17, Color.white, TextAnchor.MiddleLeft, _font);
+                Place((RectTransform)row.Label.transform, new Vector2(0, 1), new Vector2(0, 1),
+                    new Vector2(46, -8), new Vector2(RowWidth - 250, 24));
+
+                row.Badge = MakeText(rowRt, "Badge", "", 13, Palette.Amber, TextAnchor.MiddleRight, _font);
+                Place((RectTransform)row.Badge.transform, new Vector2(1, 1), new Vector2(1, 1),
+                    new Vector2(-12, -8), new Vector2(200, 22));
+                row.Badge.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+                RectTransform barBgRt = MakeRect("BarBg", rowRt);
+                Place(barBgRt, new Vector2(0, 0), new Vector2(0, 0), new Vector2(46, 6), new Vector2(RowWidth - 60, 8));
                 var barBg = barBgRt.gameObject.AddComponent<Image>();
                 barBg.sprite = Square();
                 barBg.color = new Color(0f, 0f, 0f, 0.55f);
@@ -105,9 +119,6 @@ namespace RiftSurvivors.UI
                 row.Fill.fillMethod = Image.FillMethod.Horizontal;
                 row.Fill.fillAmount = 0f;
                 row.Fill.raycastTarget = false;
-
-                row.Badge = MakeTextAt(rowRoot, "Badge", "", 17, Palette.Amber, TextAnchor.MiddleRight,
-                    _font, new Vector2(1f, 1f), new Vector2(-14, -10f), new Vector2(300f, 24f));
 
                 _rows.Add(row);
             }
@@ -134,17 +145,20 @@ namespace RiftSurvivors.UI
                 int target = Mathf.Max(1, quest.Target);
                 int progress = meta != null ? Mathf.Clamp(meta.GetProgress(quest.Id), 0, target) : 0;
                 bool done = meta != null && meta.IsQuestComplete(quest.Id);
+                bool hasUnlock = !string.IsNullOrEmpty(quest.UnlockId);
                 if (done) completed++;
 
                 _rows[i].Root.SetActive(true);
                 _rows[i].Label.text = "[" + progress + " / " + target + "]   " + quest.Name;
                 _rows[i].Label.color = done ? Palette.A(Palette.Lime, 0.95f) : Color.white;
 
+                _rows[i].Icon.text = done ? "OK" : hasUnlock ? "★" : "·";
+                _rows[i].Icon.color = done ? Palette.Lime : hasUnlock ? Palette.Amber : Palette.A(Color.white, 0.35f);
+
                 string badge = "+" + quest.Reward + "s";
-                if (done) badge += string.IsNullOrEmpty(quest.UnlockId) ? "   [DONE]" : "   [UNLOCKED]";
-                else if (!string.IsNullOrEmpty(quest.UnlockId)) badge += "   [UNLOCK " + quest.UnlockId.ToUpperInvariant() + "]";
+                if (hasUnlock) badge += done ? "  UNLOCKED" : "  UNLOCK";
                 _rows[i].Badge.text = badge;
-                _rows[i].Badge.color = done ? Palette.Lime : Palette.A(Palette.Amber, 0.85f);
+                _rows[i].Badge.color = done ? Palette.Lime : hasUnlock ? Palette.Amber : Palette.A(Color.white, 0.6f);
 
                 _rows[i].Fill.fillAmount = target > 0 ? Mathf.Clamp01(progress / (float)target) : 0f;
                 _rows[i].Fill.color = done ? Palette.Lime : ProgressColor(progress / (float)target);

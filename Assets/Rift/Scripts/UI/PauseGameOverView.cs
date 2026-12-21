@@ -28,26 +28,24 @@ namespace RiftSurvivors.UI
         {
             _gameOver = MakeRect("GameOverRoot", parent).gameObject;
             Stretch((RectTransform)_gameOver.transform);
-            var backdrop = _gameOver.AddComponent<Image>();
-            backdrop.color = new Color(0.02f, 0.005f, 0.01f, 0.78f);
-            backdrop.raycastTarget = false;
+            MakeBackdrop(_gameOver.transform, new Color(0.02f, 0.005f, 0.01f, 0.82f));
 
             Image ribbon = MakeSliced(_gameOver.transform, "GoRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(860, 140));
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(900, 150));
 
-            Text title = MakeHeadingAt(_gameOver.transform, "GoTitle", Spaced("YOU DIED"), 84, Palette.Red,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 310), new Vector2(1400, 120));
+            Text title = MakeHeadingAt(_gameOver.transform, "GoTitle", "YOU DIED", 84, Palette.Red,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 304), new Vector2(1400, 120));
             AddGlow(title, Palette.Magenta);
 
-            Image panel = MakeSliced(_gameOver.transform, "GoPanel", "panel_dark", Color.white);
-            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1100, 360));
+            Image panel = MakeSliced(_gameOver.transform, "GoPanel", "panel_wood", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1100, 380));
 
-            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 26, Color.white,
+            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 24, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1000, 320));
             AddDepth(_goStats, new Color(0f, 0f, 0f, 0.8f), false);
 
             _goHint = MakeMenuRow(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 30, font,
-                new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(520, 58),
+                new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(560, 64),
                 "button_gold", Color.white, Color.white, null);
         }
 
@@ -55,23 +53,25 @@ namespace RiftSurvivors.UI
         {
             _pause = MakeRect("PauseRoot", parent).gameObject;
             Stretch((RectTransform)_pause.transform);
-            var backdrop = _pause.AddComponent<Image>();
-            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
-            backdrop.raycastTarget = false;
+            MakeBackdrop(_pause.transform, new Color(0.008f, 0.010f, 0.028f, 0.78f));
 
-            Image panel = MakeSliced(_pause.transform, "PausePanel", "panel_dark", Color.white);
-            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(720, 380));
+            Image panel = MakeSliced(_pause.transform, "PausePanel", "panel_wood", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(760, 420));
 
             Image ribbon = MakeSliced(_pause.transform, "PauseRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 92), new Vector2(580, 96));
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 108), new Vector2(600, 100));
 
-            Text title = MakeHeadingAt(_pause.transform, "PauseTitle", Spaced("PAUSED"), 60, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 98), new Vector2(1200, 100));
+            Text title = MakeHeadingAt(_pause.transform, "PauseTitle", "PAUSED", 60, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 112), new Vector2(1200, 100));
             AddGlow(title, Palette.Cyan);
 
-            _pauseHint = MakeHeadingAt(_pause.transform, "PauseHint",
-                "ESC  RESUME        Q  QUIT TO MENU", 28, Palette.Cyan, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(900, 40));
+            _pauseHint = MakeMenuRow(_pause.transform, "PauseResume", "ESC   RESUME", 28, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(420, 58),
+                "button_cyan", Color.white, Color.white, null);
+
+            MakeMenuRow(_pause.transform, "PauseQuit", "Q   QUIT TO MENU", 28, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -110), new Vector2(420, 58),
+                "button_cyan", new Color(0.7f, 0.5f, 0.55f, 0.9f), Color.white, null);
         }
 
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,
@@ -101,7 +101,7 @@ namespace RiftSurvivors.UI
 
             sb.AppendLine();
             sb.Append("TOME SHOP   ");
-            string[] names = { "MIGHT", "VITALITY", "HASTE" };
+            string[] names = { "MIGHT", "VITALITY", "FURY" };
             for (int i = 0; i < 3; i++)
             {
                 if (i > 0) sb.Append("        ");

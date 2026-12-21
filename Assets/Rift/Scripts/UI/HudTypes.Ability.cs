@@ -15,7 +15,10 @@ namespace RiftSurvivors.UI
         public bool Unlocked;
     }
 
-    /// <summary>Snapshot drawn by <see cref="AbilityBarView"/>. Default struct values render an empty bar.</summary>
+    /// <summary>
+    /// Legacy ability-bar snapshot kept for API compatibility: the ability bar itself is no
+    /// longer part of the HUD, so <see cref="Hud.SetAbilityBar"/> ignores it.
+    /// </summary>
     public struct AbilityBarData
     {
         public AbilitySlotStatus Primary;

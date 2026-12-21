@@ -104,6 +104,7 @@ namespace RiftSurvivors.UI
         };
 
         readonly List<Text> _rows = new List<Text>();
+        readonly List<Text> _values = new List<Text>();
         GameObject _root;
         Transform _rowsRoot;
         Font _font;
@@ -119,26 +120,24 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("SettingsRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            var backdrop = _root.AddComponent<Image>();
-            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
-            backdrop.raycastTarget = false;
+            MakeBackdrop(_root.transform, new Color(0.008f, 0.010f, 0.028f, 0.78f));
 
             Image ribbon = MakeSliced(_root.transform, "SetRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(660, 100));
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 424), new Vector2(660, 104));
 
-            Text title = MakeHeadingAt(_root.transform, "SetTitle", Spaced("SETTINGS"), 54, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
+            Text title = MakeHeadingAt(_root.transform, "SetTitle", "SETTINGS", 46, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
             AddGlow(title, Palette.Violet);
 
             Image panel = MakeSliced(_root.transform, "SettingsPanel", "panel_dark", Color.white);
-            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(1000, 600));
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(1080, 680));
 
             _rowsRoot = MakeRect("SettingRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            MakeTextAt(_root.transform, "SetHint", "LEFT/RIGHT ADJUST    CLICK TO CHANGE    ESC BACK", 20,
+            MakeTextAt(_root.transform, "SetHint", "LEFT/RIGHT ADJUST    CLICK TO CHANGE    ESC BACK", 18,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -360), new Vector2(1100, 30));
+                new Vector2(0, -400), new Vector2(1100, 30));
 
             EnsureRows(GameSettings.Labels.Length + ExtraLabels.Length);
         }
@@ -148,11 +147,20 @@ namespace RiftSurvivors.UI
             while (_rows.Count < count)
             {
                 int i = _rows.Count;
-                Text row = MakeMenuRow(_rowsRoot, "Set" + i, "", 24, _font,
-                    new Vector2(0.5f, 0.5f), new Vector2(0, 210 - i * 52), new Vector2(900, 46),
+                Text row = MakeMenuRow(_rowsRoot, "Set" + i, "", 22, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 250 - i * 56), new Vector2(980, 50),
                     "button_cyan", new Color(0.32f, 0.38f, 0.5f, 0.38f), Color.white,
-                    () => OnRowClicked(i));
+                    () => OnRowClicked(i), TextAnchor.MiddleLeft, 24f);
                 _rows.Add(row);
+
+                Text value = MakeText(row.transform.parent, "Value", "", 22, Palette.Cyan,
+                    TextAnchor.MiddleRight, _font);
+                RectTransform valueRt = (RectTransform)value.transform;
+                Stretch(valueRt);
+                valueRt.offsetMin = new Vector2(24, 0);
+                valueRt.offsetMax = new Vector2(-24, 0);
+                value.fontStyle = FontStyle.Bold;
+                _values.Add(value);
             }
         }
 
@@ -184,12 +192,25 @@ namespace RiftSurvivors.UI
         {
             for (int i = 0; i < _rows.Count; i++)
             {
-                _rows[i].text = i < GameSettings.Labels.Length
-                    ? GameSettings.Labels[i] + "   <  " + GameSettings.ValueLabel(i) + "  >"
-                    : ExtraLabels[i - GameSettings.Labels.Length] + "   <  "
-                        + UiSettings.ValueLabel(i - GameSettings.Labels.Length) + "  >";
+                bool selected = i == _selected;
+                bool isBase = i < GameSettings.Labels.Length;
+
+                _rows[i].text = isBase
+                    ? GameSettings.Labels[i]
+                    : ExtraLabels[i - GameSettings.Labels.Length];
+                _values[i].text = isBase
+                    ? GameSettings.ValueLabel(i)
+                    : UiSettings.ValueLabel(i - GameSettings.Labels.Length);
+
+                _rows[i].color = selected ? Palette.Amber : Color.white;
+                _values[i].color = selected ? Palette.Amber : Palette.A(Palette.Cyan, 0.85f);
+                _rows[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
+
+                var bg = _rows[i].transform.parent.GetComponent<Image>();
+                if (bg != null)
+                    ApplyArt(bg, selected ? "button_gold" : "button_cyan",
+                        selected ? Color.white : new Color(0.32f, 0.38f, 0.5f, 0.38f));
             }
-            Highlight(_rows, _selected);
         }
     }
 }

@@ -1,84 +1,95 @@
-# CONTRACTS
+# RiftSurvivors - Cross-Chat Contracts
 
-Cross-chat API contracts for RiftSurvivors. Each section is owned by the chat that
-maintains it; treat the signatures here as locked unless the owning chat updates them.
+Repo: `C:\Users\PC\Projects\RiftSurvivors` - Unity 6000.7.0f1, URP 17.7, Windows x64.
+Branch `main` - GitHub `https://github.com/Semon-sys/RiftSurvivors`.
 
-## Audio (Chat 7)
+## 8-chat ownership
 
-`AudioDirector` lives in `Assets/Rift/Scripts/Audio/AudioDirector.cs` and loads clips from
-`Resources/Audio/Sfx` and `Resources/Audio/Music`. The original cue set is unchanged; the
-following cues were added on top of it:
+| Chat | Owns |
+|---|---|
+| 1 - Core Architecture | `Gameplay/GameDirector.cs`, `GameBootstrap.cs`, `EditorTools/ProjectSetup.cs`, `Docs/CONTRACTS.md`, `.opencode/skills/*` |
+| 2 - Characters & Models | `Resources/Art/Models/**`, `Content/CharacterDefinition.cs`, `Fx/ModelLibrary.cs`, `Fx/CharacterAnimDriver.cs` |
+| 3 - UI | `Scripts/UI/**`, `Systems/GameSettings.cs` |
+| 4 - Movement | `Gameplay/PlayerController.cs`, `Gameplay/ThirdPersonCamera.cs` |
+| 5 - World & Map | `Core/GenerativeMapBuilder.cs`, `Visuals/**`, `World/**` |
+| 6 - Pacing & Balance | `Core/WaveDirector.cs`, `Core/XpSystem.cs`, `Core/StageTimeline.cs` |
+| 7 - Audio | `Audio/**`, `Resources/Audio/**` |
+| 8 - Tests & Builds | `Tests/**` |
 
+## Unity lock rule
+
+Only ONE Unity instance or Unity CLI run may touch the project at a time. Before running
+`unity run`, `unity test`, or opening the Editor, check:
+
+```powershell
+Get-Process Unity -ErrorAction SilentlyContinue
 ```
-sfx_bhop_tick      sfx_slide_loop   sfx_pot_crack    sfx_pot_shatter
-sfx_shrine_hum     sfx_shop_buy     sfx_overtime_horn
-bgm_overtime
-```
 
-`sfx_crit_bonk` already shipped and now has a sub-bass thump added.
+If an instance is running, ask its owner to close it (or use `unity command` against the
+open Editor when it has the Pipeline package). Never delete `Temp/UnityLockfile` by force.
 
-### Existing API (kept, do not break)
+## Public interfaces (do not break without updating this file)
 
 ```csharp
-public void Play(string name, float volume = 1f, float pitchJitter = 0.06f);
-public void PlayMusic();
+// GameDirector - the single stat source
+public void RebuildRunStats();
+public void ApplyRunStatLayers(PlayerStats stats, IReadOnlyList<TomeInstance> tomes, IReadOnlyList<string> shrinePicks);
+public static int ChestThreshold(int chestsOpened);
+public static int ChestCost(int paidChestsOpened);
+public int Gold { get; }
+public void AddGold(int amount);
+public bool SpendGold(int cost);
+public PlayerController Player { get; }
+public static GameDirector I { get; }
+public enum State { Menu, Playing, LevelUp, GameOver, Paused, Victory }
+// StageSnapshot keeps Level/Weapons/Tomes/Items/Gold/shrine picks/camera target across stages.
+
+// Hud (UI chat owns the body; keep signatures)
+public static Hud Create();
+public void ShowMenu(int best, int silver, string characterName);
+public void ShowScreen(UiScreen screen);
+public void ShowHud();
+public void ShowOffers(IReadOnlyList<Offer> offers, bool canReroll, bool canBanish);
+public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,
+                          List<QuestDefinition> quests, MetaProgression meta);
+public void ShowPause();
+public void HidePause();
+
+// PlayerController (movement chat)
+public PlayerStats Stats { get; }
+public float CurrentSpeed { get; }
+public void Damage(int amount, Vector3 source);
+public void Heal(int amount);
+public void Launch(Vector3 velocity);
+public void SetInvulnerable(float seconds);
+
+// WaveDirector (pacing chat)
+public float SpawnInterval { get; }
+public int BurstSize { get; }
+public float EliteChance { get; }
+public float SpeedScale { get; }
+public float HpScale { get; }
+
+// GenerativeMapBuilder (world chat)
+public float SampleHeight(float x, float z);
+public Vector3 SampleNormal(float x, float z);
+public IReadOnlyList<PoiPlacement> Pois;
+
+// ModelLibrary (characters chat)
+public static GameObject LoadModel(string name);
+public static bool HasModel(string name);
+public static string ModelPath(string name);
+
+// AudioDirector (audio chat)
+public void Play(string name, float volume = 1f, float pitchJitter = 0.08f);
 public void PlayMusic(string trackName);
-public void SetMusicPitch(float pitch);
-public void SetMusicVolume(float slider);   // 0-1 UI slider, decibel-curved internally
-public void SetSfxVolume(float slider);      // 0-1 UI slider, decibel-curved internally
 ```
 
-Legacy aliases (`shoot`, `hit`, `explode`, `pickup`, `levelup`, `dash`, `hurt`,
-`gameover`, `music`) still resolve exactly as before.
+## Invariants
 
-### New optional API (call these from gameplay when the events exist)
-
-```csharp
-// One-shot with an explicit pitch multiplier (chain-scaled ticks).
-public void PlayPitched(string name, float volume, float pitch, float pitchJitter = 0f);
-
-// Bunnyhop chain tick: one semitone up per chained hop, capped an octave.
-// Wire to PlayerController.HopChained(int chain, float speedMultiplier).
-public void PlayBhopTick(int chainCount);
-
-// Looping SFX beds (own AudioSource each, faded in/out, capped at 3).
-public void StartLoop(string name, float level = 1f, float fadeSeconds = 0.12f);
-public void StopLoop(string name, float fadeSeconds = 0.15f);
-public void StopAllLoops(float fadeSeconds = 0.2f);
-
-// Convenience beds: intensity/progress are 0-1.
-public void SetSlideLoop(bool active, float intensity = 1f);       // sfx_slide_loop, downhill slides
-public void SetShrineHum(bool active, float progress = 1f);        // sfx_shrine_hum, ChargeShrine
-
-// BGM: crossfade to a track over a custom duration ("bgm_boss" or bare "boss").
-public void FadeToTrack(string trackName, float fadeSeconds = 0.8f);
-
-// Briefly pull the music down under a heavy hit (0-1 level, hold seconds).
-public void DuckMusic(float level = 0.6f, float seconds = 0.25f);
-
-// Per-cue rate-limit override in seconds (0 disables it); tuning hook only.
-public void SetCueCooldown(string name, float seconds);
-
-// 0-1 slider -> amplitude along a 24 dB curve; pure, unit-testable.
-public static float SliderToVolume(float slider);
-```
-
-### Mix behaviour built into the director
-
-- 8 pooled one-shot voices; when all are busy the oldest voice is stolen.
-- Per-cue cooldowns (0.045 s for bonk/crit, 0.05 s for enemy pops, 0.03 s for XP) so
-  hordes collapse into clean hits instead of clipping.
-- Default pitch jitter is +/-6% (0.94-1.06); XP pickups climb a semitone per rapid
-  pickup inside a 0.6 s window and decay after it lapses.
-- `sfx_crit_bonk`, `sfx_boss_roar`, `sfx_nuke`, `sfx_pot_shatter` and `sfx_overtime_horn`
-  duck the music briefly.
-- Overtime: call `FadeToTrack("bgm_overtime", 0.8f)` at the 10:00 mark (and play
-  `sfx_overtime_horn`); boss music stays `FadeToTrack("bgm_boss", 0.8f)`.
-
-### Suggested wiring (outside Chat 7's ownership)
-
-- `PlayerController`: on `HopChained` -> `audio.PlayBhopTick(chain)`;
-  while sliding -> `audio.SetSlideLoop(true, speed01)` / `SetSlideLoop(false)`.
-- `BreakablePot`: on crack -> `Play("sfx_pot_crack", 0.4f)`; on break -> `Play("sfx_pot_shatter", 0.7f)`.
-- `ShopNpc` / gold purchases -> `Play("sfx_shop_buy", 0.6f)`.
-- `ChargeShrine`: while charging -> `SetShrineHum(true, progress)`; on completion -> `SetShrineHum(false)`.
+1. `RebuildRunStats()` is the single stat source (Meta + Items + In-Run Tomes + Shrine picks + shop purchases).
+2. `StageSnapshot` preserves state across Stage 1 -> 2 -> 3.
+3. `Camera.main.targetTexture == null` (native resolution) and `InputSystemUIInputModule.AssignDefaultActions()` stays active for real OS mouse clicks.
+4. `Hud` public signatures stay backward compatible unless changed here first.
+5. Zero League of Legends systems: no Ability Bar, Champion Kits, Summoners, Keystones, Forge/Recall,
+   Drakes, Jungle Camps, Stealth Brush or Rift Pit.

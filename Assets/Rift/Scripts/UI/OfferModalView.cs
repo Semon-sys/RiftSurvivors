@@ -12,7 +12,7 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Level-up offer row: three rarity-framed cards with a big type icon, type badge,
+    /// Level-up offer row: three large rarity-framed cards with a big type icon, type badge,
     /// rarity label and the refresh / banish / skip buttons. Clicks are ignored for
     /// <see cref="InputGrace"/> seconds after the row appears so a held key cannot
     /// immediately pick a card.
@@ -60,20 +60,17 @@ namespace RiftSurvivors.UI
         {
             _root = MakeRect("OfferRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            var backdrop = _root.AddComponent<Image>();
-            backdrop.color = new Color(0.01f, 0.008f, 0.025f, 0.82f);
-            backdrop.raycastTarget = false;
+            MakeBackdrop(_root.transform, new Color(0.008f, 0.006f, 0.02f, 0.9f), true);
 
             Image ribbon = MakeSliced(_root.transform, "OfferRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(820, 110));
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 392), new Vector2(900, 120));
 
-            Text title = MakeHeadingAt(_root.transform, "OfferTitle", Spaced("LEVEL UP") + "  //  CHOOSE AUGMENT",
-                44, Palette.Cyan, TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, 334), new Vector2(1400, 60));
+            Text title = MakeHeadingAt(_root.transform, "OfferTitle", "LEVEL UP!", 52, Palette.Cyan,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 396), new Vector2(1400, 66));
             AddGlow(title, Palette.Cyan);
 
-            _hint = MakeTextAt(_root.transform, "OfferHint", "", 24, Palette.A(Color.white, 0.6f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 246), new Vector2(1100, 30));
+            _hint = MakeTextAt(_root.transform, "OfferHint", "", 22, Palette.A(Color.white, 0.72f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(1100, 30));
 
             RectTransform cardsRoot = MakeRect("Cards", _root.transform);
             Stretch(cardsRoot);
@@ -82,7 +79,7 @@ namespace RiftSurvivors.UI
             for (int i = 0; i < 3; i++)
             {
                 var card = MakeRect("Card" + i, cardsRoot);
-                Anchor(card, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 460, -10), new Vector2(400, 430));
+                Anchor(card, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 480, -30), new Vector2(440, 520));
                 _cards[i] = card.gameObject;
 
                 _cardBg[i] = card.gameObject.AddComponent<Image>();
@@ -91,35 +88,37 @@ namespace RiftSurvivors.UI
                 _cardOutline[i] = card.gameObject.AddComponent<Outline>();
                 _cardOutline[i].effectDistance = new Vector2(2, -2);
 
-                _cardKey[i] = MakeHeadingAt(card, "Key", "[1]", 28, Color.white, TextAnchor.MiddleCenter,
-                    font, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(120, 32));
+                _cardKey[i] = MakeHeadingAt(card, "Key", "[1]", 30, Color.white, TextAnchor.MiddleCenter,
+                    font, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(120, 34));
 
                 RectTransform badge = MakeRect("Badge", card);
-                Anchor(badge, new Vector2(0.5f, 1), new Vector2(0, -66), new Vector2(250, 28));
+                Anchor(badge, new Vector2(0.5f, 1), new Vector2(0, -74), new Vector2(300, 32));
                 _cardBadgeBg[i] = badge.gameObject.AddComponent<Image>();
                 _cardBadgeBg[i].sprite = Square();
                 _cardBadgeBg[i].raycastTarget = false;
 
                 _cardBadge[i] = MakeText(badge, "BadgeText", "", 17, Color.white, TextAnchor.MiddleCenter, font);
                 Stretch((RectTransform)_cardBadge[i].transform);
+                _cardBadge[i].fontStyle = FontStyle.Bold;
 
                 _cardIcon[i] = MakeIcon(card, "Icon", "icon_weapon", Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0, 92), new Vector2(64, 64));
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 132), new Vector2(96, 96));
 
-                _cardName[i] = MakeHeadingAt(card, "Name", "", 28, Color.white, TextAnchor.MiddleCenter,
-                    font, new Vector2(0.5f, 0.5f), new Vector2(0, 24), new Vector2(370, 54));
+                _cardName[i] = MakeHeadingAt(card, "Name", "", 32, Color.white, TextAnchor.MiddleCenter,
+                    font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(410, 64));
                 _cardName[i].horizontalOverflow = HorizontalWrapMode.Wrap;
 
-                _cardDesc[i] = MakeTextAt(card, "Desc", "", 20, Palette.A(Color.white, 0.85f),
-                    TextAnchor.UpperCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -72),
-                    new Vector2(350, 130));
+                _cardDesc[i] = MakeTextAt(card, "Desc", "", 21, Palette.A(Color.white, 0.88f),
+                    TextAnchor.UpperCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -76),
+                    new Vector2(390, 200));
                 _cardDesc[i].horizontalOverflow = HorizontalWrapMode.Wrap;
 
-                _cardRarity[i] = MakeTextAt(card, "Rarity", "", 18, Color.white, TextAnchor.MiddleCenter,
-                    font, new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(360, 24));
+                _cardRarity[i] = MakeTextAt(card, "Rarity", "", 20, Color.white, TextAnchor.MiddleCenter,
+                    font, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(400, 26));
+                _cardRarity[i].fontStyle = FontStyle.Bold;
 
                 RectTransform bar = MakeRect("Bar", card);
-                Anchor(bar, new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(340, 5));
+                Anchor(bar, new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(380, 6));
                 _cardBar[i] = bar.gameObject.AddComponent<Image>();
                 _cardBar[i].sprite = Square();
                 _cardBar[i].raycastTarget = false;
@@ -140,17 +139,17 @@ namespace RiftSurvivors.UI
             for (int i = 0; i < 3; i++)
             {
                 RectTransform button = MakeRect("Action" + i, _root.transform);
-                Anchor(button, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 330, -320), new Vector2(300, 54));
+                Anchor(button, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 350, -382), new Vector2(320, 60));
 
                 _actionBg[i] = button.gameObject.AddComponent<Image>();
                 ApplyArt(_actionBg[i], "button_cyan", Color.white);
 
                 _actionLabel[i] = MakeHeadingAt(button, "Label", labels[i], 22, Color.white,
-                    TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(300, 54));
+                    TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320, 60));
 
                 int index = i;
                 MakeClickable(_actionBg[i], () => OnActionClicked(index));
-                AddHoverPop(button, _actionBg[i]);
+                AddArtStates(button, _actionBg[i], "button_cyan", "button_cyan_hover");
                 SetActionEnabled(index, true);
             }
         }
@@ -159,9 +158,9 @@ namespace RiftSurvivors.UI
         {
             _actionEnabled[index] = enabled;
             if (_actionBg[index] == null) return;
-            ApplyArt(_actionBg[index], enabled ? "button_cyan" : "button_gold_pressed",
-                enabled ? Color.white : new Color(0.6f, 0.6f, 0.65f, 0.55f));
-            _actionLabel[index].color = enabled ? Color.white : Palette.A(Color.white, 0.3f);
+            ApplyArt(_actionBg[index], enabled ? "button_cyan" : "button_disabled",
+                enabled ? Color.white : new Color(0.7f, 0.7f, 0.75f, 0.75f));
+            _actionLabel[index].color = enabled ? Color.white : Palette.A(Color.white, 0.35f);
         }
 
         void OnActionClicked(int index)
@@ -182,7 +181,7 @@ namespace RiftSurvivors.UI
             var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
             enter.callback.AddListener(_ =>
             {
-                card.localScale = Vector3.one * 1.04f;
+                card.localScale = Vector3.one * 1.05f;
                 _cardOutline[index].effectColor = Brighten(_cardRarityColor[index]);
                 _cardOutline[index].effectDistance = new Vector2(4, -4);
             });
@@ -267,8 +266,8 @@ namespace RiftSurvivors.UI
             OfferType.NewWeapon => "icon_weapon",
             OfferType.WeaponLevel => "icon_weapon",
             OfferType.Item => "icon_chest",
-            OfferType.Stat => "icon_keystone",
-            _ => "icon_ability_r"
+            OfferType.Stat => "icon_powerup",
+            _ => "icon_powerup"
         };
 
         static string BuildHint(bool canReroll, bool canBanish)

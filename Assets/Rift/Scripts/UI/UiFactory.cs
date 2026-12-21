@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using RiftSurvivors.Fx;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -68,6 +69,32 @@ namespace RiftSurvivors.UI
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = position;
             rt.sizeDelta = size;
+        }
+
+        /// <summary>Anchor + pivot aware placement; Anchor() always uses a centered pivot.</summary>
+        public static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = pivot;
+            rt.anchoredPosition = position;
+            rt.sizeDelta = size;
+        }
+
+        /// <summary>Top-left pinned placement, the common case for HUD corners.</summary>
+        public static void TopLeft(RectTransform rt, float x, float y, float width, float height) =>
+            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x, y), new Vector2(width, height));
+
+        /// <summary>Full-screen tint. Raycasts stay off unless the caller wants a modal blocker.</summary>
+        public static Image MakeBackdrop(Transform parent, Color color, bool blockRaycasts = false)
+        {
+            RectTransform rt = MakeRect("Backdrop", parent);
+            Stretch(rt);
+            var image = rt.gameObject.AddComponent<Image>();
+            image.sprite = Square();
+            image.color = color;
+            image.raycastTarget = blockRaycasts;
+            return image;
         }
 
         public static void Highlight(List<Text> options, int index)
@@ -281,7 +308,71 @@ namespace RiftSurvivors.UI
             return fill;
         }
 
+        /// <summary>Framed chip with a leading icon; returns the value label inside it.</summary>
+        public static Text MakeChip(Transform parent, string name, string icon, Color accent, Vector2 anchor,
+            Vector2 position, Vector2 size, Font font, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            Image chip = MakeSliced(parent, name, "panel_dark", Color.white);
+            Anchor(chip.rectTransform, anchor, position, size);
+
+            bool hasIcon = !string.IsNullOrEmpty(icon);
+            if (hasIcon)
+                MakeIcon(chip.transform, "Icon", icon, accent, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(28, 28));
+
+            Text text = MakeText(chip.transform, "Value", "", 22, Color.white, align, font);
+            RectTransform rt = (RectTransform)text.transform;
+            Stretch(rt);
+            rt.offsetMin = new Vector2(hasIcon ? 46 : 14, 0);
+            rt.offsetMax = new Vector2(-12, 0);
+            text.fontStyle = FontStyle.Bold;
+            AddDepth(text, new Color(0f, 0f, 0f, 0.85f), false);
+            return text;
+        }
+
         // ------------------------------------------------------------ pointer
+
+        /// <summary>
+        /// Swaps a button's sliced art between normal / hover / pressed states and pops its scale.
+        /// Reuses any EventTrigger already on the target, so it combines with hover color helpers.
+        /// </summary>
+        public static void AddArtStates(RectTransform target, Image background, string normal, string hover,
+            string pressed = null)
+        {
+            if (target == null || background == null) return;
+            EventTrigger trigger = target.GetComponent<EventTrigger>();
+            if (trigger == null) trigger = target.gameObject.AddComponent<EventTrigger>();
+
+            void Add(EventTriggerType type, System.Action action)
+            {
+                var entry = new EventTrigger.Entry { eventID = type };
+                entry.callback.AddListener(_ => action());
+                trigger.triggers.Add(entry);
+            }
+
+            Add(EventTriggerType.PointerEnter, () =>
+            {
+                ApplyArt(background, hover, background.color);
+                target.localScale = Vector3.one * 1.05f;
+            });
+            Add(EventTriggerType.PointerExit, () =>
+            {
+                ApplyArt(background, normal, background.color);
+                target.localScale = Vector3.one;
+            });
+            if (!string.IsNullOrEmpty(pressed))
+            {
+                Add(EventTriggerType.PointerDown, () =>
+                {
+                    ApplyArt(background, pressed, background.color);
+                    target.localScale = Vector3.one * 0.97f;
+                });
+                Add(EventTriggerType.PointerUp, () =>
+                {
+                    ApplyArt(background, hover, background.color);
+                    target.localScale = Vector3.one * 1.05f;
+                });
+            }
+        }
 
         /// <summary>Makes a text clickable and adds hover brightening.</summary>
         public static void MakeClickable(Text text, System.Action onClick)
@@ -327,5 +418,31 @@ namespace RiftSurvivors.UI
             Mathf.Lerp(color.g, 1f, 0.5f),
             Mathf.Lerp(color.b, 1f, 0.5f),
             color.a);
+
+        // ----------------------------------------------------------- language
+
+        static readonly (string Pattern, string Replacement)[] LolTerms =
+        {
+            (@"\bDRAKES?\b", "WYRM"),
+            (@"\bSUMMONERS?\b", "SPELL"),
+            (@"\bKEYSTONES?\b", "SIGIL"),
+            (@"\bHASTE\b", "FURY"),
+            (@"\bJUNGLE\b", "WILDS"),
+            (@"\bCAMPS?\b", "DEN"),
+            (@"\bBRUSH\b", "SHADOW"),
+            (@"\bFORGED?\b", "CRAFTED"),
+        };
+
+        /// <summary>
+        /// Replaces leftover MOBA vocabulary in text that arrives from gameplay code with
+        /// Rift-flavoured words, so no LoL label can reach the screen even from a stale call site.
+        /// </summary>
+        public static string Sanitize(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            for (int i = 0; i < LolTerms.Length; i++)
+                text = Regex.Replace(text, LolTerms[i].Pattern, LolTerms[i].Replacement, RegexOptions.IgnoreCase);
+            return text;
+        }
     }
 }

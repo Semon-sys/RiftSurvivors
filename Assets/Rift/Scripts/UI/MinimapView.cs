@@ -27,11 +27,12 @@ namespace RiftSurvivors.UI
         Color32[] _pixels;
         Color32[] _pattern;
         Text _legend;
+        GameObject _legendChip;
 
         public void Build(Transform hudRoot, Font font)
         {
             RectTransform frame = MakeRect("Minimap", hudRoot);
-            Anchor(frame, new Vector2(1, 1), new Vector2(-40, -88), new Vector2(244, 244));
+            Anchor(frame, new Vector2(1, 1), new Vector2(-28, -76), new Vector2(236, 236));
             frame.pivot = new Vector2(1, 1);
 
             Image frameBg = frame.gameObject.AddComponent<Image>();
@@ -39,7 +40,7 @@ namespace RiftSurvivors.UI
             frameBg.raycastTarget = false;
 
             RectTransform inner = MakeRect("Map", frame);
-            Anchor(inner, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(210, 210));
+            Anchor(inner, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(202, 202));
             _image = inner.gameObject.AddComponent<RawImage>();
             _image.raycastTarget = false;
 
@@ -69,21 +70,30 @@ namespace RiftSurvivors.UI
             Text west = MakeText(frame, "CompassW", "W", 13, Palette.A(Palette.Cyan, 0.6f), TextAnchor.MiddleCenter, font);
             Anchor((RectTransform)west.transform, new Vector2(0, 0.5f), new Vector2(13, 0), new Vector2(20, 18));
 
-            // Objective-count legend under the map; hidden until SetLegend is fed.
-            _legend = MakeTextAt(frame, "Legend", "", 13, Palette.A(Palette.Cyan, 0.85f),
-                TextAnchor.UpperCenter, font, new Vector2(0.5f, 0f), new Vector2(0, -30), new Vector2(320, 40));
+            // Objective-count legend chip under the map; hidden until SetLegend is fed.
+            Image chip = MakeSliced(frame, "LegendChip", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(chip.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(300, 46));
+            _legendChip = chip.gameObject;
+
+            _legend = MakeText(chip.transform, "Legend", "", 13, Palette.A(Palette.Cyan, 0.9f),
+                TextAnchor.MiddleCenter, font);
+            RectTransform legendRt = (RectTransform)_legend.transform;
+            Stretch(legendRt);
+            legendRt.offsetMin = new Vector2(10, 4);
+            legendRt.offsetMax = new Vector2(-10, -4);
             _legend.horizontalOverflow = HorizontalWrapMode.Wrap;
             _legend.verticalOverflow = VerticalWrapMode.Overflow;
-            _legend.gameObject.SetActive(false);
+            _legendChip.SetActive(false);
         }
 
         /// <summary>Objective-count legend shown under the map; empty hides it. Supports rich text.</summary>
         public void SetLegend(string text)
         {
             if (_legend == null) return;
-            bool show = !string.IsNullOrEmpty(text);
-            _legend.gameObject.SetActive(show);
-            if (show) _legend.text = text;
+            string clean = Sanitize(text);
+            bool show = !string.IsNullOrEmpty(clean);
+            if (_legendChip != null) _legendChip.SetActive(show);
+            if (show) _legend.text = clean;
         }
 
         /// <summary>Precomputes a tiling contour pattern once; sampling it per frame is cheap.</summary>
@@ -173,11 +183,17 @@ namespace RiftSurvivors.UI
 
         void DrawDot(int cx, int cy, int radius, Color color)
         {
-            for (int y = -radius; y <= radius; y++)
+            for (int y = -radius - 1; y <= radius + 1; y++)
             {
-                for (int x = -radius; x <= radius; x++)
+                for (int x = -radius - 1; x <= radius + 1; x++)
                 {
-                    if (x * x + y * y > radius * radius) continue;
+                    int d = x * x + y * y;
+                    if (d > (radius + 1) * (radius + 1)) continue;
+                    if (d > radius * radius)
+                    {
+                        Plot(cx + x, cy + y, new Color(0.02f, 0.02f, 0.05f, 1f));
+                        continue;
+                    }
                     Plot(cx + x, cy + y, color);
                 }
             }

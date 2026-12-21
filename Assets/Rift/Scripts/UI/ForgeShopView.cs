@@ -55,7 +55,7 @@ namespace RiftSurvivors.UI
             Image ribbon = MakeSliced(_root.transform, "ForgeRibbon", "banner", Color.white);
             Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(600, 96));
 
-            Text title = MakeHeadingAt(_root.transform, "ForgeTitle", Spaced("FORGE"), 54, Color.white,
+            Text title = MakeHeadingAt(_root.transform, "ForgeTitle", "CRAFTING", 54, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 336), new Vector2(1200, 80));
             AddGlow(title, Palette.Cyan);
 
@@ -76,7 +76,7 @@ namespace RiftSurvivors.UI
             _rowsRoot = MakeRect("ForgeRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            Text hint = MakeMenuRow(_root.transform, "ForgeHint", "B RECALL    CLICK A RECIPE TO CRAFT    ESC BACK",
+            Text hint = MakeMenuRow(_root.transform, "ForgeHint", "CLICK A RECIPE TO CRAFT    ESC BACK",
                 20, _font, new Vector2(0.5f, 0.5f), new Vector2(0, -350), new Vector2(760, 44),
                 "button_cyan", new Color(0.42f, 0.5f, 0.66f, 0.7f), Color.white,
                 () => CloseRequested?.Invoke());
