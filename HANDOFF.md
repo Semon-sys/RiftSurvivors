@@ -31,3 +31,20 @@ Fusion contracts live in `Docs/LOL_FUSION_CONTRACT.md`; map/UI in `Docs/UI_AND_M
 - Live jump/ramp/horde probes from `Docs` gate checklists.
 - Vision audit of the 5 Clean Slate screenshots (none captured yet).
 - Push `main` to GitHub (last push blocked by the stored credential - use GitHub Desktop).
+
+## Chat 8 QA audit (2026-12-22, HEAD `bb0f8b9`)
+
+Status: **PASS** (pre-merge gate)
+
+- EditMode: **190/190 passed** (`Logs/final_editmode_bb0.xml`) - includes the 8 pivot tests and the re-anchored hop test.
+- Live Play-Mode audit: **6/6 passed**, 0 console errors/warnings (`Logs/final_playmode_bb0.xml`).
+  - Native resolution: `Camera.main.targetTexture == null`.
+  - Real mouse: `EventSystem` + `InputSystemUIInputModule` (default actions) + `GraphicRaycaster`.
+  - LoL leftovers: AbilityBar/ChampionKit/SummonerSpell/Keystone/ElementalDrake/JungleCamp/StealthBrush/RiftPit = **0**; shop NPCs = **2**.
+  - Two fresh runs: distinct seeds and POI/terrace hashes; 10/10 POIs on the 1.25u grid.
+  - Single hop **5.70u < 9u**; bhop chain 1.05x -> 1.98x over 14 hops (cap 2.2x).
+  - t=10s pacing: spawn interval 1.908s, speed scale 0.813, 1 enemy.
+- Windows build: `Build\RiftSurvivors.exe` successful at this revision (`Build/RiftSurvivors.provenance.json`).
+- Fixed by QA in `bb0f8b9`: `HitFlashDriver` created its `MaterialPropertyBlock` in a field initializer (live `CreateImpl` exception + teardown NRE) - now created in `Awake`; `BunnyhopAndPacingTests` re-anchored to live tuning after `JumpSpeed` 9.4 -> 10.5.
+- Vision audit (5 screenshots at 1920x1080, inspected by the QA agent): menus, character select, run HUD, shop NPC and Tab stats render; no pink/error shaders. Open visual defects routed to owners: a floating magenta prop in the world, the OPERATIVES roster panel renders empty, the shop keeper sword clips the stall counter.
+- Push: still blocked - GitHub reports 403 for `Semon-sys` (dry-run, `origin/main` `9eb4afc`). Use GitHub Desktop with a write-capable credential.
