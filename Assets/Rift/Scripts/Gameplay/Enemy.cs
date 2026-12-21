@@ -244,7 +244,9 @@ namespace RiftSurvivors.Gameplay
             }
             else
             {
-                Vector3 desired = to.normalized * (_speed * _status.SlowMultiplier);
+                // Stealth brush: while the player is hidden enemies nearly lose the trail.
+                float trackFactor = RiftSurvivors.World.StealthBrush.EnemyTrackFactor;
+                Vector3 desired = to.normalized * (_speed * _status.SlowMultiplier * trackFactor);
                 horizontal = Vector3.MoveTowards(horizontal, desired, 22f * dt);
             }
             _rb.linearVelocity = new Vector3(horizontal.x, Mathf.Max(v.y, -25f), horizontal.z);

@@ -79,6 +79,8 @@ namespace RiftSurvivors.Gameplay
         Material _chestMat;
 
         int _kills;
+        int _killStreak;
+        float _streakTimer;
         int _best;
         int _killsSinceChest;
         int _chestsOpened;
@@ -698,6 +700,11 @@ namespace RiftSurvivors.Gameplay
             }
 
             _elapsed += dt;
+            if (_streakTimer > 0f)
+            {
+                _streakTimer -= dt;
+                if (_streakTimer <= 0f) _killStreak = 0;
+            }
             if (_runState != null) _runState.AddTime(dt);
             TickStage();
             TickPowerups(dt);
@@ -1349,6 +1356,10 @@ namespace RiftSurvivors.Gameplay
             _kills++;
             _runState?.AddKill();
             _hud.SetKills(_kills);
+            _killStreak++;
+            _streakTimer = 3f;
+            if (_killStreak == 5 || _killStreak == 10 || _killStreak == 20)
+                _hud.Announce("KILLSTREAK", _killStreak + " enemies destroyed", Palette.Amber);
             _questTracker?.OnEnemyKilled();
 
             if (kind == EnemyKind.Golem && _stageBosses.Remove(enemy) && _stageBosses.Count == 0)
@@ -1616,10 +1627,11 @@ namespace RiftSurvivors.Gameplay
 
         void OnDrakeSlain(DrakeType type, Vector3 position)
         {
-            _drakeDirector?.Register(type);
+            // DrakeDirector already registers the drake through its own subscription.
             CombatFx.SpawnNova(position, 4f, ElementalDrake.TintFor(type));
             PlayAudio("levelup", 0.6f);
             Juice.AddShake(0.2f);
+            _hud.Announce("DRAKE SLAIN", type + " essence absorbed", ElementalDrake.TintFor(type));
         }
 
         void OnRiftPitCleared()
@@ -1628,6 +1640,15 @@ namespace RiftSurvivors.Gameplay
             if (Player != null) Player.Heal(2);
             PlayAudio("levelup", 0.8f);
             Juice.AddShake(0.3f);
+        }
+
+        /// <summary>Mirrors a slain drake into the meta save so the collection survives the run.</summary>
+        public void RecordDrakeCollected(DrakeType type)
+        {
+            if (_meta == null) return;
+            if (_meta.Data.DrakesCollected == null) _meta.Data.DrakesCollected = new List<string>();
+            _meta.Data.DrakesCollected.Add(type.ToString());
+            _meta.Save();
         }
 
         void GrantChest()
@@ -1844,6 +1865,7 @@ namespace RiftSurvivors.Gameplay
             // Keystone layer: Tempo Surge attack speed, Windrunner move speed and Soul
             // Harvest damage multiply the fully-layered block.
             _keystoneEngine?.ApplyToStats(Player.Stats);
+            if (Player != null) IconicPassives.Apply(Player.Stats, Player.Items);
 
             // Ability haste is its own stat now: the ability runner reads the rebuilt value.
             if (_abilityRunner != null) _abilityRunner.AbilityHaste = Player.Stats.AbilityHaste;
@@ -2167,6 +2189,9 @@ namespace RiftSurvivors.Gameplay
             StageEvent? next = _timeline.Consume(_elapsed);
             if (next.HasValue) HandleStageEvent(next.Value);
 
+            ObjectiveEvent? objective = _timeline.ConsumeObjective(_elapsed);
+            if (objective.HasValue) HandleObjectiveEvent(objective.Value);
+
             _hud.SetStageTimer(StageTimeline.StageSeconds - _timeline.StageElapsed, _timeline.IsOvertime);
             _hud.SetStageInfo(StageName(), _tier);
         }
@@ -2190,6 +2215,30 @@ namespace RiftSurvivors.Gameplay
                     _wave.ApplyStagePressure(_timeline.StageIndex, true);
                     PlayAudio("sfx_portal_activate", 0.9f);
                     Juice.AddShake(0.4f);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// A scheduled map objective came due. The pre-placed JungleCamp, ElementalDrake
+        /// and RiftPit expose no public Activate(), so the beat is logged and reinforced
+        /// through the normal spawn path: a Warden joins the drake site, an extra Golem
+        /// guards the rift pit, and the jungle camp needs no reinforcement.
+        /// </summary>
+        void HandleObjectiveEvent(ObjectiveEvent objective)
+        {
+            Debug.Log("Stage objective due: " + objective);
+            switch (objective)
+            {
+                case ObjectiveEvent.Drake:
+                    SpawnEnemy(EnemyKind.Warden);
+                    PlayAudio("sfx_boss_roar", 0.6f);
+                    Juice.AddShake(0.2f);
+                    break;
+                case ObjectiveEvent.RiftPit:
+                    SpawnEnemy(EnemyKind.Golem);
+                    PlayAudio("sfx_boss_roar", 1f);
+                    Juice.AddShake(0.5f);
                     break;
             }
         }

@@ -43,6 +43,7 @@ namespace RiftSurvivors.Systems
         public int ExtraRefreshes;
         public int ExtraBanishes;
         public int SilverGainLevel;
+        public List<string> DrakesCollected = new List<string>();
     }
 
     public sealed class MetaProgression
@@ -85,6 +86,8 @@ namespace RiftSurvivors.Systems
             if (data.QuestProgressList == null) data.QuestProgressList = new List<QuestProgress>();
             if (data.UnlockedIds == null) data.UnlockedIds = new List<string>();
             data.UnlockedIds.RemoveAll(string.IsNullOrEmpty);
+            if (data.DrakesCollected == null) data.DrakesCollected = new List<string>();
+            data.DrakesCollected.RemoveAll(string.IsNullOrEmpty);
             data.QuestProgressList.RemoveAll(p => p == null || string.IsNullOrEmpty(p.Id));
             for (int i = 0; i < data.QuestProgressList.Count; i++)
             {

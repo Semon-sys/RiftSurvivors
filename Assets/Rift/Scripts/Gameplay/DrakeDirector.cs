@@ -113,6 +113,11 @@ namespace RiftSurvivors.Gameplay
 
             // Tide tints the ground; keep it in sync when any later drake changes the blend.
             if (_stacks.TryGetValue(DrakeType.Tide, out int tideStacks)) ApplyGroundTint(tideStacks);
+
+            // Persist the collection in the meta save. GameDirector.I is null in
+            // edit-mode tests, where this is skipped; old saves are repaired on load.
+            GameDirector director = GameDirector.I;
+            if (director != null) director.RecordDrakeCollected(type);
         }
 
         void Awake() => CaptureRenderSettings();

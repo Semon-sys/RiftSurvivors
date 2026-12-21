@@ -151,3 +151,19 @@ Rules:
 | swarm-drake-map-timeline | `Core/StageTimeline.cs`, `Gameplay/DrakeDirector.cs` (new) |
 | swarm-caveat-fixes | `Gameplay/PlayerController.cs`, `Gameplay/Abilities/SummonerRunner.cs`, `Gameplay/Abilities/KeystoneEngine.cs` |
 | swarm-tests-cycle4 | `Tests/EditMode/**` (after the others land) |
+
+## Cycle 5 Addendum (locked)
+
+- **Forge / Recall**: `Recall` key is **B** in `State.Playing` (pauses the run and opens the Forge). Data: `public sealed class ForgeRecipe { public string Id; public string ResultItemId; public string[] ComponentItemIds; public int GoldCost; }` + `ForgeDatabase.All/Get`. New `Gameplay/ForgeRunner.cs` with `public bool CanCraft(ForgeRecipe, int gold, IReadOnlyCollection<string> ownedItemIds)`, `public bool TryCraft(ForgeRecipe, ref int gold, List<string> ownedItemIds)` (pure math, unit-testable).
+- **Iconic passives**: 6 items flagged with an `IconicPassive` enum handled by `Gameplay/IconicPassives.cs` (`public static void Apply(PlayerStats stats, IReadOnlyList<ItemDefinition> items)`), invoked from `RebuildRunStats`.
+- **Announcer**: `UI/AnnouncerView.cs` - `public void Announce(string title, string subtitle, Color color)` with a timed queue (2.5s per banner, fade). Triggers: killstreaks 5/10/20, drake slain, boss spawn, boss killed, stage cleared.
+- **Cycle 4 caveat fixes**: `Enemy` steering multiplies by `StealthBrush.EnemyTrackFactor`; `GameDirector` consumes `StageTimeline.ConsumeObjective` to activate the pre-placed JungleCamp/Drake/RiftPit; `DrakeDirector` persists collected drakes through `MetaData.DrakesCollected` (new list field).
+
+## Ownership map (Cycle 5)
+
+| Worker | Exclusive scope |
+|---|---|
+| swarm-forge-crafting | `Content/ForgeRecipeDefinition.cs` (new), `Gameplay/ForgeRunner.cs` (new), `UI/ForgeShopView.cs` (new) |
+| swarm-passives-announcer | `Gameplay/IconicPassives.cs` (new), `UI/AnnouncerView.cs` (new) |
+| swarm-cycle4-caveats | `Gameplay/Enemy.cs`, `Gameplay/GameDirector.cs`, `Gameplay/DrakeDirector.cs`, `Systems/MetaProgression.cs` |
+| swarm-tests-cycle5 | `Tests/EditMode/**` (after the others land) |
