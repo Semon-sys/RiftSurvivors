@@ -1,3 +1,4 @@
+using RiftSurvivors.Gameplay;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -67,7 +68,8 @@ namespace RiftSurvivors.Fx
 
         void Update()
         {
-            if (_player == null || _body == null || _player.Stats == null) return;
+            if (_player == null || _body == null) { Destroy(gameObject); return; }
+            if (_player.Stats == null) return;
 
             float ratio = _player.CurrentSpeed / Mathf.Max(1f, _player.Stats.MoveSpeed);
             float dt = Time.deltaTime;
@@ -112,6 +114,11 @@ namespace RiftSurvivors.Fx
             transform.localScale = new Vector3(width, width, streak.Length);
             transform.gameObject.SetActive(true);
             _streaks[index] = streak;
+        }
+
+        void OnDestroy()
+        {
+            if (_material != null) Destroy(_material);
         }
 
         void Animate(float dt)

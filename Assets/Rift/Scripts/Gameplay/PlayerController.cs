@@ -138,6 +138,7 @@ namespace RiftSurvivors.Gameplay
         public const float AirAcceleration = 2f;
 
         const float SlideDuration = 0.55f;
+        const float SlideMaxHold = 1.4f;
         const float SlideCooldown = 0.7f;
         const float SlideBoost = 1.4f;
         const float SlideFriction = 4f;
@@ -521,6 +522,7 @@ namespace RiftSurvivors.Gameplay
             bool jumpPressed = false;
             bool dashPressed = false;
             bool slidePressed = false;
+            bool slideHeld = false;
             if (kb != null)
             {
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
@@ -530,6 +532,7 @@ namespace RiftSurvivors.Gameplay
                 jumpPressed = kb.spaceKey.wasPressedThisFrame;
                 dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
                 slidePressed = kb.leftCtrlKey.wasPressedThisFrame;
+                slideHeld = kb.leftCtrlKey.isPressed;
             }
             if (input.sqrMagnitude > 1f) input.Normalize();
 
@@ -553,7 +556,15 @@ namespace RiftSurvivors.Gameplay
             }
 
             if (slidePressed && _grounded && _slideTimer <= 0f && _slideCooldown <= 0f) StartSlide();
-            _slideTimer = Mathf.Max(0f, _slideTimer - dt);
+            if (_slideTimer > 0f)
+            {
+                // Hold Ctrl to keep the crouch-slide alive (it tops out at SlideMaxHold);
+                // releasing lets momentum carry while the slide ends quickly.
+                if (slideHeld && _grounded)
+                    _slideTimer = Mathf.Min(_slideTimer + dt, SlideMaxHold);
+                else
+                    _slideTimer = Mathf.Max(0f, _slideTimer - dt * 3f);
+            }
             _slideCooldown = Mathf.Max(0f, _slideCooldown - dt);
 
             _dashTimer -= dt;

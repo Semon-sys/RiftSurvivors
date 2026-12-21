@@ -151,13 +151,18 @@ namespace RiftSurvivors.Fx
             float t = Mathf.Clamp01(_time / _duration);
             float strength = 1f - t * t;
 
+            // HDR base color: URP Lit multiplies it with the albedo texture, so values
+            // above 1 blow the whole silhouette toward the flash color without touching
+            // the shared material (no keyword or asset mutation, safe with pooling).
+            Color flash = _color * (1.5f + 2.5f * strength);
+
             for (int i = 0; i < _renderers.Length; i++)
             {
                 Renderer renderer = _renderers[i];
                 if (renderer == null) continue;
-                _block.SetColor(BaseColorId, _color);
-                _block.SetColor(ColorId, _color);
-                _block.SetColor(EmissionColorId, _color * (strength * 3f));
+                _block.SetColor(BaseColorId, flash);
+                _block.SetColor(ColorId, flash);
+                _block.SetColor(EmissionColorId, flash * (strength * 3f));
                 renderer.SetPropertyBlock(_block);
             }
 

@@ -58,6 +58,14 @@ public void HidePause();
 // PlayerController (movement chat)
 public PlayerStats Stats { get; }
 public float CurrentSpeed { get; }
+public float WalkSpeed { get; }        // effective MoveSpeed after every stat layer
+public int BhopChainCount { get; }     // clean hops chained since the last grounded reset
+public bool IsSliding { get; }         // crouch-slide driving movement
+public bool IsGrounded { get; }
+public float VerticalSpeed { get; }    // signed body Y speed (m/s)
+public const float MaxUpSpeed = 20f;   // hard body ceiling above every legit launch
+public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
+                                    float dt, float acceleration, float wishSpeed);
 public void Damage(int amount, Vector3 source);
 public void Heal(int amount);
 public void Launch(Vector3 velocity);
