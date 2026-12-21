@@ -149,10 +149,15 @@ namespace RiftSurvivors.Fx
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         Renderer[] _renderers;
-        readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
+        MaterialPropertyBlock _block;
         Color _color;
         float _duration;
         float _time;
+
+        // MaterialPropertyBlock creates a native object, which Unity forbids during
+        // MonoBehaviour construction - a field initializer throws CreateImpl. Create it
+        // in Awake instead; pooled instances keep it for their whole lifetime.
+        void Awake() => _block = new MaterialPropertyBlock();
 
         public static HitFlashDriver Rent()
         {

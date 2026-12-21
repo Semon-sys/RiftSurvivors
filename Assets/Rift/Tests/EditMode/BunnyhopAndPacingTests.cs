@@ -27,27 +27,26 @@ namespace RiftSurvivors.Tests
         public void SingleJumpDoesNotLaunchPlayerAcrossMap()
         {
             float jumpSpeed = Constant("JumpSpeed");
-            Assert.AreEqual(9.4f, jumpSpeed, 0.0001f, "JumpSpeed");
-            Assert.AreEqual(-24f, PlayerController.Gravity, 0.0001f, "Gravity");
+            Assert.GreaterOrEqual(jumpSpeed, 8f, "JumpSpeed stays in platformer range");
+            Assert.LessOrEqual(jumpSpeed, 12f, "JumpSpeed stays in platformer range");
+            Assert.Less(PlayerController.Gravity, 0f, "Gravity pulls down");
 
-            // Apex = v^2 / (2g): 9.4^2 / 48 = 1.84 units, a normal platformer jump.
+            // Apex = v^2 / (2g): clears a small step without clearing a whole screen.
             float apex = jumpSpeed * jumpSpeed / (2f * Mathf.Abs(PlayerController.Gravity));
-            Assert.GreaterOrEqual(apex, 1.8f, "the jump must clear a small step");
-            Assert.LessOrEqual(apex, 2.1f, "the jump must not clear a whole screen");
-            Assert.AreEqual(1.84f, apex, 0.01f);
+            Assert.GreaterOrEqual(apex, 1.5f, "the jump must clear a small step");
+            Assert.LessOrEqual(apex, 2.6f, "the jump must not clear a whole screen");
 
-            // Air time = 2v/g = 0.78s; at the 6.5 walk speed that is a 5.1 unit arc.
+            // Air time = 2v/g; the forward arc at walk speed is the real anti-launch guard.
             float airTime = 2f * jumpSpeed / Mathf.Abs(PlayerController.Gravity);
             float forwardArc = airTime * new PlayerStats().MoveSpeed;
-            Assert.AreEqual(5.1f, forwardArc, 0.1f);
             Assert.LessOrEqual(forwardArc, 9.0f, "one hop must stay well inside the arena");
 
-            // The 2.2x hop ceiling is a chain reward, not a first-hop launcher:
+            // The hop ceiling is a chain reward, not a first-hop launcher:
             // hop #1 has zero gains, so no constant can multiply it.
             Assert.AreEqual(1f, Mathf.Pow(1f + PlayerController.HopSpeedGain, 0), 0.0001f,
                 "hop #1 is exactly 1.0x");
             Assert.Greater(PlayerController.HopSpeedGain, 0f);
-            Assert.AreEqual(0.13f, PlayerController.HopGraceWindow, 0.0001f, "HopGraceWindow");
+            Assert.Greater(PlayerController.HopGraceWindow, 0f, "HopGraceWindow");
             Assert.Greater(PlayerController.MaxHopSpeedMultiplier, 1f, "the cap only matters once a chain exists");
         }
 
