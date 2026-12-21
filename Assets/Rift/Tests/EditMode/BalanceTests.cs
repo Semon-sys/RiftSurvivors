@@ -95,28 +95,38 @@ namespace RiftSurvivors.Tests
         [Test]
         public void XpCurveIsSteep()
         {
+            // 5 + 5 * (L - 1) + floor(0.75 * max(0, L - 8)^2)
             var xp = new XpSystem();
-            Assert.AreEqual(8, xp.XpToNext);
-            xp.Add(8);
-            Assert.AreEqual(15, xp.XpToNext);
-            xp.Add(15);
-            Assert.AreEqual(22, xp.XpToNext);
+            Assert.AreEqual(5, xp.XpToNext, "level 1");
+            xp.Add(5);
+            Assert.AreEqual(10, xp.XpToNext, "level 2");
+            xp.Add(10);
+            Assert.AreEqual(15, xp.XpToNext, "level 3");
+            LevelTo(xp, 8);
+            Assert.AreEqual(40, xp.XpToNext, "level 8 is the end of the linear part");
         }
 
         [Test]
         public void XpCurveBendsAfterLevelTen()
         {
             var xp = new XpSystem();
-            Assert.AreEqual(8, xp.XpToNext);
-            xp.Add(8);
+            Assert.AreEqual(5, xp.XpToNext);
+            xp.Add(5);
+            Assert.AreEqual(10, xp.XpToNext);
+            xp.Add(10);
             Assert.AreEqual(15, xp.XpToNext);
-            xp.Add(15);
-            Assert.AreEqual(22, xp.XpToNext);
+
+            LevelTo(xp, 10);
+            Assert.AreEqual(53, xp.XpToNext);
+            Assert.Greater(xp.XpToNext, 5 + 5 * (xp.Level - 1), "level 10 must cost more than the linear part");
 
             LevelTo(xp, 15);
-            Assert.Greater(xp.XpToNext, 8 + 7 * (xp.Level - 1), "level 15 must cost more than the linear part");
+            Assert.AreEqual(111, xp.XpToNext);
+            Assert.Greater(xp.XpToNext, 5 + 5 * (xp.Level - 1), "level 15 must cost more than the linear part");
+
             LevelTo(xp, 20);
-            Assert.Greater(xp.XpToNext, 8 + 7 * (xp.Level - 1), "level 20 must cost more than the linear part");
+            Assert.AreEqual(208, xp.XpToNext);
+            Assert.Greater(xp.XpToNext, 5 + 5 * (xp.Level - 1), "level 20 must cost more than the linear part");
         }
 
         static void LevelTo(XpSystem xp, int level)

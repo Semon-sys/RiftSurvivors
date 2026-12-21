@@ -10,7 +10,7 @@ namespace RiftSurvivors.Core
         public int TotalXp { get; private set; }
         public int PendingLevelUps { get; private set; }
 
-        public int XpToNext => 8 + 7 * (Level - 1) + Mathf.FloorToInt(0.6f * Mathf.Pow(Mathf.Max(0, Level - 10), 2));
+        public int XpToNext => 5 + 5 * (Level - 1) + Mathf.FloorToInt(0.75f * Mathf.Pow(Mathf.Max(0, Level - 8), 2));
         public float Progress => XpToNext <= 0 ? 0f : (float)Xp / XpToNext;
 
         /// <summary>Adds XP. Returns true when at least one level was gained.</summary>

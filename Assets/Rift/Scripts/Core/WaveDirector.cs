@@ -13,14 +13,24 @@ namespace RiftSurvivors.Core
         Golem
     }
 
-    /// <summary>Decides what spawns and when. Pure logic with injectable RNG.</summary>
+    /// <summary>
+    /// Decides what spawns and when. Pure logic with injectable RNG, tuned for the
+    /// Megabonk-style ten-minute arc: a breathable opening minute (2.0s -> 1.45s,
+    /// one chaser at a time, 0.80x speed), a steady mid-run ramp (runners 1:15,
+    /// elites 1:45, brutes 2:15) and a frantic late swarm (0.38s at 7:00 down to a
+    /// 0.14s overtime floor).
+    /// </summary>
     public sealed class WaveDirector
     {
+        // Kind unlocks, in seconds into the run.
+        const float SwarmUnlock = 75f;   // runners
+        const float EliteUnlock = 105f;  // elites start rolling here
+        const float BruteUnlock = 135f;
+
         float _spawnTimer;
         float _nextWarden = 30f;
         float _nextBoss = 60f;
         float _stageScale = 1f;
-        float _spawnScale = 1f;
 
         public float Elapsed { get; private set; }
         public int TotalSpawned { get; private set; }
@@ -33,25 +43,71 @@ namespace RiftSurvivors.Core
         public bool IsOvertime { get; private set; }
 
         public int Wave => 1 + (int)(Elapsed / 25f);
-        public float HpScale => (1f + Elapsed / 35f) * _stageScale;
-        public float SpeedScale => Mathf.Min(1.65f, 1f + Elapsed / 240f) * _stageScale;
-        public float SpawnInterval => Math.Max(0.14f, 0.85f - Elapsed * 0.012f) / _spawnScale;
+
+        /// <summary>HP multiplier: steady early, accelerating after 180s, times the stage multiplier.</summary>
+        public float HpScale => BaseHpScale(Elapsed) * _stageScale;
+
+        /// <summary>Enemy speed multiplier: 0.80 at the start, 1.0 by 150s, hard-capped at 1.55 from 540s.</summary>
+        public float SpeedScale => Mathf.Min(1.55f, BaseSpeedScale(Elapsed) * _stageScale);
+
+        /// <summary>Seconds between spawn ticks: 2.0 at the start down to a 0.14 overtime floor, divided by the stage multiplier.</summary>
+        public float SpawnInterval => BaseSpawnInterval(Elapsed) / _stageScale;
+
+        /// <summary>Chance a spawned enemy is upgraded to an elite: 0 until 105s, then 4% ramping to 12% at 600s.</summary>
+        public float EliteChance => Elapsed < EliteUnlock
+            ? 0f
+            : Mathf.Lerp(0.04f, 0.12f, Mathf.InverseLerp(EliteUnlock, 600f, Elapsed));
+
+        static float BaseSpawnInterval(float t)
+        {
+            if (t < 60f) return Mathf.Lerp(2.0f, 1.45f, t / 60f);
+            if (t < 180f) return Mathf.Lerp(1.45f, 0.85f, (t - 60f) / 120f);
+            if (t < 420f) return Mathf.Lerp(0.85f, 0.38f, (t - 180f) / 240f);
+            if (t < 600f) return Mathf.Lerp(0.38f, 0.18f, (t - 420f) / 180f);
+            return 0.14f;
+        }
+
+        static float BaseSpeedScale(float t)
+        {
+            if (t <= 150f) return Mathf.Lerp(0.80f, 1.0f, t / 150f);
+            return Mathf.Lerp(1.0f, 1.55f, (t - 150f) / 390f);
+        }
+
+        static float BaseHpScale(float t)
+        {
+            if (t <= 180f) return 1f + t / 90f;
+            return 3f + (t - 180f) / 40f;
+        }
 
         /// <summary>
-        /// Applies late-stage pressure on top of the time curves: +15% HP and
-        /// speed per stage index and +50% spawn rate during overtime. Calling it
-        /// with (0, false) restores the original formulas exactly.
+        /// Applies the stage multiplier (1.0 / 1.15 / 1.3 for stages 1 / 2 / 3) to
+        /// the HP, speed and spawn curves, and records the overtime flag.
         /// </summary>
         public void ApplyStagePressure(int stageIndex, bool overtime)
         {
             StageIndex = Math.Max(0, stageIndex);
             IsOvertime = overtime;
             _stageScale = 1f + 0.15f * StageIndex;
-            _spawnScale = overtime ? 1.5f : 1f;
         }
 
-        /// <summary>Enemies spawned per spawn tick; grows as the run goes on.</summary>
-        public int BurstSize => 1 + (int)(Elapsed / 75f);
+        /// <summary>
+        /// Enemies spawned per spawn tick; grows as the run goes on and never
+        /// steps backwards: 1 in the opening minute, 2 by 3:00, 4 by 7:00 and
+        /// 5 in overtime. (The 7:00 window ramps 4 -> 5 rather than restarting
+        /// at 3, so the Swarm #2 beat never dips the spawn rate.)
+        /// </summary>
+        public int BurstSize
+        {
+            get
+            {
+                float t = Elapsed;
+                if (t < 60f) return 1;
+                if (t < 180f) return Mathf.RoundToInt(Mathf.Lerp(1f, 2f, (t - 60f) / 120f));
+                if (t < 420f) return Mathf.RoundToInt(Mathf.Lerp(2f, 4f, (t - 180f) / 240f));
+                if (t < 600f) return Mathf.RoundToInt(Mathf.Lerp(4f, 5f, (t - 420f) / 180f));
+                return 5;
+            }
+        }
 
         /// <summary>Advances time and invokes <paramref name="spawn"/> for every enemy due this tick. Returns how many spawned.</summary>
         public int Tick(float dt, Random rng, Action<EnemyKind> spawn)
@@ -93,8 +149,8 @@ namespace RiftSurvivors.Core
         public EnemyKind PickKind(Random rng)
         {
             int chaser = 10;
-            int swarm = Elapsed >= 8f ? 8 : 0;
-            int brute = Elapsed >= 30f ? 4 : 0;
+            int swarm = Elapsed >= SwarmUnlock ? 8 : 0;
+            int brute = Elapsed >= BruteUnlock ? 4 : 0;
             int total = chaser + swarm + brute;
             int roll = rng.Next(total);
             if (roll < chaser) return EnemyKind.Chaser;
@@ -114,7 +170,6 @@ namespace RiftSurvivors.Core
             StageIndex = 0;
             IsOvertime = false;
             _stageScale = 1f;
-            _spawnScale = 1f;
         }
     }
 }

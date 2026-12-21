@@ -53,11 +53,19 @@ namespace RiftSurvivors.Tests
         public void LatePoolUnlocksMoreKinds()
         {
             var wave = new WaveDirector();
-            wave.Tick(60f, new Random(5), _ => { });
             var seen = new HashSet<EnemyKind>();
             var rng = new Random(6);
+
+            wave.Tick(76f, new Random(5), _ => { }); // runners unlock at 75s
             for (int i = 0; i < 300; i++) seen.Add(wave.PickKind(rng));
             Assert.Greater(seen.Count, 1);
+            Assert.IsTrue(seen.Contains(EnemyKind.Swarm), "swarms must join the pool at 75s");
+            Assert.IsFalse(seen.Contains(EnemyKind.Brute), "brutes are still locked before 135s");
+
+            wave.Tick(60f, new Random(5), _ => { }); // t = 136s
+            seen.Clear();
+            for (int i = 0; i < 300; i++) seen.Add(wave.PickKind(rng));
+            Assert.IsTrue(seen.Contains(EnemyKind.Brute), "brutes must join the pool at 135s");
         }
 
         [Test]
