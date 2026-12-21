@@ -94,3 +94,39 @@ public void Refresh(ChampionKitDefinition kit, float[] remaining, float[] totals
 
 No worker edits another's files. `GameDirector.cs`, `PlayerController.cs`, `Enemy.cs` and `Hud.cs`
 belong to the Orchestrator for integration after the workers land.
+
+## Cycle 3 Addendum (locked)
+
+```csharp
+// Enemy status engine (Gameplay/Enemy.cs + Gameplay/StatusEffects.cs)
+public void ApplyBleed(int stacks, float duration);   // stacks add, duration refreshes
+public void ApplyLumenMark(float duration);
+public bool ConsumeLumenMark();                        // true if marked, then clears
+public void ApplyRoot(float duration);
+public void ApplySlow(float factor, float duration);   // factor 0.5 = half speed
+public void ApplyEnfeeble(float duration);             // -25% outgoing damage
+public void ApplyScorch(float damagePerTick, float duration);
+public void ApplyAirborne(float duration);
+public int BleedStacks { get; }
+public bool LumenMarked { get; }
+public float RootTimer { get; }
+public float SlowFactor { get; }   // 1 = normal
+public float EnfeebledTimer { get; }
+public float ScorchTimer { get; }
+public float AirborneTimer { get; }
+```
+
+Rules:
+- `Enemy.Update` respects Root (no horizontal movement), Airborne (no movement, visual pop), SlowFactor (movement multiplier), and Bleed/Scorch tick damage through the existing `TakeDamage`.
+- `PlayerStats.AbilityHaste` (float, default 0) is the dedicated MOBA stat; `AbilityRunner.AbilityHaste` reads it.
+- `RebuildRunStats()` folds the keystone multipliers (`AttackSpeedMultiplier`, `MoveSpeedMultiplier`, `SoulDamageMultiplier`) after tomes and shrine picks.
+- Summoner effects use the status API: Scorch -> ApplyScorch, Enfeeble -> ApplySlow + ApplyEnfeeble, Bulwark -> temporary armor/invulnerability window, Phantom -> brief invulnerability + speed, Blink -> reposition, Smite -> burst.
+
+## Ownership map (Cycle 3)
+
+| Worker | Exclusive scope |
+|---|---|
+| swarm-status-engine | `Gameplay/Enemy.cs`, `Gameplay/StatusEffects.cs` (new) |
+| swarm-summons-keystones-real | `Gameplay/Abilities/SummonerRunner.cs`, `Gameplay/Abilities/KeystoneEngine.cs` |
+| swarm-stats-loadout-ui | `Gameplay/GameDirector.cs`, `Core/PlayerStats.cs`, `UI/CharacterSelectView.cs`, `UI/TabStatsOverlayView.cs` |
+| swarm-tests-cycle3 | `Tests/EditMode/**` (after the others land) |

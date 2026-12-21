@@ -334,8 +334,10 @@ namespace RiftSurvivors.Gameplay
             _abilityRunner.SetKit(ChampionKitDatabase.ForCharacter(Player.Character.Id));
             _abilityRunner.AbilityResolved += OnAbilityResolved;
             _summonerRunner = Player.gameObject.AddComponent<SummonerRunner>();
+            _summonerRunner.SelfTick = false; // GameDirector.TickAbilities drives Tick
             _summonerRunner.SpellCast += OnSpellCast;
             _keystoneEngine = Player.gameObject.AddComponent<KeystoneEngine>();
+            _keystoneEngine.SelfTick = false; // GameDirector.TickAbilities drives Tick
             _keystoneEngine.Keystone = (KeystoneId)_runState.NextInt(6);
 
             SpawnRunWorld();
@@ -1494,7 +1496,7 @@ namespace RiftSurvivors.Gameplay
         {
             if (_abilityRunner == null || Player == null) return;
             _abilityRunner.Level = _xp.Level;
-            _abilityRunner.AbilityHaste = Mathf.Max(0f, (Player.Stats.FireRate - 2.2f) * 100f);
+            _abilityRunner.AbilityHaste = Mathf.Max(0f, Player.Stats.AbilityHaste);
             _abilityRunner.Tick(dt);
             if (_summonerRunner != null) _summonerRunner.Tick(dt);
             if (_keystoneEngine != null) _keystoneEngine.Tick(dt);
@@ -1565,30 +1567,31 @@ namespace RiftSurvivors.Gameplay
         void OnSpellCast(SummonerSpellId spell, Vector3 origin)
         {
             if (Player == null) return;
-            switch (spell)
+
+            // SummonerRunner now resolves each spell's world effect itself (blink, smite,
+            // scorch, enfeeble...). The director only applies the defensive windows it
+            // reports. PlayerController has no public invulnerability setter, so a window is
+            // approximated with a heal and, for a shield, by clearing nearby enemy shots.
+            if (_summonerRunner != null && _summonerRunner.ShieldGranted > 0f)
             {
-                case SummonerSpellId.Blink:
-                    Vector3 direction = _summonerRunner != null ? _summonerRunner.AimDirection : Player.Model.forward;
-                    Player.Launch(Vector3.up * 4f + direction.normalized * 10f);
-                    break;
-                case SummonerSpellId.Phantom:
-                    Player.Heal(1);
-                    break;
-                case SummonerSpellId.Smite:
-                    Enemy nearest = FindNearestEnemy(origin, 14f);
-                    if (nearest != null) DamageEnemy(nearest, Player.Stats.Damage * 8f, Vector3.forward, true);
-                    break;
-                case SummonerSpellId.Scorch:
-                    DamageEnemiesInRadius(origin, 4.5f, Player.Stats.Damage * 3f);
-                    break;
-                case SummonerSpellId.Bulwark:
-                    Player.Heal(2);
-                    break;
-                case SummonerSpellId.Enfeeble:
-                    DamageEnemiesInRadius(origin, 6f, Player.Stats.Damage * 1.5f);
-                    break;
+                Player.Heal(1);
+                ClearEnemyShots(Player.transform.position, 6f);
             }
-            CombatFx.SpawnNova(origin, 3f, Palette.Violet);
+            if (_summonerRunner != null && _summonerRunner.InvulnerabilityGranted > 0f)
+                Player.Heal(1);
+        }
+
+        /// <summary>Approximates a brief shield window by clearing enemy shots around the player.</summary>
+        void ClearEnemyShots(Vector3 center, float radius)
+        {
+            float sqrRadius = radius * radius;
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                Projectile projectile = _projectiles[i];
+                if (!projectile.Enemy || projectile.Go == null) continue;
+                if ((projectile.Go.transform.position - center).sqrMagnitude > sqrRadius) continue;
+                Despawn(i, projectile);
+            }
         }
 
         void GrantChest()
@@ -1793,13 +1796,21 @@ namespace RiftSurvivors.Gameplay
         /// <summary>
         /// The single stat rebuild after a pickup: pipeline (base + character + meta tome
         /// upgrades + equipped items), then active in-run tome levels, then the accumulated
-        /// charge-shrine stat picks. Transient powerup overrides are re-applied last.
+        /// charge-shrine stat picks, then the keystone multipliers. Transient powerup
+        /// overrides are re-applied last.
         /// </summary>
         public void RebuildRunStats()
         {
             if (Player == null) return;
             Player.RecomputeStats();
             ApplyRunStatLayers(Player.Stats, _weaponRunner != null ? _weaponRunner.Tomes : null, _shrineStatPicks);
+
+            // Keystone layer: Tempo Surge attack speed, Windrunner move speed and Soul
+            // Harvest damage multiply the fully-layered block.
+            _keystoneEngine?.ApplyToStats(Player.Stats);
+
+            // Ability haste is its own stat now: the ability runner reads the rebuilt value.
+            if (_abilityRunner != null) _abilityRunner.AbilityHaste = Player.Stats.AbilityHaste;
 
             if (IsPowerupActive(PowerupType.Magnet) && _baseMagnet > 0f)
                 Player.Stats.Magnet = _baseMagnet * 3f;

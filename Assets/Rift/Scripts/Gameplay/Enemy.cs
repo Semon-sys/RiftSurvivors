@@ -22,6 +22,27 @@ namespace RiftSurvivors.Gameplay
 
         public bool IsElite { get; private set; }
 
+        /// <summary>Active bleed stacks; each stack deals 0.5 damage every 0.5s.</summary>
+        public int BleedStacks => _status.BleedStacks;
+
+        /// <summary>True while a lumen mark is active.</summary>
+        public bool LumenMarked => _status.LumenMarked;
+
+        /// <summary>Seconds left on root (0 = free to steer).</summary>
+        public float RootTimer => _status.RootTimer;
+
+        /// <summary>Movement multiplier from slows: 1 = normal, 0.5 = half speed.</summary>
+        public float SlowFactor => _status.SlowMultiplier;
+
+        /// <summary>Seconds left on enfeeble (0 = normal); attackers read this for the -25% damage window.</summary>
+        public float EnfeebledTimer => _status.EnfeebledTimer;
+
+        /// <summary>Seconds left of scorch (0 = not burning).</summary>
+        public float ScorchTimer => _status.ScorchTimer;
+
+        /// <summary>Seconds left of airborne (0 = grounded).</summary>
+        public float AirborneTimer => _status.AirborneTimer;
+
         GameDirector _director;
         Transform _target;
         Transform _model;
@@ -34,6 +55,8 @@ namespace RiftSurvivors.Gameplay
         float _hopTimer;
         float _shootTimer;
         float _scaleMult = 1f;
+        float _airLift;
+        readonly StatusEffects _status = new StatusEffects();
         bool _dead;
 
         public static Enemy Create(Transform parent, GameDirector director, EnemyKind kind, Vector3 position, Transform target, float hpScale, float speedScale)
@@ -198,19 +221,42 @@ namespace RiftSurvivors.Gameplay
             if (_dead || _director == null || !_director.IsSimulating || _target == null || _rb == null) return;
 
             float dt = Time.fixedDeltaTime;
+
+            int bleedTicks = _status.ConsumeBleedTicks(dt, out float bleedDamage);
+            int scorchTicks = _status.ConsumeScorchTicks(dt, out float scorchDamage);
+            _status.Tick(dt);
+
+            if (bleedTicks > 0) TakeDamage(bleedDamage, Vector3.zero);
+            if (_dead) return;
+            if (scorchTicks > 0) TakeDamage(scorchDamage, Vector3.zero);
+            if (_dead) return;
+
+            bool rooted = _status.RootTimer > 0f;
+            bool airborne = _status.AirborneTimer > 0f;
+
             Vector3 v = _rb.linearVelocity;
             Vector3 to = _target.position - transform.position;
             to.y = 0f;
-            Vector3 desired = to.normalized * _speed;
             Vector3 horizontal = new Vector3(v.x, 0f, v.z);
-            horizontal = Vector3.MoveTowards(horizontal, desired, 22f * dt);
+            if (rooted || airborne)
+            {
+                horizontal = Vector3.zero;
+            }
+            else
+            {
+                Vector3 desired = to.normalized * (_speed * _status.SlowMultiplier);
+                horizontal = Vector3.MoveTowards(horizontal, desired, 22f * dt);
+            }
             _rb.linearVelocity = new Vector3(horizontal.x, Mathf.Max(v.y, -25f), horizontal.z);
+
+            _airLift = Mathf.MoveTowards(_airLift, airborne ? 0.9f : 0f, 8f * dt);
+            if (_model != null) _model.localPosition = Vector3.up * _airLift;
 
             _hopTimer -= dt;
             if (_hopTimer <= 0f)
             {
                 _hopTimer = Random.Range(0.7f, 1.6f);
-                if (IsGrounded()) _rb.AddForce(Vector3.up * Random.Range(2.5f, 4.5f), ForceMode.VelocityChange);
+                if (!rooted && !airborne && IsGrounded()) _rb.AddForce(Vector3.up * Random.Range(2.5f, 4.5f), ForceMode.VelocityChange);
             }
         }
 
@@ -232,13 +278,37 @@ namespace RiftSurvivors.Gameplay
             _scaleMult = 1.22f;
         }
 
-        /// <summary>Applies damage and a physics pop. Returns true when this hit killed the enemy.</summary>
+        /// <summary>Adds bleed stacks and refreshes the bleed duration; every 0.5s deals stacks * 0.5 damage.</summary>
+        public void ApplyBleed(int stacks, float duration) => _status.ApplyBleed(stacks, duration);
+
+        /// <summary>Marks the enemy for the next lumen consumer, refreshing the mark timer.</summary>
+        public void ApplyLumenMark(float duration) => _status.ApplyLumenMark(duration);
+
+        /// <summary>Consumes an active lumen mark: true once, then the mark clears.</summary>
+        public bool ConsumeLumenMark() => _status.ConsumeLumenMark();
+
+        /// <summary>Prevents horizontal steering for the duration.</summary>
+        public void ApplyRoot(float duration) => _status.ApplyRoot(duration);
+
+        /// <summary>Multiplies movement speed by factor (0.5 = half speed) for the duration.</summary>
+        public void ApplySlow(float factor, float duration) => _status.ApplySlow(factor, duration);
+
+        /// <summary>Applies -25% outgoing damage for the duration; read it through EnfeebledTimer.</summary>
+        public void ApplyEnfeeble(float duration) => _status.ApplyEnfeeble(duration);
+
+        /// <summary>Burns for damagePerTick every 0.5s for the duration.</summary>
+        public void ApplyScorch(float damagePerTick, float duration) => _status.ApplyScorch(damagePerTick, duration);
+
+        /// <summary>Lifts the enemy and disables steering for the duration.</summary>
+        public void ApplyAirborne(float duration) => _status.ApplyAirborne(duration);
+
+        /// <summary>Applies damage and, for a non-zero direction, a physics pop. Returns true when this hit killed the enemy.</summary>
         public bool TakeDamage(float damage, Vector3 direction, bool crit = false)
         {
             if (_dead) return false;
-            Hp -= damage;
+            Hp -= damage * _status.DamageTakenMultiplier;
             if (_animator != null) _animator.SetTrigger("Hit");
-            if (_rb != null)
+            if (_rb != null && direction.sqrMagnitude > 0.0001f)
                 _rb.AddForce(direction.normalized * (crit ? 14f : 9f) + Vector3.up * (crit ? 6f : 4f), ForceMode.VelocityChange);
             if (Hp <= 0f)
             {

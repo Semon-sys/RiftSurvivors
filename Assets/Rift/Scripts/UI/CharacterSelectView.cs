@@ -36,6 +36,10 @@ namespace RiftSurvivors.UI
         Text _count;
         Text _biomeRow;
         Text _tierRow;
+        Text _loadout;
+
+        string _characterName = "-";
+        string _weaponName = "RANDOM";
 
         int _biomeIndex;
         int _tierIndex;
@@ -87,6 +91,10 @@ namespace RiftSurvivors.UI
                 font, new Vector2(0.5f, 0.5f), new Vector2(0, -330), new Vector2(760, 36));
             MakeClickable(_tierRow, () => { _focus = 2; CycleTier(1); });
 
+            // One-line pre-game summary: character, starting weapon, biome and tier.
+            _loadout = MakeTextAt(_root.transform, "CharLoadout", "", 20, Palette.Amber, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -362), new Vector2(1500, 28));
+
             MakeTextAt(_root.transform, "CharHint",
                 "UP/DOWN CHARACTER    LEFT/RIGHT STARTING WEAPON    TAB FOCUS BIOME/TIER    ENTER CONFIRM    ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
@@ -129,13 +137,20 @@ namespace RiftSurvivors.UI
             Highlight(_rows, characterIndex);
             _count.text = count + " OPERATIVES";
 
-            RenderSelectors();
+            WeaponDefinition weapon = weapons != null && weapons.Count > 0
+                ? weapons[Mathf.Clamp(weaponIndex, 0, weapons.Count - 1)]
+                : null;
+            _weaponName = weapon != null ? weapon.Name : "RANDOM";
+
             if (count == 0)
             {
+                _characterName = "-";
+                RenderSelectors();
                 if (_kit != null) _kit.text = "";
                 return;
             }
             CharacterDefinition selected = CharacterDatabase.All[Mathf.Clamp(characterIndex, 0, count - 1)];
+            _characterName = selected.Name;
             _details.text =
                 selected.Name + "\n" +
                 "ABILITY: " + selected.Ability + "\n\n" +
@@ -148,12 +163,10 @@ namespace RiftSurvivors.UI
 
             if (_kit != null) _kit.text = DescribeKit(selected.Id);
 
-            WeaponDefinition weapon = weapons != null && weapons.Count > 0
-                ? weapons[Mathf.Clamp(weaponIndex, 0, weapons.Count - 1)]
-                : null;
             _weapon.text = weapon != null
                 ? "STARTING WEAPON:  < " + weapon.Name + " >"
                 : "STARTING WEAPON:  RANDOM";
+            RenderSelectors();
         }
 
         // ----------------------------------------------------------- selectors
@@ -193,6 +206,9 @@ namespace RiftSurvivors.UI
             _biomeRow.color = _focus == 1 ? Palette.Amber : Palette.A(Palette.Cyan, 0.9f);
             _tierRow.text = (_focus == 2 ? "> " : "") + "TIER:  < " + TierNames[_tierIndex] + " >";
             _tierRow.color = _focus == 2 ? Palette.Amber : Palette.A(Palette.Violet, 0.9f);
+            if (_loadout != null)
+                _loadout.text = "LOADOUT:  " + _characterName + "  |  " + _weaponName + "  |  "
+                                + BiomeNames[_biomeIndex] + "  |  " + TierNames[_tierIndex];
         }
 
         /// <summary>Keyboard focus and left/right handling for the selectors; called from the Hud facade.</summary>

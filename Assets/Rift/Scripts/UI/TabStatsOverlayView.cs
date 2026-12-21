@@ -1,5 +1,6 @@
 using System.Text;
 using RiftSurvivors.Fx;
+using RiftSurvivors.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
@@ -74,10 +75,23 @@ namespace RiftSurvivors.UI
             Set(4, speed.ToString("0.0") + " u/s");
 
             Set(5, stats.Armor.ToString());
-            Set(6, "TIER " + stats.Difficulty);
+
+            float abilityHaste = LiveAbilityHaste();
+            Set(6, "TIER " + stats.Difficulty + (abilityHaste > 0f ? "    HASTE " + Mathf.RoundToInt(abilityHaste) : ""));
 
             if (_banished != null) _banished.text = string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished;
             if (_footer != null) _footer.text = BuildFooter(stats);
+        }
+
+        /// <summary>
+        /// Ability haste has no field on TabStatsData and HudTypes is outside this view's
+        /// scope, so it is read from the live player and appended to the DIFFICULTY caption.
+        /// </summary>
+        static float LiveAbilityHaste()
+        {
+            GameDirector director = GameDirector.I;
+            PlayerController player = director != null ? director.Player : null;
+            return player != null && player.Stats != null ? Mathf.Max(0f, player.Stats.AbilityHaste) : 0f;
         }
 
         static string BuildFooter(TabStatsData stats)

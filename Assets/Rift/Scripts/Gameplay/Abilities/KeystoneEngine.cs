@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RiftSurvivors.Content;
+using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
 using UnityEngine;
 
@@ -142,7 +143,8 @@ namespace RiftSurvivors.Gameplay.Abilities
                 case KeystoneId.Warlord:
                     if (!crit) return;
                     _warlordProcs++;
-                    GameDirector.I?.Player?.Heal(KeystoneMath.WarlordHeal(damage));
+                    PlayerController player = GameDirector.I != null ? GameDirector.I.Player : null;
+                    if (player != null) player.Heal(1);
                     PlayProcAudio("pickup", 0.35f);
                     SpawnProcFx(transform.position, Palette.Lime, false);
                     ProcTriggered?.Invoke(KeystoneId.Warlord, enemy);
@@ -235,6 +237,18 @@ namespace RiftSurvivors.Gameplay.Abilities
             TickShred(dt);
         }
 
+        /// <summary>
+        /// Folds the keystone's live multipliers into a stat block: attack speed, move speed
+        /// and soul damage. GameDirector calls this from RebuildRunStats after tomes and shrines.
+        /// </summary>
+        public void ApplyToStats(PlayerStats stats)
+        {
+            if (stats == null) return;
+            stats.FireRate *= AttackSpeedMultiplier;
+            stats.MoveSpeed *= MoveSpeedMultiplier;
+            stats.Damage *= SoulDamageMultiplier;
+        }
+
         void Update()
         {
             if (SelfTick) Tick(Time.deltaTime);
@@ -306,6 +320,7 @@ namespace RiftSurvivors.Gameplay.Abilities
                 direction.y = 0f;
                 target.TakeDamage(KeystoneMath.StormDamage(damage),
                     direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward, false);
+                SpawnChainFx(targetPosition);
                 jumps++;
             }
 
@@ -353,6 +368,13 @@ namespace RiftSurvivors.Gameplay.Abilities
             if (!Application.isPlaying) return;
             if (nova) CombatFx.SpawnNova(position, 1.8f, color);
             else CombatFx.SpawnImpact(position + Vector3.up * 0.8f, color, 1f);
+        }
+
+        void SpawnChainFx(Vector3 position)
+        {
+            // Every storm jump gets its own crackle at the struck enemy.
+            if (!Application.isPlaying) return;
+            CombatFx.SpawnImpact(position + Vector3.up * 0.8f, Palette.Cyan, 0.9f);
         }
     }
 }
