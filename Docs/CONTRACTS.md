@@ -55,17 +55,33 @@ public void ShowGameOver(int kills, int best, int wave, float elapsed, int silve
 public void ShowPause();
 public void HidePause();
 
-// PlayerController (movement chat)
+// PlayerController (movement chat) - Megabonk movement model
 public PlayerStats Stats { get; }
-public float CurrentSpeed { get; }
-public float WalkSpeed { get; }        // effective MoveSpeed after every stat layer
-public int BhopChainCount { get; }     // clean hops chained since the last grounded reset
-public bool IsSliding { get; }         // crouch-slide driving movement
+public float CurrentSpeed { get; }               // horizontal speed, updated every frame
+public float CurrentHorizontalSpeed { get; }     // live speed of the movement step
+public float BaseMoveSpeed { get; }              // MoveSpeed after every stat layer
+public float WalkSpeed { get; }                  // legacy alias of BaseMoveSpeed
+public int BhopChainCount { get; }               // consecutive jumps without settling
+public bool IsSliding { get; }                   // crouch + grounded + moving
+public bool IsCrouching { get; }
 public bool IsGrounded { get; }
-public float VerticalSpeed { get; }    // signed body Y speed (m/s)
-public const float MaxUpSpeed = 20f;   // hard body ceiling above every legit launch
-public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
-                                    float dt, float acceleration, float wishSpeed);
+public float VerticalSpeed { get; }
+public float HopSpeedMultiplier { get; }         // momentum / BaseMoveSpeed
+public event System.Action<int, float> HopChained;
+public const float MaxUpSpeed = 20f;             // hard vertical body ceiling
+public const float SafetySpeedMultiplier = 4f;   // hard horizontal ceiling (x MoveSpeed)
+public const float MaxHopSpeedMultiplier = 4f;   // QA compatibility alias
+public const float JumpSpeed = 10.4f;
+public const float Gravity = -26f;
+public const float MoveAcceleration = 55f;
+public const float CoyoteTime = 0.08f;
+public const float JumpBufferTime = 0.10f;
+public static Vector3 StepMegabonkHorizontal(Vector3 horizVel, Vector2 rawInput,
+    Vector3 camForward, Vector3 camRight, float maxSpeed, bool grounded, bool crouching,
+    bool jumpedThisFrame, Vector3 groundNormal, float dt);
+public static Vector3 CounterMovementStep(Vector3 horizVel, Vector2 rawInput,
+    Vector3 camForward, Vector3 camRight, float maxSpeed, bool grounded, bool crouching,
+    bool jumpedThisFrame, Vector3 groundNormal, float dt);
 public void Damage(int amount, Vector3 source);
 public void Heal(int amount);
 public void Launch(Vector3 velocity);

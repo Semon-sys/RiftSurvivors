@@ -39,7 +39,12 @@ namespace RiftSurvivors.Fx
             if (!keepCollider)
             {
                 var collider = go.GetComponent<Collider>();
-                if (collider != null) Object.Destroy(collider);
+                if (collider != null)
+                {
+                    // EditMode tests and tools build these too: Destroy is a no-op there.
+                    if (Application.isPlaying) Object.Destroy(collider);
+                    else Object.DestroyImmediate(collider);
+                }
             }
             return go;
         }

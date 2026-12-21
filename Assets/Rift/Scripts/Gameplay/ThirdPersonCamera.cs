@@ -164,8 +164,11 @@ namespace RiftSurvivors.Gameplay
                 Quaternion.LookRotation(_pivot - _smoothedPosition), t);
         }
 
-        /// <summary>FOV only widens past this multiple of walk speed; hop #1 stays at 1.0x.</summary>
-        const float RushSpeedMultiplier = 1.25f;
+        /// <summary>FOV only widens past this multiple of base move speed.</summary>
+        const float RushSpeedMultiplier = 1.15f;
+
+        /// <summary>Full kick at this multiple; the safety ceiling bounds the rest.</summary>
+        const float RushFullMultiplier = 2.2f;
 
         void UpdateFov(float dt)
         {
@@ -173,14 +176,13 @@ namespace RiftSurvivors.Gameplay
 
             float speedRatio = 0f;
             if (Target != null && Target.Stats != null)
-                speedRatio = Target.CurrentSpeed / Mathf.Max(1f, Target.Stats.MoveSpeed);
+                speedRatio = Target.CurrentHorizontalSpeed / Mathf.Max(1f, Target.BaseMoveSpeed);
 
-            // Nothing below 1.25x walk: a plain jump is exactly 1.0x, so the only way
-            // to widen the view is to build a hop chain. The rush eases in smoothly
-            // and the FOV itself is exponentially smoothed, so it never pops.
-            float rushStart = RushSpeedMultiplier * PlayerController.WalkSpeedReference;
-            float rush = speedRatio > rushStart
-                ? Mathf.Clamp01((speedRatio - rushStart) / (PlayerController.MaxHopSpeedMultiplier - rushStart))
+            // Nothing below 1.15x: a plain walk or first jump never widens the view.
+            // The rush eases in smoothly and the FOV itself is exponentially
+            // smoothed, so it never pops.
+            float rush = speedRatio > RushSpeedMultiplier
+                ? Mathf.Clamp01((speedRatio - RushSpeedMultiplier) / (RushFullMultiplier - RushSpeedMultiplier))
                 : 0f;
             rush = Mathf.SmoothStep(0f, 1f, rush);
 

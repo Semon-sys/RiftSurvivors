@@ -15,6 +15,9 @@ namespace RiftSurvivors.Fx
         /// <summary>Walk-speed multiple where streaks start appearing.</summary>
         public const float SpeedThreshold = 1.6f;
 
+        /// <summary>Streaks reach full intensity at this multiple of walk speed.</summary>
+        const float FullIntensitySpeed = 2.6f;
+
         const int MaxStreaks = 24;
         const float MinLifetime = 0.16f;
         const float MaxLifetime = 0.32f;
@@ -83,7 +86,7 @@ namespace RiftSurvivors.Fx
             Vector3 direction = velocity.normalized;
 
             float intensity = Mathf.Clamp01(
-                (ratio - SpeedThreshold) / (PlayerController.MaxHopSpeedMultiplier - SpeedThreshold));
+                (ratio - SpeedThreshold) / (FullIntensitySpeed - SpeedThreshold));
             _spawnCredit += dt * Mathf.Lerp(7f, 30f, intensity);
             while (_spawnCredit >= 1f)
             {

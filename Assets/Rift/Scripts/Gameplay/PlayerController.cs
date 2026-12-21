@@ -28,20 +28,36 @@ namespace RiftSurvivors.Gameplay
         public bool IsGrounded => _grounded;
         public Transform Model => _model;
 
-        /// <summary>Horizontal speed (m/s), updated every frame. Read by the camera's FOV kick.</summary>
+        /// <summary>Horizontal speed (m/s), updated every frame.</summary>
         public float CurrentSpeed { get; private set; }
 
-        /// <summary>Effective walk speed (MoveSpeed with every stat layer applied). Read-only contract for UI/camera.</summary>
-        public float WalkSpeed => Stats != null ? Stats.MoveSpeed : 0f;
+        /// <summary>Live horizontal speed of the movement step (m/s).</summary>
+        public float CurrentHorizontalSpeed => _horizVel.magnitude;
 
-        /// <summary>Clean hops chained since the last grounded reset. Read-only contract for UI.</summary>
-        public int BhopChainCount => _hopChain;
+        /// <summary>Current run move speed from stats, before any momentum.</summary>
+        public float BaseMoveSpeed => Stats != null ? Stats.MoveSpeed : 0f;
+
+        /// <summary>Effective walk speed - legacy name for <see cref="BaseMoveSpeed"/>.</summary>
+        public float WalkSpeed => BaseMoveSpeed;
+
+        /// <summary>Consecutive jumps made without settling back on the ground.</summary>
+        public int BhopChainCount => _jumpStreak;
 
         /// <summary>True while a crouch-slide is driving movement.</summary>
-        public bool IsSliding => _slideTimer > 0f;
+        public bool IsSliding => _crouching && _grounded && CurrentHorizontalSpeed > MinSlideSpeed;
+
+        /// <summary>True while crouch (Ctrl or Shift) is held.</summary>
+        public bool IsCrouching => _crouching;
 
         /// <summary>Signed vertical speed of the player body (m/s).</summary>
-        public float VerticalSpeed => _rb != null ? _rb.linearVelocity.y : 0f;
+        public float VerticalSpeed => _vertVel;
+
+        /// <summary>Momentum as a multiple of base move speed (1 = plain walking).</summary>
+        public float HopSpeedMultiplier =>
+            BaseMoveSpeed > 0.01f ? CurrentHorizontalSpeed / BaseMoveSpeed : 1f;
+
+        /// <summary>Compatibility bound for the QA hop audit: the hard safety ceiling.</summary>
+        public const float MaxHopSpeedMultiplier = SafetySpeedMultiplier;
 
         /// <summary>Extra jumps allowed while airborne. Items can raise this later.</summary>
         public int ExtraAirJumps;
@@ -68,13 +84,14 @@ namespace RiftSurvivors.Gameplay
         int _tomeVitality;
         int _tomeHaste;
         int _airJumpsUsed;
-        float _slideTimer;
-        float _slideCooldown;
-        Vector3 _slideDirection;
-        float _hopWindow;
-        float _hopCharge;
-        int _hopChain;
-        float _airCap = MaxHopSpeedMultiplier;
+        Vector3 _horizVel;
+        float _vertVel;
+        Vector2 _rawInput;
+        bool _crouching;
+        bool _jumpedThisFrame;
+        int _jumpStreak;
+        float _landingGrace;
+        Vector3 _groundNormal = Vector3.up;
         float _groundLock;
         bool _risingFromJump;
 
@@ -98,10 +115,10 @@ namespace RiftSurvivors.Gameplay
         // ------------------------------------------------------- locomotion tuning
 
         /// <summary>
-        /// Launch speed of a jump. With <see cref="Gravity"/> at -24 this is a
-        /// 2.30 unit apex - enough to cleanly hop a single 2.0 unit terrace tier.
+        /// Launch speed of a jump: with <see cref="Gravity"/> at -26 this is a
+        /// 2.08 unit apex - enough to cleanly hop a terrace tier.
         /// </summary>
-        const float JumpSpeed = 10.5f;
+        public const float JumpSpeed = 10.4f;
         const float GravityLimit = -30f;
 
         /// <summary>
@@ -114,9 +131,9 @@ namespace RiftSurvivors.Gameplay
         /// <summary>
         /// Vertical acceleration applied by the controller itself: the player rigidbody's
         /// built-in gravity is off so jump height is deterministic. At <see cref="JumpSpeed"/>
-        /// (10.5) this gives a 2.30 unit jump with a 0.875 s air time.
+        /// (10.4) this gives a 2.08 unit apex with a snappy 0.8 s air time.
         /// </summary>
-        public const float Gravity = -24f;
+        public const float Gravity = -26f;
 
         /// <summary>Steepest slope (degrees) the body still treats as walkable ground.</summary>
         public const float SlopeLimit = 50f;
@@ -128,69 +145,47 @@ namespace RiftSurvivors.Gameplay
         const float StepUpSpeed = 9f;
 
         /// <summary>Seconds after leaving a ledge during which a jump still counts as grounded.</summary>
-        public const float CoyoteTime = 0.12f;
+        public const float CoyoteTime = 0.08f;
 
         /// <summary>Seconds a jump press is remembered before landing.</summary>
-        public const float JumpBufferTime = 0.14f;
+        public const float JumpBufferTime = 0.10f;
 
-        /// <summary>Seconds after landing during which a jump skips ground friction.</summary>
-        public const float HopGraceWindow = 0.13f;
+        /// <summary>Seconds after landing during which a jump still counts as chained.</summary>
+        const float LandingGraceWindow = 0.15f;
 
-        const float GroundAcceleration = 55f;
-        const float GroundFriction = 7f;
-        const float StopSpeed = 1.5f;
+        /// <summary>Base acceleration, scaled per state and by the input axis.</summary>
+        public const float MoveAcceleration = 55f;
 
-        /// <summary>
-        /// CS air-accelerate wish speed: Source caps the wish speed in the air, it is not
-        /// the run speed. Steering only adds speed to the component not already moving
-        /// this way, which is what makes strafe-jumping work.
-        /// </summary>
-        public const float AirWishSpeed = 1.25f;
+        /// <summary>Air steering keeps half of the ground acceleration.</summary>
+        const float AirMultiplier = 0.5f;
 
-        /// <summary>CS air-accelerate factor, deliberately small: turning adds no free speed.</summary>
-        public const float AirAcceleration = 2f;
+        /// <summary>Crouch-slide steering, braking and slope numbers (Megabonk model).</summary>
+        const float SlideSteerMultiplier = 0.15f;
+        const float SlideCounterMovement = 0.12f;
+        const float SlideSlopeAccel = 35f;
+        const float SlideSteerAlignment = 0.2f;
+        const float SlideSteerBleed = 2.5f;
+        const float SlopeAngleThreshold = 5f;
+        const float MinSlideSpeed = 0.5f;
 
-        const float SlideDuration = 0.55f;
-        const float SlideMaxHold = 1.4f;
-        const float SlideCooldown = 0.7f;
-        const float SlideBoost = 1.4f;
-        const float SlideFriction = 4f;
-        const float SlideSlopeAcceleration = 0.75f;
-        const float SlopeAcceleration = 0.55f;
+        /// <summary>Grounded counter movement (fraction of MoveAcceleration per second).</summary>
+        const float CounterMovementFactor = 0.175f;
 
-        /// <summary>Momentum granted by each clean chained hop from hop #2 onward (5%).</summary>
-        public const float HopSpeedGain = 0.05f;
+        /// <summary>Overspeed on the ground eases back to 1.0x over roughly this long.</summary>
+        const float OverSpeedPullSeconds = 0.18f;
 
-        const float HopMinChainSpeed = 0.35f;
+        /// <summary>Above this multiple a gentle quadratic drag starts; the hard bound is <see cref="SafetySpeedMultiplier"/>.</summary>
+        const float DragStartMultiplier = 2.2f;
+        const float QuadraticAirDrag = 0.05f;
+
+        /// <summary>Hard ceiling multiple over MoveSpeed: physics can never leave this.</summary>
+        public const float SafetySpeedMultiplier = 4f;
+
+        const float DashSpeed = 14f;
         const float AttackPunchSeconds = 0.32f;
         const float JumpGroundLock = 0.1f;
-        const float DownhillThreshold = 0.02f;
 
-        /// <summary>Legacy name for <see cref="HopGraceWindow"/>.</summary>
-        public const float HopWindow = HopGraceWindow;
-
-        /// <summary>1.0x MoveSpeed: a normal jump keeps exactly the walk speed.</summary>
-        public const float WalkSpeedReference = 1f;
-
-        /// <summary>
-        /// Flat-ground hop ceiling over MoveSpeed. Horizontal speed is clamped to
-        /// MoveSpeed * this every fixed step, so chaining or sliding can never exceed it.
-        /// </summary>
-        public const float MaxHopSpeedMultiplier = 2.2f;
-
-        /// <summary>Hop ceiling while chaining off a downhill slide.</summary>
-        public const float MaxSlideHopMultiplier = 2.4f;
-
-        /// <summary>Current bunnyhop speed multiplier (1 = no chain, up to <see cref="MaxHopSpeedMultiplier"/>).</summary>
-        public float HopSpeedMultiplier => 1f + _hopCharge;
-
-        /// <summary>Perfect hops chained since the last grounded reset.</summary>
-        public int HopChain => _hopChain;
-
-        /// <summary>True while a landing still counts as a perfect hop.</summary>
-        public bool IsHopWindowActive => _hopWindow > 0f;
-
-        /// <summary>Raised with (chain length, speed multiplier) on every perfect hop.</summary>
+        /// <summary>Raised with (chain length, speed multiplier) on every chained jump.</summary>
         public event Action<int, float> HopChained;
 
         /// <summary>True when there is a rigged character with a controller driving it.</summary>
@@ -222,6 +217,15 @@ namespace RiftSurvivors.Gameplay
             capsule.height = 1.6f;
             capsule.radius = 0.35f;
             capsule.center = new Vector3(0f, 0.8f, 0f);
+            // Movement owns friction (CounterMovement); a frictionless contact keeps
+            // momentum intact on landings and slides instead of letting PhysX eat it.
+            capsule.material = new PhysicsMaterial("PlayerFrictionless")
+            {
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
 
             _rb = gameObject.AddComponent<Rigidbody>();
             _rb.mass = 1f;
@@ -507,15 +511,12 @@ namespace RiftSurvivors.Gameplay
             float dt = Time.deltaTime;
             _groundLock = Mathf.Max(0f, _groundLock - dt);
             UpdateGrounded();
-            // The 2.4x allowance is hop-scoped: back on the ground it is 2.2x again
-            // until a jump that chains off a downhill slide raises it.
-            if (_grounded) _airCap = MaxHopSpeedMultiplier;
 
             // Squash-and-stretch + foot dust on the airborne transitions.
             if (_grounded && !_wasGrounded)
             {
                 _hopStretch = -1f;
-                _hopWindow = HopGraceWindow;
+                _landingGrace = LandingGraceWindow;
                 SpawnDust(transform.position, 8, 0.30f);
                 // Impact shake scaled by how fast we were actually falling.
                 float impact = Mathf.Clamp01((-_fallPeak - 6f) / 14f);
@@ -530,12 +531,19 @@ namespace RiftSurvivors.Gameplay
             if (!_grounded && _rb != null) _fallPeak = Mathf.Min(_fallPeak, _rb.linearVelocity.y);
             _wasGrounded = _grounded;
 
+            // The chain survives a short landing window; settling resets it.
+            if (_grounded)
+            {
+                _landingGrace = Mathf.Max(0f, _landingGrace - dt);
+                if (_landingGrace <= 0f) _jumpStreak = 0;
+            }
+
             Keyboard kb = Keyboard.current;
+            Mouse mouse = Mouse.current;
             Vector2 input = Vector2.zero;
             bool jumpPressed = false;
             bool dashPressed = false;
-            bool slidePressed = false;
-            bool slideHeld = false;
+            _crouching = false;
             if (kb != null)
             {
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
@@ -544,9 +552,15 @@ namespace RiftSurvivors.Gameplay
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
                 jumpPressed = kb.spaceKey.wasPressedThisFrame;
                 dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
-                slidePressed = kb.leftCtrlKey.wasPressedThisFrame;
-                slideHeld = kb.leftCtrlKey.isPressed;
+                // Megabonk crouch: Ctrl or Shift held. A Shift tap still fires the dash.
+                _crouching = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed ||
+                             kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
             }
+            // Scroll wheel down is a secondary jump.
+            if (mouse != null && mouse.scroll.ReadValue().y < -0.01f) jumpPressed = true;
+            // The Megabonk step wants the raw axis values (diagonal = full push on
+            // both axes); only the facing/move direction is normalized.
+            _rawInput = input;
             if (input.sqrMagnitude > 1f) input.Normalize();
 
             Vector3 camForward = Vector3.ProjectOnPlane(_camera.forward, Vector3.up).normalized;
@@ -567,18 +581,6 @@ namespace RiftSurvivors.Gameplay
                 if (_coyote > 0f) Jump();
                 else if (_airJumpsUsed < ExtraAirJumps) AirJump();
             }
-
-            if (slidePressed && _grounded && _slideTimer <= 0f && _slideCooldown <= 0f) StartSlide();
-            if (_slideTimer > 0f)
-            {
-                // Hold Ctrl to keep the crouch-slide alive (it tops out at SlideMaxHold);
-                // releasing lets momentum carry while the slide ends quickly.
-                if (slideHeld && _grounded)
-                    _slideTimer = Mathf.Min(_slideTimer + dt, SlideMaxHold);
-                else
-                    _slideTimer = Mathf.Max(0f, _slideTimer - dt * 3f);
-            }
-            _slideCooldown = Mathf.Max(0f, _slideCooldown - dt);
 
             _dashTimer -= dt;
             if (dashPressed && _dashTimer <= 0f) Dash(_moveInput);
@@ -607,7 +609,8 @@ namespace RiftSurvivors.Gameplay
             if (_rb != null)
             {
                 Vector3 velocity = _rb.linearVelocity;
-                CurrentSpeed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
+                _horizVel = new Vector3(velocity.x, 0f, velocity.z);
+                CurrentSpeed = _horizVel.magnitude;
             }
             UpdateFovRush(dt);
 
@@ -633,8 +636,8 @@ namespace RiftSurvivors.Gameplay
             {
                 transform.position = new Vector3(bodyPosition.x, floorHeight + 0.8f, bodyPosition.z);
                 _rb.linearVelocity = Vector3.zero;
-                _hopWindow = 0f;
-                ResetHopChain();
+                _jumpStreak = 0;
+                _landingGrace = 0f;
             }
         }
 
@@ -650,7 +653,7 @@ namespace RiftSurvivors.Gameplay
             if (_modelVisual == null || Stats == null) return;
 
             float moveT = Mathf.Clamp01(CurrentSpeed / Mathf.Max(1f, Stats.MoveSpeed));
-            bool sliding = _slideTimer > 0f;
+            bool sliding = IsSliding;
             bool walking = _grounded && !sliding && moveT > 0.03f;
 
             _bobPhase += dt * (walking ? 7f + CurrentSpeed * 1.3f : 2f);
@@ -706,14 +709,14 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
-        /// <summary>FOV rush above 1.25x base speed. ThirdPersonCamera gates and lerps its own
-        /// rush from <see cref="CurrentSpeed"/>, so it is left alone here; without that camera
-        /// the FOV is nudged directly.</summary>
+        /// <summary>FOV rush above 1.15x base speed. ThirdPersonCamera gates and lerps its own
+        /// rush from <see cref="CurrentHorizontalSpeed"/>, so it is left alone here; without
+        /// that camera the FOV is nudged directly.</summary>
         void UpdateFovRush(float dt)
         {
             if (Stats == null) return;
             float ratio = CurrentSpeed / Mathf.Max(1f, Stats.MoveSpeed);
-            float rush = ratio > 1.25f ? Mathf.Clamp01((ratio - 1.25f) / 0.35f) : 0f;
+            float rush = ratio > 1.15f ? Mathf.Clamp01((ratio - 1.15f) / 0.35f) : 0f;
 
             if (_thirdPerson != null) return;
             if (_cameraComponent == null) return;
@@ -752,190 +755,199 @@ namespace RiftSurvivors.Gameplay
             // Vertical motion is integrated here so jump height does not depend on the
             // project gravity (the rigidbody's built-in gravity is off, see Init).
             // The upper clamp only ever catches a collision-solver blow-up: every
-            // legitimate launch (jump 9.4, pad 15) is below MaxUpSpeed.
-            float vertical = Mathf.Clamp(v.y + Gravity * dt, GravityLimit, MaxUpSpeed);
+            // legitimate launch (jump 10.4, pad 15) is below MaxUpSpeed.
+            _vertVel = Mathf.Clamp(v.y + Gravity * dt, GravityLimit, MaxUpSpeed);
 
             if (_dead)
             {
-                _rb.linearVelocity = new Vector3(v.x, vertical, v.z);
+                _rb.linearVelocity = new Vector3(v.x, _vertVel, v.z);
                 return;
             }
 
-            Vector3 horizontal = new Vector3(v.x, 0f, v.z);
+            _horizVel = new Vector3(v.x, 0f, v.z);
+            Vector3 camForward = Vector3.ProjectOnPlane(_camera.forward, Vector3.up).normalized;
+            Vector3 camRight = Vector3.ProjectOnPlane(_camera.right, Vector3.up).normalized;
 
-            // The landing grace window runs on the fixed clock: it is exactly the span
-            // in which a jump skips ground friction.
-            if (_hopWindow > 0f)
+            _horizVel = StepMegabonkHorizontal(_horizVel, _rawInput, camForward, camRight,
+                Stats != null ? Stats.MoveSpeed : 6.5f, _grounded, _crouching,
+                _jumpedThisFrame, _groundNormal, dt);
+
+            if (_grounded && !_crouching) TryStepUp(dt);
+
+            _rb.linearVelocity = new Vector3(_horizVel.x, _vertVel, _horizVel.z);
+            CurrentSpeed = _horizVel.magnitude;
+            _jumpedThisFrame = false;
+        }
+
+        /// <summary>
+        /// One deterministic Megabonk movement step over a fixed dt. Pure, so the
+        /// EditMode tests can pin every property without a scene:
+        ///
+        /// 1. <b>FindVelRelativeToLook</b> - the horizontal velocity is decomposed in
+        ///    the camera frame (sideways = xMag, forward = yMag).
+        /// 2. <b>Per-axis soft clamping</b> - each input axis is gated against its own
+        ///    velocity component and the added speed never pushes that component past
+        ///    maxSpeed. The total magnitude is never clamped to maxSpeed, so momentum
+        ///    from slides and slopes survives; only a 4x safety ceiling bounds it.
+        /// 3. <b>State multipliers</b> - 1.0 grounded, 0.5 in the air (smooth steering
+        ///    that rewards gentle camera panning), 0.15 while crouch-sliding.
+        /// 4. <b>CounterMovement</b> - skipped in the air or on the jump frame, light
+        ///    while sliding (plus slope gravity), crisp while standing, with an
+        ///    overspeed pull back toward 1.0x.
+        /// </summary>
+        public static Vector3 StepMegabonkHorizontal(
+            Vector3 horizVel, Vector2 rawInput, Vector3 camForward, Vector3 camRight,
+            float maxSpeed, bool grounded, bool crouching, bool jumpedThisFrame,
+            Vector3 groundNormal, float dt)
+        {
+            maxSpeed = Mathf.Max(0.01f, maxSpeed);
+            dt = Mathf.Max(0f, dt);
+
+            camForward = Vector3.ProjectOnPlane(camForward, Vector3.up).normalized;
+            camRight = Vector3.ProjectOnPlane(camRight, Vector3.up).normalized;
+
+            // 1. FindVelRelativeToLook.
+            float xMag = Vector3.Dot(horizVel, camRight);
+            float yMag = Vector3.Dot(horizVel, camForward);
+
+            // 2. Per-axis input gate: an axis that already runs at (or past) its own
+            //    max speed ignores further input on that axis, but keeps its momentum.
+            float x = rawInput.x;
+            float y = rawInput.y;
+            if (x > 0f && xMag >= maxSpeed) x = 0f;
+            if (x < 0f && xMag <= -maxSpeed) x = 0f;
+            if (y > 0f && yMag >= maxSpeed) y = 0f;
+            if (y < 0f && yMag <= -maxSpeed) y = 0f;
+
+            // 3. State multipliers.
+            float multiplier;
+            float multiplierV;
+            if (!grounded)
             {
-                _hopWindow -= dt;
-                if (_hopWindow <= 0f) ResetHopChain();
+                multiplier = AirMultiplier;
+                multiplierV = AirMultiplier;
             }
-
-            if (_grounded)
+            else if (crouching)
             {
-                if (_slideTimer > 0f) SlideStep(dt, ref horizontal);
-                else
-                {
-                    GroundStep(dt, ref horizontal);
-                    TryStepUp(dt);
-                }
+                multiplier = SlideSteerMultiplier;
+                multiplierV = 0f; // no forward acceleration: a slide keeps what it has
             }
             else
             {
-                AirStep(dt, ref horizontal);
+                multiplier = 1f;
+                multiplierV = 1f;
             }
 
-            // Strict per-step ceiling: no formula above can leave the allowed range.
-            horizontal = Vector3.ClampMagnitude(horizontal, MaxAllowedSpeed());
+            float accelScale = MoveAcceleration * multiplier * dt;
+            float addRight = SoftClampAdd(x * multiplier * accelScale, xMag, maxSpeed);
+            float addForward = SoftClampAdd(y * multiplierV * accelScale, yMag, maxSpeed);
+            horizVel += camRight * addRight + camForward * addForward;
 
-            _rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z);
-        }
+            // 4. CounterMovement.
+            horizVel = CounterMovementStep(horizVel, rawInput, camForward, camRight,
+                maxSpeed, grounded, crouching, jumpedThisFrame, groundNormal, dt);
 
-        /// <summary>Speed ceiling for the current state: 2.2x flat, 2.4x only downhill or in a hop chained off a downhill slide.</summary>
-        float MaxAllowedSpeed()
-        {
-            float multiplier = _grounded
-                ? (IsDownhill() ? MaxSlideHopMultiplier : MaxHopSpeedMultiplier)
-                : _airCap;
-            return Stats.MoveSpeed * multiplier;
-        }
-
-        /// <summary>True when the terrain under the player is steeper than a gentle ramp.</summary>
-        bool IsDownhill()
-        {
-            if (_rb == null) return false;
-            Vector3 position = _rb.position;
-            Vector3 normal = TerrainField.SampleNormal(position.x, position.z);
-            return 1f - normal.y > DownhillThreshold;
-        }
-
-        /// <summary>Ground friction (7.0) plus Quake-style acceleration toward 1.0x walk.</summary>
-        void GroundStep(float dt, ref Vector3 horizontal)
-        {
-            float speed = horizontal.magnitude;
-
-            // Inside the landing grace window a jump is still possible, so friction is
-            // skipped: this is what lets a clean hop keep its momentum.
-            if (_hopWindow <= 0f && speed > 0.01f)
+            // Hard bounds: gentle quadratic drag above 2.2x, absolute ceiling at 4x.
+            float speed = horizVel.magnitude;
+            float dragStart = maxSpeed * DragStartMultiplier;
+            if (speed > dragStart)
             {
-                float control = Mathf.Max(speed, StopSpeed);
-                float newSpeed = Mathf.Max(0f, speed - control * GroundFriction * dt);
-                horizontal *= newSpeed / speed;
+                float over = speed - dragStart;
+                speed = Mathf.MoveTowards(speed, dragStart, QuadraticAirDrag * over * over * dt);
             }
+            speed = Mathf.Min(speed, maxSpeed * SafetySpeedMultiplier);
+            return speed > 0.0001f ? horizVel.normalized * speed : Vector3.zero;
+        }
 
-            // Ground accelerate: add speed only up to the walk wish speed along the input.
-            float inputMagnitude = _moveInput.magnitude;
-            if (inputMagnitude > 0.01f)
+        /// <summary>Limits an acceleration add so its axis never passes maxSpeed.</summary>
+        static float SoftClampAdd(float add, float current, float maxSpeed)
+        {
+            if (add > 0f) return Mathf.Min(add, Mathf.Max(0f, maxSpeed - current));
+            if (add < 0f) return Mathf.Max(add, Mathf.Min(0f, -maxSpeed - current));
+            return 0f;
+        }
+
+        /// <summary>
+        /// Megabonk friction model. In the air, or on the frame a jump fires, nothing is
+        /// touched - that is what lets 100% of a slide or strafe carry into the hop.
+        /// Crouching applies only a light brake (the momentum safety net) plus slope
+        /// gravity; standing applies a crisp opposing counter movement per camera axis
+        /// and eases any overspeed back toward 1.0x over ~0.18 s.
+        /// </summary>
+        public static Vector3 CounterMovementStep(
+            Vector3 horizVel, Vector2 rawInput, Vector3 camForward, Vector3 camRight,
+            float maxSpeed, bool grounded, bool crouching, bool jumpedThisFrame,
+            Vector3 groundNormal, float dt)
+        {
+            if (!grounded || jumpedThisFrame) return horizVel;
+
+            float speed = horizVel.magnitude;
+
+            if (crouching)
             {
-                Vector3 wishDir = _moveInput / inputMagnitude;
-                float wishSpeed = inputMagnitude * Stats.MoveSpeed;
-                float currentProj = Vector3.Dot(horizontal, wishDir);
-                float addSpeed = wishSpeed - currentProj;
-                if (addSpeed > 0f)
-                    horizontal += wishDir * Mathf.Min(GroundAcceleration * dt, addSpeed);
+                // Megabonk's momentum safety net: a very light brake so a mistimed
+                // jump does not dump the speed the slide just built.
+                if (speed > 0.01f)
+                {
+                    float drop = SlideCounterMovement * MoveAcceleration * dt;
+                    horizVel *= Mathf.Max(0f, speed - drop) / speed;
+                }
+
+                // Slope gravity projected onto the ground plane, scaled by steepness.
+                Vector3 normal = groundNormal.sqrMagnitude > 0.01f ? groundNormal.normalized : Vector3.up;
+                float slopeAngle = Vector3.Angle(normal, Vector3.up);
+                if (slopeAngle > SlopeAngleThreshold)
+                {
+                    Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
+                    if (downhill.sqrMagnitude > 0.0001f)
+                    {
+                        float steepness = Mathf.Sin(slopeAngle * Mathf.Deg2Rad);
+                        horizVel += downhill.normalized * (SlideSlopeAccel * steepness * dt);
+                    }
+                }
+
+                // Steering hard across the slide bleeds speed: straight slides are fastest.
+                if (speed > MinSlideSpeed && rawInput.sqrMagnitude > 0.1f)
+                {
+                    Vector3 wish = camForward * rawInput.y + camRight * rawInput.x;
+                    if (wish.sqrMagnitude > 0.001f &&
+                        Vector3.Dot(horizVel / speed, wish.normalized) < SlideSteerAlignment)
+                        horizVel *= Mathf.Max(0f, 1f - SlideSteerBleed * dt);
+                }
+                return horizVel;
             }
 
-            horizontal += DownhillPull(dt, SlopeAcceleration);
-        }
+            // Standing: counter only the axes that are not being fed.
+            float xMag = Vector3.Dot(horizVel, camRight);
+            float yMag = Vector3.Dot(horizVel, camForward);
+            float counter = CounterMovementFactor * MoveAcceleration * dt;
+            if (rawInput.x == 0f || Mathf.Sign(rawInput.x) != Mathf.Sign(xMag))
+                horizVel -= camRight * (Mathf.Sign(xMag) * Mathf.Min(Mathf.Abs(xMag), counter));
+            if (rawInput.y == 0f || Mathf.Sign(rawInput.y) != Mathf.Sign(yMag))
+                horizVel -= camForward * (Mathf.Sign(yMag) * Mathf.Min(Mathf.Abs(yMag), counter));
 
-        /// <summary>
-        /// Exact CS/Source air-accelerate. There is no speed-preserving turn: steering can
-        /// only add speed along the wish direction, and only while the projection on that
-        /// direction is below <see cref="AirWishSpeed"/>, so a turn never creates energy.
-        /// The accel term is scaled by the full move speed, as in Source (the wish speed is
-        /// capped for the shortfall test but not for the acceleration).
-        /// </summary>
-        void AirStep(float dt, ref Vector3 horizontal)
-        {
-            if (_moveInput.sqrMagnitude > 0.01f && Stats != null)
-                horizontal = AirAccelerate(horizontal, _moveInput, dt, AirAcceleration, AirWishSpeed, Stats.MoveSpeed);
-        }
-
-        /// <summary>
-        /// One air-accelerate step with the accel term scaled by the wish speed itself.
-        /// Kept for callers and tests that pin the CS properties without a player.
-        /// </summary>
-        public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
-            float dt, float acceleration, float wishSpeed)
-        {
-            return AirAccelerate(horizontal, wishDirection, dt, acceleration, wishSpeed, wishSpeed);
-        }
-
-        /// <summary>
-        /// One air-accelerate step, pure so tests can pin its properties: the added speed
-        /// is capped by the wish-speed shortfall along the wish direction, so pressing W
-        /// at walk speed adds nothing and no turn can multiply the momentum. The
-        /// acceleration itself is scaled by <paramref name="moveSpeed"/> (Source's
-        /// PM_AirAccelerate uses the uncapped wish speed there).
-        /// </summary>
-        public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
-            float dt, float acceleration, float wishSpeed, float moveSpeed)
-        {
-            if (wishDirection.sqrMagnitude <= 0.0001f) return horizontal;
-            wishDirection.Normalize();
-            float currentProjection = Vector3.Dot(horizontal, wishDirection);
-            float addSpeed = wishSpeed - currentProjection;
-            if (addSpeed <= 0f) return horizontal;
-            float accelSpeed = Mathf.Min(acceleration * dt * moveSpeed, addSpeed);
-            return horizontal + wishDirection * accelSpeed;
-        }
-
-        /// <summary>Low-friction slide with slope gravity; momentum survives when it ends.</summary>
-        void SlideStep(float dt, ref Vector3 horizontal)
-        {
-            horizontal += DownhillPull(dt, SlideSlopeAcceleration);
-
-            float speed = horizontal.magnitude;
-            Vector3 dir = speed > 0.01f ? horizontal / speed : _slideDirection;
-            if (_moveInput.sqrMagnitude > 0.01f)
-                dir = Vector3.Slerp(dir, _moveInput.normalized, 3f * dt).normalized;
-
-            speed = Mathf.MoveTowards(speed, 0f, SlideFriction * dt);
-            horizontal = dir * speed;
-        }
-
-        /// <summary>Gravity along the ground plane, scaled by steepness: ramps and drop-offs pull you downhill.</summary>
-        Vector3 DownhillPull(float dt, float strength)
-        {
-            if (_rb == null) return Vector3.zero;
-            Vector3 position = _rb.position;
-            Vector3 normal = TerrainField.SampleNormal(position.x, position.z);
-            float steepness = Mathf.Clamp01(1f - normal.y);
-            if (steepness <= 0.02f) return Vector3.zero;
-            Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
-            return downhill * (Physics.gravity.magnitude * strength * steepness * dt);
-        }
-
-        void StartSlide()
-        {
-            if (_rb == null) return;
-            Vector3 v = _rb.linearVelocity;
-            Vector3 horizontal = new Vector3(v.x, 0f, v.z);
-            if (horizontal.magnitude < 0.5f) return; // must be moving
-
-            _slideDirection = _moveInput.sqrMagnitude > 0.01f ? _moveInput.normalized : horizontal.normalized;
-            _slideTimer = SlideDuration;
-            _slideCooldown = SlideDuration + SlideCooldown;
-
-            // The boost is still bounded by the same ceiling as every other step, so a
-            // slide started at the top of a terrace cannot stack past 2.2x / 2.4x.
-            Vector3 boosted = Vector3.ClampMagnitude(horizontal * SlideBoost, MaxAllowedSpeed());
-            _rb.linearVelocity = new Vector3(boosted.x, v.y, boosted.z);
-            _director.PlayAudio("dash", 0.35f, 0.18f);
-            SpawnDust(transform.position, 6, 0.26f);
+            // Overspeed decays smoothly toward 1.0x - never an instant dead stop.
+            speed = horizVel.magnitude;
+            if (speed > maxSpeed)
+            {
+                float pull = (speed - maxSpeed) / OverSpeedPullSeconds;
+                speed = Mathf.MoveTowards(speed, maxSpeed, pull * dt);
+                horizVel = speed > 0.0001f ? horizVel.normalized * speed : Vector3.zero;
+            }
+            return horizVel;
         }
 
         void UpdateGrounded()
         {
             // Just after a jump the capsule is still close to the floor: don't re-ground
-            // and re-arm the hop window while ascending.
+            // and re-arm coyote while ascending.
             if (_groundLock > 0f)
             {
                 _grounded = false;
                 return;
             }
-            // Still climbing from a jump: re-grounding here would re-arm coyote and the
-            // hop window mid-air, which is how a buffered jump chains off thin air.
+            // Still climbing from a jump: re-grounding here would re-arm coyote mid-air,
+            // which is how a buffered jump chains off thin air.
             if (_risingFromJump)
             {
                 if (_rb != null && _rb.linearVelocity.y > 0.05f)
@@ -946,9 +958,11 @@ namespace RiftSurvivors.Gameplay
                 _risingFromJump = false;
             }
             Vector3 origin = transform.position + Vector3.up * 0.15f;
-            _grounded = Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.42f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                         && hit.rigidbody == null
-                         && Vector3.Angle(hit.normal, Vector3.up) <= SlopeLimit;
+            bool hitGround = Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.42f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            _grounded = hitGround && hit.rigidbody == null &&
+                        Vector3.Angle(hit.normal, Vector3.up) <= SlopeLimit;
+            if (_grounded) _groundNormal = hit.normal;
         }
 
         /// <summary>
@@ -995,58 +1009,23 @@ namespace RiftSurvivors.Gameplay
             _grounded = false;
             _groundLock = JumpGroundLock;
             _risingFromJump = true;
-            _slideTimer = 0f; // end the slide but keep its horizontal momentum
+            _jumpedThisFrame = true;
+
+            // Never alters horizontal velocity: 100% of strafe or slide momentum
+            // carries into the air. Only the vertical speed is replaced.
             Vector3 v = _rb.linearVelocity;
-            Vector3 horizontal = new Vector3(v.x, 0f, v.z);
+            _horizVel = new Vector3(v.x, 0f, v.z);
+            _vertVel = JumpSpeed;
+            _rb.linearVelocity = new Vector3(_horizVel.x, JumpSpeed, _horizVel.z);
 
-            // A hop only chains when a previous hop was already chained and the jump is
-            // pressed inside its 0.13 s landing window. Anything else - the first jump,
-            // a jump after a fall, a slide or a dash - is hop #1: it keeps at most 1.0x
-            // walk speed, so no single jump can ever fling the player across the map.
-            bool chained = _hopWindow > 0f && _hopChain > 0 &&
-                           horizontal.magnitude > Stats.MoveSpeed * HopMinChainSpeed;
-            if (chained)
-            {
-                _airCap = IsDownhill() ? MaxSlideHopMultiplier : MaxHopSpeedMultiplier;
-                horizontal = ChainHop(horizontal);
-            }
-            else
-            {
-                ResetHopChain();
-                _hopChain = 1;
-                _airCap = WalkSpeedReference;
-                horizontal = Vector3.ClampMagnitude(horizontal, Stats.MoveSpeed * WalkSpeedReference);
-            }
-            _hopWindow = 0f;
+            // Chain telemetry only - the speed gain comes from the air model itself.
+            bool chained = _landingGrace > 0f;
+            _jumpStreak = chained ? Mathf.Max(1, _jumpStreak) + 1 : 1;
+            _landingGrace = 0f;
+            HopChained?.Invoke(_jumpStreak, HopSpeedMultiplier);
 
-            horizontal = Vector3.ClampMagnitude(horizontal, MaxAllowedSpeed());
-            _hopCharge = Mathf.Clamp(horizontal.magnitude / Stats.MoveSpeed - 1f, 0f, _airCap - 1f);
-            _rb.linearVelocity = new Vector3(horizontal.x, JumpSpeed, horizontal.z);
             _director.PlayAudio("dash", 0.28f, 0.3f);
             SpawnDust(transform.position, 5, 0.22f);
-        }
-
-        /// <summary>
-        /// Clean-hop reward: keeps the momentum and grants +5% per chained hop, capped at
-        /// the active ceiling (2.2x flat, 2.4x downhill). Hop #1 never comes through here,
-        /// and the speed is only touched once per hop - never per frame.
-        /// </summary>
-        Vector3 ChainHop(Vector3 horizontal)
-        {
-            _hopChain++;
-            float speed = horizontal.magnitude * (1f + HopSpeedGain);
-            speed = Mathf.Min(speed, Stats.MoveSpeed * _airCap);
-            horizontal = speed > 0.01f ? horizontal.normalized * speed : Vector3.zero;
-
-            _hopCharge = Mathf.Clamp(speed / Stats.MoveSpeed - 1f, 0f, _airCap - 1f);
-            HopChained?.Invoke(_hopChain, HopSpeedMultiplier);
-            return horizontal;
-        }
-
-        void ResetHopChain()
-        {
-            _hopCharge = 0f;
-            _hopChain = 0;
         }
 
         void AirJump()
@@ -1054,7 +1033,9 @@ namespace RiftSurvivors.Gameplay
             _jumpBuffer = 0f;
             _airJumpsUsed++;
             _risingFromJump = true;
+            _jumpedThisFrame = true;
             Vector3 v = _rb.linearVelocity;
+            _vertVel = JumpSpeed;
             _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
             _director.PlayAudio("dash", 0.22f, 0.35f);
             SpawnDust(transform.position, 4, 0.2f);
@@ -1065,9 +1046,10 @@ namespace RiftSurvivors.Gameplay
             if (direction.sqrMagnitude < 0.01f) direction = _model.forward;
             direction.y = 0f;
             direction.Normalize();
-            _slideTimer = 0f;
             Vector3 v = _rb.linearVelocity;
-            _rb.linearVelocity = new Vector3(v.x * 0.2f, Mathf.Max(v.y, 0f), v.z * 0.2f) + direction * 14f;
+            _horizVel = new Vector3(v.x * 0.2f, 0f, v.z * 0.2f) + direction * DashSpeed;
+            _vertVel = Mathf.Max(v.y, 0f);
+            _rb.linearVelocity = new Vector3(_horizVel.x, _vertVel, _horizVel.z);
             _invuln = Mathf.Max(_invuln, 0.35f);
             _dashTimer = Stats.DashCooldown;
             _director.PlayAudio("dash", 0.6f);
@@ -1093,9 +1075,11 @@ namespace RiftSurvivors.Gameplay
             // External launchers share the same body ceiling as the controller.
             velocity.y = Mathf.Clamp(velocity.y, GravityLimit, MaxUpSpeed);
             _rb.linearVelocity = velocity;
+            _horizVel = new Vector3(velocity.x, 0f, velocity.z);
+            _vertVel = velocity.y;
             _grounded = false;
             _coyote = 0f;
-            _hopWindow = 0f;
+            _jumpBuffer = 0f;
             _groundLock = JumpGroundLock;
             _risingFromJump = true;
         }

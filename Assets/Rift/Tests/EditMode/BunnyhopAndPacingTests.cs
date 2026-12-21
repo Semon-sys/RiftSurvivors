@@ -9,8 +9,8 @@ using Random = System.Random;
 namespace RiftSurvivors.Tests
 {
     /// <summary>
-    /// Guards the movement feel (one normal jump stays short, bunnyhop chains build
-    /// slowly and are capped) and the ten-minute pacing curve of the wave director.
+    /// Guards the movement safety ceiling and the ten-minute pacing curve of the wave
+    /// director. The Megabonk movement itself is covered by MegabonkBhopTests.
     /// </summary>
     public class BunnyhopAndPacingTests
     {
@@ -21,139 +21,6 @@ namespace RiftSurvivors.Tests
                 name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
             Assert.IsNotNull(field, "PlayerController." + name + " must exist");
             return Convert.ToSingle(field.GetRawConstantValue());
-        }
-
-        [Test]
-        public void SingleJumpDoesNotLaunchPlayerAcrossMap()
-        {
-            float jumpSpeed = Constant("JumpSpeed");
-            Assert.GreaterOrEqual(jumpSpeed, 8f, "JumpSpeed stays in platformer range");
-            Assert.LessOrEqual(jumpSpeed, 12f, "JumpSpeed stays in platformer range");
-            Assert.Less(PlayerController.Gravity, 0f, "Gravity pulls down");
-
-            // Apex = v^2 / (2g): clears a small step without clearing a whole screen.
-            float apex = jumpSpeed * jumpSpeed / (2f * Mathf.Abs(PlayerController.Gravity));
-            Assert.GreaterOrEqual(apex, 1.5f, "the jump must clear a small step");
-            Assert.LessOrEqual(apex, 2.6f, "the jump must not clear a whole screen");
-
-            // Air time = 2v/g; the forward arc at walk speed is the real anti-launch guard.
-            float airTime = 2f * jumpSpeed / Mathf.Abs(PlayerController.Gravity);
-            float forwardArc = airTime * new PlayerStats().MoveSpeed;
-            Assert.LessOrEqual(forwardArc, 9.0f, "one hop must stay well inside the arena");
-
-            // The hop ceiling is a chain reward, not a first-hop launcher:
-            // hop #1 has zero gains, so no constant can multiply it.
-            Assert.AreEqual(1f, Mathf.Pow(1f + PlayerController.HopSpeedGain, 0), 0.0001f,
-                "hop #1 is exactly 1.0x");
-            Assert.Greater(PlayerController.HopSpeedGain, 0f);
-            Assert.Greater(PlayerController.HopGraceWindow, 0f, "HopGraceWindow");
-            Assert.Greater(PlayerController.MaxHopSpeedMultiplier, 1f, "the cap only matters once a chain exists");
-        }
-
-        [Test]
-        public void ChainedBunnyhopsGraduallyBuildSpeed()
-        {
-            float gain = PlayerController.HopSpeedGain;
-            float flatCap = PlayerController.MaxHopSpeedMultiplier;
-            float slideCap = PlayerController.MaxSlideHopMultiplier;
-            Assert.AreEqual(0.05f, gain, 0.0001f, "HopSpeedGain");
-            Assert.AreEqual(2.2f, flatCap, 0.0001f, "MaxHopSpeedMultiplier");
-            Assert.AreEqual(2.4f, slideCap, 0.0001f, "MaxSlideHopMultiplier");
-
-            // Documented math: 1.0x * (1 + 0.05)^n with n = hops after the first,
-            // clamped every hop to the flat-ground ceiling.
-            const int hops = 40;
-            var speed = new float[hops + 1];
-            speed[1] = 1f;
-            for (int hop = 2; hop <= hops; hop++)
-                speed[hop] = Mathf.Min(speed[hop - 1] * (1f + gain), flatCap);
-
-            Assert.AreEqual(1f, speed[1], 0.0001f, "hop 1 grants nothing");
-            Assert.AreEqual(1f + gain, speed[2], 0.0001f, "hop 2 is the first hop with a gain");
-            Assert.GreaterOrEqual(speed[4], 1.15f);
-            Assert.LessOrEqual(speed[4], 1.65f);
-            // 1.05^15 = 2.08: hop 16 sits just under the cap...
-            Assert.GreaterOrEqual(speed[16], 2.0f, "hop 16 is within a hop of the 2.2x cap");
-            // ...and 1.05^17 = 2.29 is the first value the cap actually clamps.
-            Assert.AreEqual(flatCap, speed[18], 0.0001f, "the 2.2x flat cap is reached at hop 18");
-
-            Assert.Greater(Mathf.Pow(1f + gain, hops - 1), slideCap,
-                "uncapped, the chain would blow past 2.4x: the cap is what bounds it");
-            for (int hop = 1; hop <= hops; hop++)
-            {
-                Assert.LessOrEqual(speed[hop], flatCap, "flat hops never exceed 2.2x");
-                Assert.LessOrEqual(speed[hop], slideCap, "even a downhill hop never exceeds 2.4x");
-            }
-        }
-
-        [Test]
-        public void MissedHopBleedsSpeedBackToWalk()
-        {
-            float friction = Constant("GroundFriction");
-            float acceleration = Constant("GroundAcceleration");
-            Assert.AreEqual(7f, friction, 0.0001f, "GroundFriction");
-            Assert.Greater(friction, 0f);
-            Assert.AreEqual(0.13f, PlayerController.HopGraceWindow, 0.0001f);
-
-            // Friction only runs once the 0.13s landing window is gone. From a 2.2x
-            // hop, friction (7.0) bleeds the speed away and walk acceleration refills
-            // only up to 1.0x MoveSpeed.
-            var stats = new PlayerStats();
-            const float dt = 1f / 120f;
-            const float stopSpeed = 1.5f;
-            float speed = stats.MoveSpeed * PlayerController.MaxHopSpeedMultiplier;
-            for (int step = 0; step < 240; step++) // two seconds
-            {
-                float control = Mathf.Max(speed, stopSpeed);
-                speed = Mathf.Max(0f, speed - control * friction * dt);
-                float addSpeed = stats.MoveSpeed - speed;
-                if (addSpeed > 0f) speed += Mathf.Min(acceleration * dt, addSpeed);
-            }
-
-            Assert.AreEqual(stats.MoveSpeed, speed, 0.05f, "friction settles the player back at walk speed");
-        }
-
-        [Test]
-        public void HoldingForwardInTheAirNeverAddsSpeed()
-        {
-            // W held at walk speed: the projection on the wish direction already exceeds
-            // the CS air wish speed, so air-accelerate must add exactly nothing - the
-            // "hold W + jump and explode" bug cannot exist.
-            var stats = new PlayerStats();
-            Vector3 velocity = Vector3.forward * stats.MoveSpeed;
-            for (int step = 0; step < 200; step++)
-            {
-                velocity = PlayerController.AirAccelerate(velocity, Vector3.forward, 1f / 50f,
-                    PlayerController.AirAcceleration, PlayerController.AirWishSpeed);
-            }
-            Assert.AreEqual(stats.MoveSpeed, velocity.magnitude, 0.0001f);
-        }
-
-        [Test]
-        public void AirStrafeGainIsCappedPerStepAndPerSecond()
-        {
-            const float dt = 1f / 50f;
-            Vector3 velocity = Vector3.forward * new PlayerStats().MoveSpeed;
-            Vector3 wish = Vector3.right; // perpendicular: the full wish-speed shortfall
-
-            Vector3 after = PlayerController.AirAccelerate(velocity, wish, dt,
-                PlayerController.AirAcceleration, PlayerController.AirWishSpeed);
-            float gain = (after - velocity).magnitude;
-            float cap = PlayerController.AirAcceleration * PlayerController.AirWishSpeed * dt;
-            Assert.LessOrEqual(gain, cap + 0.0001f, "one step can never exceed the CS accel cap");
-            Assert.Less(gain, 0.1f, "one step is never a launch");
-
-            // A whole second of perfect strafing adds airAccel * wishSpeed (2.5 u/s):
-            // less than half walk speed, so speed ramps over hops instead of snapping.
-            velocity = Vector3.forward * new PlayerStats().MoveSpeed;
-            for (int step = 0; step < 50; step++)
-            {
-                velocity = PlayerController.AirAccelerate(velocity, wish, dt,
-                    PlayerController.AirAcceleration, PlayerController.AirWishSpeed);
-            }
-            float perSecond = velocity.magnitude - new PlayerStats().MoveSpeed;
-            Assert.LessOrEqual(perSecond, PlayerController.AirAcceleration * PlayerController.AirWishSpeed + 0.01f);
-            Assert.Less(perSecond, new PlayerStats().MoveSpeed * 0.5f, "air strafing alone cannot double speed in a second");
         }
 
         [Test]
