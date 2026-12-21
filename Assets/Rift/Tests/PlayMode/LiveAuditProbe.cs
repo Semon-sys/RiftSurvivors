@@ -250,14 +250,22 @@ namespace RiftSurvivors.Tests
 
         public static void AuditLolAndShopCounts()
         {
-            int drakes = CountType<ElementalDrake>();
-            int camps = CountType<JungleCamp>();
-            int pits = CountType<RiftPit>();
-            int brushes = CountType<StealthBrush>();
-            int shops = CountType<ShopNpc>();
-            int abilityBars = CountType(FindType("AbilityBar"));
-            Log("WORLD drakes=" + drakes + " jungleCamps=" + camps + " riftPits=" + pits +
-                " stealthBrushes=" + brushes + " shopNpcs=" + shops + " abilityBars=" + abilityBars);
+            // Resolved by name so the probe survives the owning chat deleting a class.
+            string[] retired =
+            {
+                "AbilityBar", "ChampionKit", "SummonerSpell", "Keystone",
+                "ElementalDrake", "JungleCamp", "StealthBrush", "RiftPit"
+            };
+            var parts = new List<string>();
+            foreach (string name in retired) parts.Add(name + "=" + CountTypeByName(name));
+            parts.Add("shopNpcs=" + CountType<ShopNpc>());
+            Log("WORLD " + string.Join(" ", parts));
+        }
+
+        /// <summary>Counts live instances of a type by simple name; 0 when the type no longer exists.</summary>
+        public static int CountTypeByName(string simpleName)
+        {
+            return CountType(FindType(simpleName));
         }
 
         // ----------------------------------------------------------------- seeds

@@ -178,8 +178,8 @@ namespace RiftSurvivors.Tests
             yield return new WaitForSeconds(1f);
 
             LiveAuditProbe.AuditLolAndShopCounts();
-            Assert.AreEqual(0, LiveAuditProbe.CountType<ElementalDrake>(), "no elemental drakes in a run");
-            Assert.AreEqual(0, LiveAuditProbe.CountType<JungleCamp>(), "no jungle camps in a run");
+            Assert.AreEqual(0, LiveAuditProbe.CountTypeByName("ElementalDrake"), "no elemental drakes in a run");
+            Assert.AreEqual(0, LiveAuditProbe.CountTypeByName("JungleCamp"), "no jungle camps in a run");
             Assert.GreaterOrEqual(LiveAuditProbe.CountType<ShopNpc>(), 2, "both shop keepers stand in the spawn clearing");
 
             ShopNpc shop = Object.FindFirstObjectByType<ShopNpc>();
