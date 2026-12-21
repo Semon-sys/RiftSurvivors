@@ -1,4 +1,5 @@
 using RiftSurvivors.Fx;
+using RiftSurvivors.Systems;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,6 +11,8 @@ namespace RiftSurvivors.Gameplay
     /// It targets a <see cref="PlayerController"/> (chosen over a bare Transform so the
     /// FOV kick can read <see cref="PlayerController.CurrentSpeed"/> and
     /// <see cref="PlayerController.Stats"/> directly); assign Target when spawning.
+    /// Look speed and the default zoom are read from <see cref="GameSettings"/>
+    /// (never written) so the settings menu applies live.
     /// </summary>
     public sealed class ThirdPersonCamera : MonoBehaviour
     {
@@ -17,7 +20,7 @@ namespace RiftSurvivors.Gameplay
         public PlayerController Target;
 
         [Header("Look")]
-        [Tooltip("Degrees per mouse pixel of input.")]
+        [Tooltip("Degrees per mouse pixel of input. Re-synced from GameSettings.Sensitivity when that setting changes.")]
         public float Sensitivity = 0.14f;
         public float MinPitch = -25f;
         public float MaxPitch = 80f;
@@ -55,6 +58,7 @@ namespace RiftSurvivors.Gameplay
         Vector3 _pivot;
         bool _initialized;
         float _baseFov;
+        float _lastSettingsSensitivity = float.NaN;
 
         void Awake()
         {
@@ -66,6 +70,7 @@ namespace RiftSurvivors.Gameplay
         void Start()
         {
             if (LockCursorOnStart) SetCursorLock(true);
+            ApplySettings(true);
         }
 
         /// <summary>Locks and hides the OS cursor, or releases it for menus.</summary>
@@ -78,12 +83,33 @@ namespace RiftSurvivors.Gameplay
         /// <summary>Feeds the shared screen-shake pool consumed in LateUpdate.</summary>
         public void AddShake(float amount) => Juice.AddShake(amount);
 
+        /// <summary>
+        /// Reads the persisted camera settings (read-only): the sensitivity slider
+        /// scales the look speed and the saved distance is the default zoom.
+        /// Runs every frame so a menu change applies without restarting the run.
+        /// </summary>
+        void ApplySettings(bool resetDistance)
+        {
+            float sensitivity = Mathf.Clamp(GameSettings.Sensitivity, 0.5f, 3f);
+            if (!Mathf.Approximately(sensitivity, _lastSettingsSensitivity))
+            {
+                _lastSettingsSensitivity = sensitivity;
+                Sensitivity = 0.14f * sensitivity;
+            }
+
+            if (resetDistance)
+                Distance = Mathf.Clamp(GameSettings.CameraDistance, MinDistance, MaxDistance);
+        }
+
         void Update()
         {
+            ApplySettings(false);
+
             float dt = Time.unscaledDeltaTime;
             Mouse mouse = Mouse.current;
             if (mouse != null)
             {
+                // Only steer while the cursor is captured (or the player is right-dragging).
                 bool looking = Cursor.lockState == CursorLockMode.Locked || mouse.rightButton.isPressed;
                 if (looking)
                 {

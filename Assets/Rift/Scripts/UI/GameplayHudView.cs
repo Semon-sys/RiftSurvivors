@@ -3,6 +3,7 @@ using System.Text;
 using RiftSurvivors.Content;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Gameplay;
+using RiftSurvivors.Systems;
 using UnityEngine;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
@@ -35,6 +36,7 @@ namespace RiftSurvivors.UI
         Text _tomes;
         Text _currency;
         Text _chest;
+        Text _speed;
         Image _xpFill;
         bool _overtime;
 
@@ -104,6 +106,11 @@ namespace RiftSurvivors.UI
 
             _chest = MakeTextAt(hudRoot, "ChestCost", "", 20, Palette.A(Palette.Amber, 0.85f),
                 TextAnchor.LowerRight, font, new Vector2(1, 0), new Vector2(-40, 46), new Vector2(420, 26));
+
+            // Debug speedometer, above the currency readout.
+            _speed = MakeTextAt(hudRoot, "Speedometer", "SPD: 0.0 u/s", 22, Palette.Lime,
+                TextAnchor.LowerRight, font, new Vector2(1, 0), new Vector2(-40, 116), new Vector2(420, 26));
+            _speed.gameObject.SetActive(GameSettings.Speedometer);
         }
 
         void BuildBossBar(Transform hudRoot, Font font)
@@ -210,6 +217,30 @@ namespace RiftSurvivors.UI
             _chest.text = "NEXT CHEST  " + cost + "s";
         }
 
+        // --------------------------------------------------------- speedometer
+
+        /// <summary>Shows or hides the debug speedometer readout (backed by the persisted setting).</summary>
+        public bool SpeedometerVisible
+        {
+            get => GameSettings.Speedometer;
+            set
+            {
+                GameSettings.Speedometer = value;
+                if (_speed != null) _speed.gameObject.SetActive(value);
+            }
+        }
+
+        static readonly Color SpeedYellow = new Color(1f, 0.88f, 0.15f);
+
+        /// <summary>Live movement speed; the readout turns yellow above the base walk speed.</summary>
+        public void SetSpeed(float speed, float baseSpeed)
+        {
+            if (_speed == null) return;
+            float clamped = Mathf.Max(0f, speed);
+            _speed.text = "SPD: " + clamped.ToString("0.0") + " u/s";
+            _speed.color = clamped > baseSpeed + 0.05f ? SpeedYellow : Palette.A(Palette.Cyan, 0.85f);
+        }
+
         // ------------------------------------------------------------ loadout
 
         public void SetWeapons(List<WeaponInstance> weapons)
@@ -279,6 +310,9 @@ namespace RiftSurvivors.UI
         /// <summary>Animates the overtime pulse; called from the Hud facade every frame.</summary>
         public void Tick()
         {
+            if (_speed != null && _speed.gameObject.activeSelf != GameSettings.Speedometer)
+                _speed.gameObject.SetActive(GameSettings.Speedometer);
+
             if (!_overtime || _stageTimer == null) return;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
             _stageTimer.color = Color.Lerp(Palette.Red, new Color(1f, 0.85f, 0.8f), pulse);

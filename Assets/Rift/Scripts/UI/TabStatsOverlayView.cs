@@ -1,3 +1,4 @@
+using System.Text;
 using RiftSurvivors.Fx;
 using UnityEngine;
 using UnityEngine.UI;
@@ -5,16 +6,18 @@ using static RiftSurvivors.UI.UiFactory;
 
 namespace RiftSurvivors.UI
 {
-    /// <summary>Tab-held run summary: offense, defense, luck and banished entries.</summary>
+    /// <summary>Tab-held run summary: offense, defense, luck, difficulty and the banished list.</summary>
     public sealed class TabStatsOverlayView
     {
         static readonly string[] Labels =
         {
-            "DAMAGE", "ATTACK SPEED", "CRIT CHANCE", "LUCK", "MOVE SPEED", "ARMOR", "DIFFICULTY", "BANISHED"
+            "DAMAGE", "ATTACK SPEED", "CRIT", "LUCK", "SPEED", "ARMOR", "DIFFICULTY"
         };
 
         readonly Text[] _values = new Text[Labels.Length];
         GameObject _root;
+        Text _banished;
+        Text _footer;
 
         public void Build(Transform parent, Font font)
         {
@@ -22,7 +25,7 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_root.transform);
 
             RectTransform panel = MakePanel("Panel", _root.transform, new Color(0.01f, 0.02f, 0.06f, 0.90f));
-            Anchor(panel, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(470, 500));
+            Anchor(panel, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(470, 600));
 
             Text title = MakeTextAt(panel, "Title", Spaced("RUN STATS"), 30, Palette.Cyan,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(420, 40));
@@ -30,12 +33,22 @@ namespace RiftSurvivors.UI
 
             for (int i = 0; i < Labels.Length; i++)
             {
-                float y = 140 - i * 44;
+                float y = 180 - i * 46;
                 MakeTextAt(panel, "Label" + i, Labels[i], 24, Palette.A(Color.white, 0.65f),
                     TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, y), new Vector2(260, 30));
                 _values[i] = MakeTextAt(panel, "Value" + i, "-", 24, Color.white,
                     TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-40, y), new Vector2(200, 30));
             }
+
+            MakeTextAt(panel, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.8f),
+                TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, -140), new Vector2(260, 28));
+
+            _banished = MakeTextAt(panel, "Banished", "-", 20, Color.white, TextAnchor.UpperLeft,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -190), new Vector2(400, 80));
+            _banished.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            _footer = MakeTextAt(panel, "Footer", "", 18, Palette.A(Palette.Cyan, 0.7f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -244), new Vector2(420, 26));
 
             MakeTextAt(panel, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 18,
                 Palette.A(Color.white, 0.55f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0),
@@ -50,12 +63,38 @@ namespace RiftSurvivors.UI
         {
             Set(0, stats.Damage.ToString("0.0"));
             Set(1, stats.AttackSpeed.ToString("0.00") + "/s");
-            Set(2, FormatPercent(stats.CritChance));
+
+            string crit = FormatPercent(stats.CritChance);
+            if (stats.CritDamage > 0f) crit += "  x" + stats.CritDamage.ToString("0.0");
+            Set(2, crit);
+
             Set(3, stats.Luck.ToString("0.00"));
-            Set(4, stats.MoveSpeed.ToString("0.0"));
+
+            float speed = stats.Speed > 0f ? stats.Speed : stats.MoveSpeed;
+            Set(4, speed.ToString("0.0") + " u/s");
+
             Set(5, stats.Armor.ToString());
             Set(6, "TIER " + stats.Difficulty);
-            Set(7, string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished);
+
+            if (_banished != null) _banished.text = string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished;
+            if (_footer != null) _footer.text = BuildFooter(stats);
+        }
+
+        static string BuildFooter(TabStatsData stats)
+        {
+            var sb = new StringBuilder();
+            if (stats.Kills > 0) sb.Append("KILLS ").Append(stats.Kills);
+            if (stats.Wave > 0)
+            {
+                if (sb.Length > 0) sb.Append("    ");
+                sb.Append("WAVE ").Append(stats.Wave);
+            }
+            if (!string.IsNullOrEmpty(stats.Biome))
+            {
+                if (sb.Length > 0) sb.Append("    ");
+                sb.Append(stats.Biome);
+            }
+            return sb.ToString();
         }
 
         static string FormatPercent(float value)

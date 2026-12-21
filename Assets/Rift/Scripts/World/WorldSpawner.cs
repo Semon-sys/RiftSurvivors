@@ -74,6 +74,9 @@ namespace RiftSurvivors.World
             for (int i = 0; i < PowerupSlots; i++)
                 PowerupPickup.Create(NextPoint(rng, arena, placed), root.transform, powerups[i % powerups.Length]);
 
+            // Weather lives with the run world so it is torn down between runs.
+            Sandstorm.Create(root.transform);
+
             return root;
         }
 

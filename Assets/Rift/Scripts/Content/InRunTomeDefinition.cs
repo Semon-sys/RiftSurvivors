@@ -91,7 +91,7 @@ namespace RiftSurvivors.Content
             new InRunTomeDefinition("might", "TOME OF MIGHT", TomeEffect.Might, "Damage +10% per level.", 0.10f),
             new InRunTomeDefinition("quantity", "TOME OF QUANTITY", TomeEffect.Quantity, "+1 projectile per level.", 1f),
             new InRunTomeDefinition("haste", "TOME OF HASTE", TomeEffect.Haste, "Fire rate +8% per level.", 0.08f),
-            new InRunTomeDefinition("size", "TOME OF SIZE", TomeEffect.Size, "Projectiles 10% bigger per level.", 0.10f),
+            new InRunTomeDefinition("tome_size", "TOME OF SIZE", TomeEffect.Size, "Projectiles 10% bigger per level.", 0.10f),
             new InRunTomeDefinition("precision", "TOME OF PRECISION", TomeEffect.Precision, "Crit chance +5% per level.", 0.05f),
             new InRunTomeDefinition("agility", "TOME OF AGILITY", TomeEffect.Agility, "Move speed +6% per level.", 0.06f),
             new InRunTomeDefinition("wisdom", "TOME OF WISDOM", TomeEffect.Wisdom, "XP gain +12% per level.", 0.12f),

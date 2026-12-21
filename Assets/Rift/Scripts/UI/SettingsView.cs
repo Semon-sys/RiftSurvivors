@@ -8,15 +8,37 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Settings that <see cref="GameSettings"/> does not own yet. Values live here until the
-    /// settings system grows fields for them; the settings screen exposes them through events.
+    /// Adapter for the extra settings rows. The first four rows read and write the persisted
+    /// <see cref="GameSettings"/> fields directly; telegraph color keeps its own palette index
+    /// because the screen offers more colors than the persisted setting stores.
     /// </summary>
     public static class UiSettings
     {
-        public static float Sensitivity = 0.14f;
-        public static float CameraDistance = 10f;
-        public static bool DamageNumbers = true;
-        public static bool Speedometer = true;
+        /// <summary>Look sensitivity in the UI's fine-grained range (0.02-0.60).</summary>
+        public static float Sensitivity
+        {
+            get => Mathf.Clamp(GameSettings.Sensitivity * 0.14f, 0.02f, 0.60f);
+            set => GameSettings.Sensitivity = Mathf.Clamp(value / 0.14f, 0.5f, 3f);
+        }
+
+        public static float CameraDistance
+        {
+            get => Mathf.Clamp(GameSettings.CameraDistance, 4f, 20f);
+            set => GameSettings.CameraDistance = Mathf.Clamp(value, 6f, 18f);
+        }
+
+        public static bool DamageNumbers
+        {
+            get => GameSettings.DamageNumbers;
+            set => GameSettings.DamageNumbers = value;
+        }
+
+        public static bool Speedometer
+        {
+            get => GameSettings.Speedometer;
+            set => GameSettings.Speedometer = value;
+        }
+
         public static int TelegraphColorIndex;
 
         static readonly string[] TelegraphNames = { "CRIMSON", "AMBER", "MAGENTA", "CYAN", "VIOLET" };
@@ -69,15 +91,16 @@ namespace RiftSurvivors.UI
     }
 
     /// <summary>
-    /// Settings screen. Rows 0-4 are the existing <see cref="GameSettings"/> entries and keep raising
-    /// the classic row event; the extra rows (sensitivity, camera distance, toggles, telegraph color)
-    /// are stored in <see cref="UiSettings"/> and raise <see cref="ExtraClicked"/>.
+    /// Settings screen. Rows 0-4 are the base <see cref="GameSettings"/> entries and keep raising
+    /// the classic row event; the extra rows (mouse sensitivity, camera distance, damage numbers,
+    /// debug speedometer, telegraph color) also live in <see cref="GameSettings"/> (via
+    /// <see cref="UiSettings"/>) and raise <see cref="ExtraClicked"/>.
     /// </summary>
     public sealed class SettingsView
     {
         public static readonly string[] ExtraLabels =
         {
-            "LOOK SENSITIVITY", "CAMERA DISTANCE", "DAMAGE NUMBERS", "SPEEDOMETER", "TELEGRAPH COLOR"
+            "MOUSE SENSITIVITY", "CAMERA DISTANCE", "DAMAGE NUMBERS", "DEBUG SPEEDOMETER", "TELEGRAPH COLOR"
         };
 
         readonly List<Text> _rows = new List<Text>();

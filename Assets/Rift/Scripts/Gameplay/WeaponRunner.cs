@@ -5,6 +5,27 @@ using UnityEngine;
 
 namespace RiftSurvivors.Gameplay
 {
+    /// <summary>
+    /// How a weapon fires. GameDirector switches on this when spawning projectiles / hit shapes;
+    /// per-behavior tuning lives on <see cref="WeaponDefinition"/> (BounceCount, PierceCount, ...).
+    /// </summary>
+    public enum WeaponBehavior
+    {
+        Cleave,
+        Bolt,
+        Orbit,
+        Nova,
+        Boomerang,
+        Chain,
+        Pierce,
+        Hammer,
+        FrostRing,
+        Whirlwind,
+        VoidPull,
+        ShieldBurst,
+        Fireball
+    }
+
     /// <summary>One owned in-run tome and its stack level.</summary>
     public sealed class TomeInstance
     {
@@ -40,6 +61,12 @@ namespace RiftSurvivors.Gameplay
         }
 
         public bool HasWeapon(string id) => FindWeapon(id) != null;
+
+        /// <summary>Firing behavior of one owned weapon (Bolt for null/unknown weapons).</summary>
+        public WeaponBehavior BehaviorOf(WeaponInstance weapon)
+        {
+            return weapon?.Def != null ? weapon.Def.Behavior : WeaponBehavior.Bolt;
+        }
 
         /// <summary>Adds a new weapon if a slot is free; upgrades an owned one instead.</summary>
         public bool AddWeapon(WeaponDefinition def)

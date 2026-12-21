@@ -97,3 +97,14 @@ Assets/Rift/Audio/Music/bgm_menu.wav bgm_forest.wav bgm_desert.wav bgm_boss.wav
 | Orchestrator | `Docs/**`, asmdefs, integration, gates |
 
 No worker may edit another worker's files. Nothing outside a worker's scope may change.
+
+## Pass 2 Wiring Addendum (locked)
+
+- **Camera**: `ThirdPersonCamera.Target` is a `PlayerController`; `SetCursorLock(bool)`, `AddShake(float)`, `Distance` clamped 6-18. It becomes the active gameplay camera; `CameraRig` retires from gameplay (menu camera stays on the turntable).
+- **Biome**: `BiomeId` gains `Desert`; `Forest` maps to `VerdantRuins`. `TerrainBuilder.SetBiome` accepts every value.
+- **Offers**: `OfferType` gains `Tome` and `TomeLevel`. `OfferContext` gains `List<string> OwnedTomeIds`, `Dictionary<string,int> TomeLevels`, `int MaxTomes = 2`.
+- **Weapons**: `WeaponRunner.AddTome(InRunTomeDefinition)`, `UpgradeTome(string id)`, `List<TomeInstance> Tomes`.
+- **Portal**: `BossPortal` gains `static event System.Action NextStageRequested;` and activates a Next-Stage Portal when all stage bosses are dead.
+- **Quests**: `QuestTracker` hooks `OnEnemyKilled()`, `OnShrineCharged()`, `OnChestOpened()`, `OnLevelReached(int)`, `OnBossCurseActivated()`, `OnStageCleared(int)`, `OnOvertimeSeconds(float)`.
+- **Greed Shrine pays GOLD**: `static event System.Action<int> GoldRequested;` (SilverRequested kept for compatibility).
+- **Canonical model folder**: `Assets/Rift/Resources/Art/Models/`; the duplicate mirror `Assets/Rift/Art/Models/` is removed and `generate_models.py` updated.

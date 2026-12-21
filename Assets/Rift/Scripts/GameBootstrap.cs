@@ -71,6 +71,13 @@ namespace RiftSurvivors
             rig.Distance = 10f;
             rig.Pitch = 45f;
 
+            // Gameplay camera: follows the player. It stays off in the menu, where
+            // CameraRig slowly orbits the character turntable instead.
+            var thirdPerson = camGo.AddComponent<ThirdPersonCamera>();
+            thirdPerson.Distance = 10f;
+            thirdPerson.Pitch = 25f;
+            thirdPerson.enabled = false;
+
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();

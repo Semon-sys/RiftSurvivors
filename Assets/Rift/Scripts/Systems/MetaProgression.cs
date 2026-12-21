@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using RiftSurvivors.Content;
 using UnityEngine;
 
 namespace RiftSurvivors.Systems
@@ -36,6 +37,7 @@ namespace RiftSurvivors.Systems
 
         // Added later: absent from older saves, repaired on load.
         public List<QuestProgress> QuestProgressList = new List<QuestProgress>();
+        public List<string> UnlockedIds = new List<string>();
         public int WeaponSlotsLevel;
         public int TomeSlotsLevel;
         public int ExtraRefreshes;
@@ -81,6 +83,8 @@ namespace RiftSurvivors.Systems
             if (data.UnlockedCharacters == null || data.UnlockedCharacters.Count == 0)
                 data.UnlockedCharacters = new List<string> { "knight", "ranger", "mage", "berserker" };
             if (data.QuestProgressList == null) data.QuestProgressList = new List<QuestProgress>();
+            if (data.UnlockedIds == null) data.UnlockedIds = new List<string>();
+            data.UnlockedIds.RemoveAll(string.IsNullOrEmpty);
             data.QuestProgressList.RemoveAll(p => p == null || string.IsNullOrEmpty(p.Id));
             for (int i = 0; i < data.QuestProgressList.Count; i++)
             {
@@ -121,6 +125,44 @@ namespace RiftSurvivors.Systems
         }
 
         public bool IsQuestComplete(string id) => Data.CompletedQuests.Contains(id);
+
+        /// <summary>True when <paramref name="id"/> was unlocked (quest rewards or the legacy character list).</summary>
+        public bool IsUnlocked(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            id = id.Trim();
+            if (Data.UnlockedIds != null && Data.UnlockedIds.Contains(id)) return true;
+            return Data.UnlockedCharacters != null && Data.UnlockedCharacters.Contains(id);
+        }
+
+        /// <summary>Records an unlock id: character, weapon, tome, item, slot, refresh or banish.</summary>
+        public void Unlock(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            id = id.Trim();
+            if (Data.UnlockedIds == null) Data.UnlockedIds = new List<string>();
+            if (!Data.UnlockedIds.Contains(id)) Data.UnlockedIds.Add(id);
+
+            // Characters stay mirrored in the legacy list so the old menus keep showing them unlocked.
+            if (!IsCharacterId(id)) return;
+            if (Data.UnlockedCharacters == null) Data.UnlockedCharacters = new List<string>();
+            if (!Data.UnlockedCharacters.Contains(id)) Data.UnlockedCharacters.Add(id);
+        }
+
+        static bool IsCharacterId(string id)
+        {
+            for (int i = 0; i < CharacterDatabase.All.Count; i++)
+                if (CharacterDatabase.All[i].Id == id) return true;
+            return false;
+        }
+
+        /// <summary>Second step of a quest reward: grants its silver and records its unlock id.</summary>
+        public void ApplyQuestReward(QuestEntry entry)
+        {
+            if (entry == null) return;
+            AddSilver(entry.SilverReward);
+            Unlock(entry.UnlockId);
+        }
 
         /// <summary>
         /// Stored quest progress. A quest listed in CompletedQuests always reads as at least

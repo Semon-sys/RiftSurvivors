@@ -17,6 +17,8 @@ namespace RiftSurvivors.Systems
         public static bool DamageNumbers = true;
         public static bool Speedometer = true;
         public static int TelegraphColorIndex;
+        /// <summary>Master switch for item offers, toggled from the Unlocks shop.</summary>
+        public static bool ItemDrops = true;
 
         /// <summary>PlayerPrefs key prefix; tests can use a different one so real user prefs are not polluted.</summary>
         public static string Prefix = "Rift.";
@@ -31,6 +33,7 @@ namespace RiftSurvivors.Systems
         static string KeyDamageNumbers => Prefix + "DamageNumbers";
         static string KeySpeedometer => Prefix + "Speedometer";
         static string KeyTelegraph => Prefix + "TelegraphColor";
+        static string KeyItemDrops => Prefix + "ItemDrops";
 
         public static void Load()
         {
@@ -45,6 +48,7 @@ namespace RiftSurvivors.Systems
             DamageNumbers = PlayerPrefs.GetInt(KeyDamageNumbers, 1) == 1;
             Speedometer = PlayerPrefs.GetInt(KeySpeedometer, 1) == 1;
             TelegraphColorIndex = Mathf.Clamp(PlayerPrefs.GetInt(KeyTelegraph, 0), 0, 2);
+            ItemDrops = PlayerPrefs.GetInt(KeyItemDrops, 1) == 1;
         }
 
         public static void Save()
@@ -60,6 +64,7 @@ namespace RiftSurvivors.Systems
             PlayerPrefs.SetInt(KeyDamageNumbers, DamageNumbers ? 1 : 0);
             PlayerPrefs.SetInt(KeySpeedometer, Speedometer ? 1 : 0);
             PlayerPrefs.SetInt(KeyTelegraph, Mathf.Clamp(TelegraphColorIndex, 0, 2));
+            PlayerPrefs.SetInt(KeyItemDrops, ItemDrops ? 1 : 0);
             PlayerPrefs.Save();
         }
 

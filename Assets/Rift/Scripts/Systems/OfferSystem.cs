@@ -10,7 +10,9 @@ namespace RiftSurvivors.Systems
         WeaponLevel,
         Item,
         Stat,
-        Fallback
+        Fallback,
+        Tome,
+        TomeLevel
     }
 
     public sealed class Offer
@@ -30,10 +32,13 @@ namespace RiftSurvivors.Systems
         public List<string> OwnedWeaponIds = new List<string>();
         public Dictionary<string, int> WeaponLevels = new Dictionary<string, int>();
         public List<string> OwnedItemIds = new List<string>();
+        public List<string> OwnedTomeIds = new List<string>();
         public Dictionary<string, int> StatPicks = new Dictionary<string, int>();
+        public Dictionary<string, int> TomeLevels = new Dictionary<string, int>();
         public int MaxWeapons = 5;
         public int MaxItemCopies = 3;
         public int MaxStatPicks = 4;
+        public int MaxTomes = 2;
 
         /// <summary>Luck shifts rarity weights upward; 0 keeps the classic weights. See RarityTiers.LuckWeightBonus.</summary>
         public float Luck;
@@ -70,6 +75,38 @@ namespace RiftSurvivors.Systems
                     Type = OfferType.WeaponLevel, Id = id, Name = w.NameAt(level + 1),
                     Description = w.Name + " level " + (level + 1), Rarity = UpgradeRarity.Common, Weight = 10
                 });
+            }
+
+            // Tomes ride along with the weapon pool. New tomes only while a tome slot is free;
+            // equipped tomes always offer their next level (capped by InRunTomeDefinition.MaxLevel).
+            // A context with no weapon capacity and no owned tomes counts as a fully capped pool.
+            bool tomePoolActive = ctx.MaxWeapons > 0 || ctx.OwnedTomeIds.Count > 0;
+            bool tomeSlotsFree = ctx.OwnedTomeIds.Count < ctx.MaxTomes;
+            if (tomePoolActive)
+            {
+                foreach (InRunTomeDefinition tome in TomeDatabase.All)
+                {
+                    if (IsBanished(banished, tome.Id)) continue;
+                    bool owned = ctx.OwnedTomeIds.Contains(tome.Id);
+                    if (!owned)
+                    {
+                        if (!tomeSlotsFree) continue;
+                        candidates.Add(new Offer
+                        {
+                            Type = OfferType.Tome, Id = tome.Id, Name = tome.Name, Description = tome.Description,
+                            Rarity = UpgradeRarity.Rare, Weight = 8
+                        });
+                        continue;
+                    }
+
+                    int level = ctx.TomeLevels.TryGetValue(tome.Id, out int l) ? l : 1;
+                    if (level >= tome.MaxLevel) continue;
+                    candidates.Add(new Offer
+                    {
+                        Type = OfferType.TomeLevel, Id = tome.Id, Name = tome.NameAt(level + 1),
+                        Description = tome.Name + " level " + (level + 1), Rarity = UpgradeRarity.Common, Weight = 10
+                    });
+                }
             }
 
             foreach (ItemDefinition item in ItemDatabase.All)

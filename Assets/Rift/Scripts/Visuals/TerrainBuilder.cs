@@ -9,7 +9,10 @@ namespace RiftSurvivors.Visuals
     {
         VerdantRuins,
         CrystalCanyon,
-        AshenWastes
+        AshenWastes,
+        Desert,
+        /// <summary>Contract spelling for <see cref="VerdantRuins"/>; mapped in <see cref="TerrainBuilder.SetBiome"/>.</summary>
+        Forest
     }
 
     /// <summary>Builds the heightfield mesh, the forest, rocks and neon crystals from code. Rebuilds per biome.</summary>
@@ -31,6 +34,7 @@ namespace RiftSurvivors.Visuals
         /// <summary>Rebuilds the world dressing in a biome (same heightfield).</summary>
         public void SetBiome(BiomeId biome)
         {
+            if (biome == BiomeId.Forest) biome = BiomeId.VerdantRuins; // contract alias
             if (biome == Biome && transform.childCount > 0) return;
             Biome = biome;
             for (int i = transform.childCount - 1; i >= 0; i--)
@@ -44,13 +48,16 @@ namespace RiftSurvivors.Visuals
             ScatterForest();
             ScatterRocks();
             ScatterCrystals();
+            if (Biome == BiomeId.Desert) ScatterCacti();
             WorldDetail.Scatter(transform);
+            ApplyAtmosphere();
         }
 
         Color GroundColor => Biome switch
         {
             BiomeId.CrystalCanyon => new Color(0.09f, 0.05f, 0.11f),
             BiomeId.AshenWastes => new Color(0.10f, 0.05f, 0.05f),
+            BiomeId.Desert => new Color(0.62f, 0.46f, 0.20f),   // golden sand
             _ => new Color(0.055f, 0.10f, 0.095f)
         };
 
@@ -58,6 +65,7 @@ namespace RiftSurvivors.Visuals
         {
             BiomeId.CrystalCanyon => new Color(0.16f, 0.06f, 0.14f),
             BiomeId.AshenWastes => new Color(0.12f, 0.10f, 0.10f),
+            BiomeId.Desert => new Color(0.55f, 0.32f, 0.15f),    // sandstone
             _ => new Color(0.10f, 0.085f, 0.15f)
         };
 
@@ -140,6 +148,12 @@ namespace RiftSurvivors.Visuals
                     topColor = new Color(0.60f, 0.20f, 0.12f);
                     count = 40;
                     break;
+                case BiomeId.Desert:
+                    trunkColor = new Color(0.32f, 0.21f, 0.10f);
+                    leafColor = new Color(0.32f, 0.38f, 0.12f);
+                    topColor = new Color(0.52f, 0.50f, 0.18f);
+                    count = 28; // sparse desert scrub
+                    break;
                 default:
                     trunkColor = new Color(0.10f, 0.07f, 0.06f);
                     leafColor = new Color(0.10f, 0.45f, 0.16f);
@@ -197,8 +211,15 @@ namespace RiftSurvivors.Visuals
         {
             var root = new GameObject("Rocks").transform;
             root.SetParent(transform, false);
-            var mat = PrimitiveFactory.Material(new Color(0.16f, 0.14f, 0.20f));
-            int count = Biome == BiomeId.AshenWastes ? 90 : 70;
+            Color rockColor = Biome switch
+            {
+                BiomeId.Desert => new Color(0.58f, 0.34f, 0.16f), // sandstone boulders
+                BiomeId.CrystalCanyon => new Color(0.22f, 0.10f, 0.30f),
+                BiomeId.AshenWastes => new Color(0.18f, 0.12f, 0.12f),
+                _ => new Color(0.16f, 0.14f, 0.20f)
+            };
+            var mat = PrimitiveFactory.Material(rockColor);
+            int count = Biome == BiomeId.AshenWastes ? 90 : Biome == BiomeId.Desert ? 55 : 70;
             for (int i = 0; i < count; i++)
             {
                 float x = Random.Range(-52f, 52f);
@@ -237,6 +258,11 @@ namespace RiftSurvivors.Visuals
                     second = new Color(1f, 0.55f, 0.1f);
                     count = 60;
                     break;
+                case BiomeId.Desert:
+                    first = new Color(1f, 0.62f, 0.12f);
+                    second = new Color(0.20f, 0.85f, 0.95f);
+                    count = 22;
+                    break;
                 default:
                     first = new Color(0.15f, 0.9f, 1f);
                     second = new Color(1f, 0.2f, 0.8f);
@@ -261,6 +287,82 @@ namespace RiftSurvivors.Visuals
                 crystal.transform.localScale = new Vector3(Random.Range(0.25f, 0.6f), Random.Range(2f, 5f), Random.Range(0.25f, 0.6f));
                 Destroy(crystal.GetComponent<Collider>());
                 crystal.GetComponent<MeshRenderer>().material = Random.value > 0.5f ? matA : matB;
+            }
+        }
+
+        /// <summary>Desert-only cactus field: the generated prop_cactus model when present, primitives otherwise.</summary>
+        void ScatterCacti()
+        {
+            var root = new GameObject("Cacti").transform;
+            root.SetParent(transform, false);
+            var fallbackMat = PrimitiveFactory.Material(new Color(0.22f, 0.44f, 0.18f));
+            var tint = new Color(0.28f, 0.50f, 0.20f);
+
+            for (int i = 0; i < 90; i++)
+            {
+                float x = Random.Range(-52f, 52f);
+                float z = Random.Range(-52f, 52f);
+                if (Mathf.Sqrt(x * x + z * z) < 9f) continue;
+                float h = TerrainField.HeightAt(x, z);
+                if (h > 7f) continue;
+
+                float scale = Random.Range(0.7f, 1.7f);
+                GameObject cactus = ModelLibrary.Spawn("prop_cactus", root, new Vector3(x, h, z), scale, tint);
+                if (cactus != null)
+                {
+                    cactus.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+                    continue;
+                }
+                SpawnPrimitiveCactus(root, new Vector3(x, h, z), scale, fallbackMat);
+            }
+        }
+
+        void SpawnPrimitiveCactus(Transform parent, Vector3 position, float scale, Material material)
+        {
+            var cactus = new GameObject("Cactus");
+            cactus.transform.SetParent(parent, false);
+            cactus.transform.position = position;
+            cactus.transform.localScale = Vector3.one * scale;
+
+            GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            trunk.name = "Trunk";
+            trunk.transform.SetParent(cactus.transform, false);
+            trunk.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+            trunk.transform.localScale = new Vector3(0.3f, 0.6f, 0.3f);
+            Destroy(trunk.GetComponent<Collider>());
+            trunk.GetComponent<MeshRenderer>().sharedMaterial = material;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GameObject arm = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                arm.name = "Arm";
+                arm.transform.SetParent(cactus.transform, false);
+                arm.transform.localPosition = new Vector3(0.25f * side, 0.55f, 0f);
+                arm.transform.localRotation = Quaternion.Euler(0f, 0f, -30f * side);
+                arm.transform.localScale = new Vector3(0.16f, 0.28f, 0.16f);
+                Destroy(arm.GetComponent<Collider>());
+                arm.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+        }
+
+        /// <summary>Warm desert fog/ambient, or the bootstrap defaults for every other biome.</summary>
+        void ApplyAtmosphere()
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            if (Biome == BiomeId.Desert)
+            {
+                RenderSettings.fogColor = new Color(0.64f, 0.47f, 0.24f);
+                RenderSettings.fogStartDistance = 18f;
+                RenderSettings.fogEndDistance = 72f;
+                RenderSettings.ambientLight = new Color(0.55f, 0.45f, 0.30f);
+            }
+            else
+            {
+                RenderSettings.fogColor = Palette.Bg;
+                RenderSettings.fogStartDistance = 32f;
+                RenderSettings.fogEndDistance = 95f;
+                RenderSettings.ambientLight = new Color(0.30f, 0.34f, 0.48f);
             }
         }
     }

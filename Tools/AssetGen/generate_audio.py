@@ -10,12 +10,14 @@ Every file is written twice: once to the Resources folder the game loads
 from (``Resources/Audio/Sfx`` / ``Resources/Audio/Music``) and once to the
 mirror under ``Assets/Rift/Audio``.
 
-BGM loops render every note with wraparound (see ``make_music``), so note
-tails and echoes that run past the loop end continue at the start and the
-waveform is periodic by construction - the loop seam is click-free.
+BGM loops render every note with wraparound (see ``make_music``), and each loop is
+then closed by ``seamless_loop``: a 30 ms equal-power crossfade of the tail into
+the head followed by a rotation to the quietest zero crossing, so the wrap is
+click-free.
 
 Usage:
-    python Tools/AssetGen/generate_audio.py
+    python Tools/AssetGen/generate_audio.py            # regenerate everything
+    python Tools/AssetGen/generate_audio.py bgm_boss   # regenerate named jobs only
 """
 
 import filecmp
@@ -24,6 +26,7 @@ import os
 import random
 import shutil
 import struct
+import sys
 import wave
 
 SR = 44100
@@ -630,13 +633,45 @@ def make_bgm_boss():
         hat_gain=0.12, bass_drive=2.2)
 
 
+def seamless_loop(samples, fade=0.030):
+    """Close a rendered BGM loop: 30 ms equal-power crossfade plus rotation.
+
+    The last ``fade`` seconds are blended into the head (equal-power weights,
+    ``sin``/``cos``, so the summed loudness stays constant) and the blended tail
+    is trimmed off, which makes the waveform continuous across the wrap.  The
+    loop is then rotated to the sample where the waveform moves the least, so
+    the seam lands on a quiet zero crossing instead of an arbitrary beat.
+    """
+    count = len(samples)
+    length = int(fade * SR)
+    if length <= 0 or 2 * length >= count:
+        return samples
+
+    out = list(samples[:count - length])
+    for i in range(length):
+        theta = (i + 0.5) / length * (math.pi / 2.0)
+        out[i] = samples[i] * math.sin(theta) + samples[count - length + i] * math.cos(theta)
+
+    best_index = 0
+    best_step = None
+    previous = out[-1]
+    for index, value in enumerate(out):
+        step = abs(value - previous)
+        if best_step is None or step < best_step:
+            best_step = step
+            best_index = index
+        previous = value
+    return out[best_index:] + out[:best_index]
+
+
 # -------------------------------------------------------------- verification
 
 def loop_seam(path):
     """Return (seam step, max adjacent step, peak) of a WAV in int16 units.
 
     A seamless loop wraps the last sample straight into the first, so the step
-    across the seam must be no larger than a normal step inside the waveform.
+    across the seam should be tiny - the generator holds bgm seams under 0.1%
+    of peak (see ``seamless_loop``).
     """
     with wave.open(path, "rb") as wav:
         count = wav.getnframes()
@@ -674,9 +709,10 @@ def verify(paths):
                 all_ok = False
             if name.startswith("bgm_"):
                 seam, max_step, peak = loop_seam(path)
-                ok = seam <= max_step
-                print("      loop-gap: seam step=%d (%.2f%% of peak)  max adjacent step=%d  -> %s"
-                      % (seam, 100.0 * seam / peak, max_step, "PASS" if ok else "FAIL"))
+                percent = 100.0 * seam / peak
+                ok = percent <= 0.1
+                print("      loop-gap: seam step=%d (%.4f%% of peak, limit 0.1%%)  max adjacent step=%d  -> %s"
+                      % (seam, percent, max_step, "PASS" if ok else "FAIL"))
                 all_ok = all_ok and ok
         except Exception as exc:  # noqa: BLE001 - report, don't crash the run
             print("  FAILED %s: %s" % (name, exc))
@@ -727,7 +763,12 @@ MUSIC_JOBS = [
 ]
 
 
-def main():
+def main(only=()):
+    selected = set(only)
+
+    def wanted(name):
+        return not selected or name in selected
+
     for folder in (SFX_RESOURCES, MUSIC_RESOURCES, SFX_MIRROR, MUSIC_MIRROR):
         os.makedirs(folder, exist_ok=True)
 
@@ -736,6 +777,8 @@ def main():
 
     print("SFX:")
     for name, make, peak in SFX_JOBS:
+        if not wanted(name):
+            continue
         samples = make()
         path = write_wav(os.path.join(SFX_RESOURCES, name + ".wav"), samples, peak)
         copy = mirror(path, os.path.join(SFX_MIRROR, name + ".wav"))
@@ -746,7 +789,9 @@ def main():
 
     print("Music:")
     for name, make, peak in MUSIC_JOBS:
-        samples = make()
+        if not wanted(name):
+            continue
+        samples = seamless_loop(make())
         path = write_wav(os.path.join(MUSIC_RESOURCES, name + ".wav"), samples, peak)
         copy = mirror(path, os.path.join(MUSIC_MIRROR, name + ".wav"))
         print("  wrote %-20s (%7d samples, %.3f s)" % (name, len(samples), len(samples) / SR))
@@ -758,9 +803,9 @@ def main():
     ok = verify_mirrors(mirrors) and ok
     if not ok:
         raise SystemExit("verification failed")
-    print("\nAll %d WAV files generated and verified (%d SFX + %d BGM)."
+    print("\nAll %d WAV files generated and verified (%d SFX + %d BGM jobs in the set)."
           % (len(paths), len(SFX_JOBS), len(MUSIC_JOBS)))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

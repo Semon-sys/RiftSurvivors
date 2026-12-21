@@ -5,6 +5,7 @@ using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
 
@@ -34,6 +35,10 @@ namespace RiftSurvivors.UI
         readonly Color[] _cardRarityColor = new Color[3];
         readonly Color[] _cardBaseColor = new Color[3];
 
+        readonly Image[] _actionBg = new Image[3];
+        readonly Text[] _actionLabel = new Text[3];
+        readonly bool[] _actionEnabled = new bool[3];
+
         GameObject _root;
         Text _hint;
         CanvasGroup _cardsGroup;
@@ -41,6 +46,12 @@ namespace RiftSurvivors.UI
 
         /// <summary>Raised with the card index once the input grace has passed.</summary>
         public System.Action<int> Clicked;
+        /// <summary>Raised by the Refresh button / R key once the input grace has passed.</summary>
+        public System.Action RefreshRequested;
+        /// <summary>Raised by the Banish button / B key once the input grace has passed.</summary>
+        public System.Action BanishRequested;
+        /// <summary>Raised by the Skip button / X key once the input grace has passed.</summary>
+        public System.Action SkipRequested;
 
         /// <summary>True while card clicks are still ignored after the row appeared.</summary>
         public bool InGrace => Time.unscaledTime - _shownAt < InputGrace;
@@ -112,7 +123,50 @@ namespace RiftSurvivors.UI
                 AddCardHover(index);
             }
 
+            BuildActions(font);
+
             _root.SetActive(false);
+        }
+
+        void BuildActions(Font font)
+        {
+            string[] labels = { "REFRESH  [R]", "BANISH  [B]", "SKIP  [X]" };
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform button = MakeRect("Action" + i, _root.transform);
+                Anchor(button, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 330, -320), new Vector2(300, 54));
+
+                _actionBg[i] = button.gameObject.AddComponent<Image>();
+                _actionBg[i].sprite = Square();
+
+                _actionLabel[i] = MakeTextAt(button, "Label", labels[i], 24, Color.white,
+                    TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(300, 54));
+
+                int index = i;
+                MakeClickable(_actionBg[i], () => OnActionClicked(index));
+                SetActionEnabled(index, true);
+            }
+        }
+
+        void SetActionEnabled(int index, bool enabled)
+        {
+            _actionEnabled[index] = enabled;
+            if (_actionBg[index] == null) return;
+            _actionBg[index].color = enabled
+                ? new Color(0.06f, 0.10f, 0.18f, 0.96f)
+                : new Color(0.03f, 0.03f, 0.05f, 0.55f);
+            _actionLabel[index].color = enabled ? Palette.Cyan : Palette.A(Color.white, 0.3f);
+        }
+
+        void OnActionClicked(int index)
+        {
+            if (InGrace || !_actionEnabled[index]) return;
+            switch (index)
+            {
+                case 0: RefreshRequested?.Invoke(); break;
+                case 1: BanishRequested?.Invoke(); break;
+                case 2: SkipRequested?.Invoke(); break;
+            }
         }
 
         void AddCardHover(int index)
@@ -147,6 +201,9 @@ namespace RiftSurvivors.UI
             _root.SetActive(true);
             _shownAt = Time.unscaledTime;
             _hint.text = BuildHint(canReroll, canBanish);
+            SetActionEnabled(0, canReroll);
+            SetActionEnabled(1, canBanish);
+            SetActionEnabled(2, true);
 
             for (int i = 0; i < 3; i++)
             {
@@ -179,12 +236,19 @@ namespace RiftSurvivors.UI
 
         public void Hide() => _root.SetActive(false);
 
-        /// <summary>Fades the cards in during the input grace; called from the Hud facade.</summary>
+        /// <summary>Fades the cards in during the input grace and handles the R / B / X hotkeys; called from the Hud facade.</summary>
         public void Tick()
         {
             if (_root == null || !_root.activeSelf || _cardsGroup == null) return;
             float t = Mathf.Clamp01((Time.unscaledTime - _shownAt) / InputGrace);
             _cardsGroup.alpha = Mathf.Lerp(0.55f, 1f, t);
+
+            if (InGrace) return;
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+            if (kb.rKey.wasPressedThisFrame) OnActionClicked(0);
+            else if (kb.bKey.wasPressedThisFrame) OnActionClicked(1);
+            else if (kb.xKey.wasPressedThisFrame) OnActionClicked(2);
         }
 
         static string BuildHint(bool canReroll, bool canBanish)
@@ -192,7 +256,7 @@ namespace RiftSurvivors.UI
             string hint = "[1-3] PICK";
             hint += canReroll ? "    [R] REFRESH" : "    [R] ------";
             hint += canBanish ? "    [B] BANISH" : "    [B] ------";
-            hint += "    [S] SKIP";
+            hint += "    [X] SKIP";
             return hint;
         }
 

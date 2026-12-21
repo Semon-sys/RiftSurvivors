@@ -47,6 +47,16 @@ namespace RiftSurvivors.UI
         public event System.Action<int> SettingsRowClicked;
         /// <summary>Level-up offer card index (0-2) clicked with the mouse.</summary>
         public event System.Action<int> OfferClicked;
+        /// <summary>Biome selector index changed on the character screen (see <see cref="CharacterSelectView.BiomeNames"/>).</summary>
+        public event System.Action<int> BiomeSelected;
+        /// <summary>Tier selector index changed on the character screen (see <see cref="CharacterSelectView.TierNames"/>).</summary>
+        public event System.Action<int> TierSelected;
+        /// <summary>Refresh requested from the level-up offer row (button or R).</summary>
+        public event System.Action RefreshRequested;
+        /// <summary>Banish requested from the level-up offer row (button or B).</summary>
+        public event System.Action BanishRequested;
+        /// <summary>Skip requested from the level-up offer row (button or X).</summary>
+        public event System.Action SkipRequested;
 
         /// <summary>Unlocks row index clicked with the mouse; map it with <see cref="UnlocksShopView.Catalog"/>.</summary>
         public event System.Action<int> UnlockRowClicked;
@@ -101,6 +111,8 @@ namespace RiftSurvivors.UI
             _characters = new CharacterSelectView();
             _characters.Build(root, _font);
             _characters.RowClicked = index => CharacterRowClicked?.Invoke(index);
+            _characters.BiomeChanged = index => BiomeSelected?.Invoke(index);
+            _characters.TierChanged = index => TierSelected?.Invoke(index);
 
             _unlocks = new UnlocksShopView();
             _unlocks.Build(root, _font);
@@ -122,6 +134,9 @@ namespace RiftSurvivors.UI
             _offers = new OfferModalView();
             _offers.Build(root, _font);
             _offers.Clicked = index => OfferClicked?.Invoke(index);
+            _offers.RefreshRequested = () => RefreshRequested?.Invoke();
+            _offers.BanishRequested = () => BanishRequested?.Invoke();
+            _offers.SkipRequested = () => SkipRequested?.Invoke();
 
             _pauseGameOver = new PauseGameOverView();
             _pauseGameOver.Build(root, _font);
@@ -153,6 +168,10 @@ namespace RiftSurvivors.UI
 
         public void RefreshCharacters(int characterIndex, int weaponIndex, List<WeaponDefinition> weapons) =>
             _characters.Refresh(characterIndex, weaponIndex, weapons);
+
+        /// <summary>Updates the biome / tier selector display without raising the change events.</summary>
+        public void RefreshSelectors(int biomeIndex, int tierIndex) =>
+            _characters.RefreshSelectors(biomeIndex, tierIndex);
 
         public void RefreshTomes(MetaProgression meta, int selected) => _unlocks.RefreshTomes(meta, selected);
 
@@ -205,6 +224,16 @@ namespace RiftSurvivors.UI
 
         public void SetChestCost(int cost) => _gameHud.SetChestCost(cost);
 
+        /// <summary>Feeds the debug speedometer; it turns yellow above the base walk speed.</summary>
+        public void SetSpeed(float speed, float baseSpeed) => _gameHud.SetSpeed(speed, baseSpeed);
+
+        /// <summary>Shows or hides the debug speedometer.</summary>
+        public bool SpeedometerVisible
+        {
+            get => _gameHud.SpeedometerVisible;
+            set => _gameHud.SpeedometerVisible = value;
+        }
+
         public void SetPowerups(IReadOnlyList<PowerupStatus> powerups) => _gameHud.SetPowerups(powerups);
 
         public void SetLoadout(List<WeaponInstance> weapons, List<TomeInstance> tomes) =>
@@ -248,6 +277,7 @@ namespace RiftSurvivors.UI
         void Update()
         {
             _mainMenu.Tick();
+            _characters.Tick();
             _gameHud.Tick();
             _offers.Tick();
             _pauseGameOver.Tick();

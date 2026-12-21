@@ -10,9 +10,9 @@ Output rules (from Docs/MEGABONK_CONTRACT.md):
   * Y-up, pivot at the feet/base, flat-shaded faces with outward normals,
     simple per-face planar UVs.
   * One .obj per model, no .mtl (materials are assigned at runtime).
-  * Each mesh is written to Resources for runtime loading
-    (Resources.Load path "Art/Models/<name>") and copied to the Art folder
-    for the asset manifest.
+  * Each mesh is written once, to the canonical Resources folder for runtime
+    loading (Resources.Load path "Art/Models/<name>").  Assets/Rift/Art/Models
+    is no longer mirrored - the duplicate was removed from disk.
 
 Usage:
     python Tools/AssetGen/generate_models.py
@@ -25,7 +25,6 @@ import os
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RES_MODELS = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Resources", "Art", "Models")
-ART_MODELS = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Art", "Models")
 
 # Exact model names locked by the asset path manifest in the contract.
 REQUIRED = [
@@ -836,18 +835,15 @@ def main():
     total_faces = 0
     total_bytes = 0
     print("[models] %d meshes -> %s" % (len(meshes), RES_MODELS))
-    print("[models] %d meshes -> %s (manifest copy)" % (len(meshes), ART_MODELS))
     print("%-22s %6s %6s %7s %7s %7s" % ("name", "faces", "verts", "height", "width", "depth"))
     for mesh in meshes:
-        for directory in (RES_MODELS, ART_MODELS):
-            path = write_mesh(mesh, directory)
-            if directory == RES_MODELS:
-                total_bytes += os.path.getsize(path)
+        path = write_mesh(mesh, RES_MODELS)
+        total_bytes += os.path.getsize(path)
         total_faces += len(mesh.faces)
         print("%-22s %6d %6d %7.2f %7.2f %7.2f"
               % (mesh.name, len(mesh.faces), len(mesh.verts),
                  mesh.height, mesh.width, mesh.depth))
-    print("[models] done: %d models, %d faces, %.1f KiB per copy"
+    print("[models] done: %d models, %d faces, %.1f KiB"
           % (len(meshes), total_faces, total_bytes / 1024.0))
     print("[models] skipped: none")
 

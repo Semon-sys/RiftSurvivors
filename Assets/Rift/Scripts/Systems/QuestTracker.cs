@@ -3,10 +3,34 @@ using UnityEngine;
 
 namespace RiftSurvivors.Systems
 {
+    /// <summary>Event keys fed by the QuestTracker hooks and stored on <see cref="QuestEntry.EventKey"/>.</summary>
+    public static class QuestEvents
+    {
+        public const string EnemyKilled = "enemy_killed";
+        public const string ShrineCharged = "shrine_charged";
+        public const string ChestOpened = "chest_opened";
+        public const string LevelReached = "level_reached";
+        public const string BossCurseActivated = "boss_curse_activated";
+        public const string StageCleared = "stage_cleared";
+        public const string OvertimeSeconds = "overtime_seconds";
+    }
+
     /// <summary>One quest in <see cref="QuestCatalog"/>: what to do, what it pays and what it unlocks.</summary>
     public sealed class QuestEntry
     {
         public QuestEntry(string id, string name, QuestMetric metric, int target, int silverReward, string unlockId)
+            : this(id, name, metric, target, silverReward, unlockId, "")
+        {
+        }
+
+        /// <summary>Event-backed quest: progress comes from a QuestTracker hook instead of a QuestMetric.</summary>
+        public QuestEntry(string id, string name, string eventKey, int target, int silverReward, string unlockId)
+            : this(id, name, QuestMetric.Wave, target, silverReward, unlockId, eventKey)
+        {
+        }
+
+        QuestEntry(string id, string name, QuestMetric metric, int target, int silverReward, string unlockId,
+            string eventKey)
         {
             Id = id;
             Name = name;
@@ -14,6 +38,7 @@ namespace RiftSurvivors.Systems
             Target = target < 1 ? 1 : target;
             SilverReward = silverReward;
             UnlockId = unlockId ?? "";
+            EventKey = eventKey ?? "";
         }
 
         public string Id { get; }
@@ -23,6 +48,8 @@ namespace RiftSurvivors.Systems
         public int SilverReward { get; }
         /// <summary>Character id unlocked when this quest completes (empty for none).</summary>
         public string UnlockId { get; }
+        /// <summary>QuestTracker hook that feeds this quest (empty for metric-driven quests).</summary>
+        public string EventKey { get; }
 
         public QuestDefinition ToDefinition() => new QuestDefinition(Id, Name, Metric, Target, SilverReward);
     }
@@ -61,7 +88,19 @@ namespace RiftSurvivors.Systems
             // Waves
             new QuestEntry("wave_3", "Reach wave 3", QuestMetric.Wave, 3, 5, ""),
             new QuestEntry("wave_10", "Reach wave 10", QuestMetric.Wave, 10, 15, "druid"),
-            new QuestEntry("wave_25", "Reach wave 25", QuestMetric.Wave, 25, 40, "")
+            new QuestEntry("wave_25", "Reach wave 25", QuestMetric.Wave, 25, 40, ""),
+
+            // Pass 2 event quests, fed by the QuestTracker hooks (EventKey instead of QuestMetric).
+            new QuestEntry("shrine_1", "Charge a shrine", QuestEvents.ShrineCharged, 1, 5, ""),
+            new QuestEntry("shrine_10", "Charge 10 shrines", QuestEvents.ShrineCharged, 10, 15, ""),
+            new QuestEntry("chest_1", "Open a chest", QuestEvents.ChestOpened, 1, 5, ""),
+            new QuestEntry("chest_10", "Open 10 chests", QuestEvents.ChestOpened, 10, 15, ""),
+            new QuestEntry("curse_1", "Activate a boss curse", QuestEvents.BossCurseActivated, 1, 10, ""),
+            new QuestEntry("curse_5", "Activate 5 boss curses", QuestEvents.BossCurseActivated, 5, 25, ""),
+            new QuestEntry("stage_2", "Clear stage 2", QuestEvents.StageCleared, 2, 10, ""),
+            new QuestEntry("stage_5", "Clear stage 5", QuestEvents.StageCleared, 5, 30, ""),
+            new QuestEntry("overtime_60", "Survive a minute of overtime", QuestEvents.OvertimeSeconds, 60, 10, ""),
+            new QuestEntry("overtime_300", "Survive 5 minutes of overtime", QuestEvents.OvertimeSeconds, 300, 30, "")
         };
 
         public static QuestEntry Find(string id)
@@ -91,6 +130,9 @@ namespace RiftSurvivors.Systems
         MetaProgression _meta;
         readonly Dictionary<string, int> _progress = new Dictionary<string, int>();
         readonly List<QuestDefinition> _pending = new List<QuestDefinition>();
+        int _lastLevel;
+        int _lastStage;
+        float _overtimeCarry;
 
         QuestTracker()
         {
@@ -109,7 +151,23 @@ namespace RiftSurvivors.Systems
                 if (meta.IsQuestComplete(quest.Id) && progress < quest.Target) progress = quest.Target;
                 tracker._progress[quest.Id] = Mathf.Clamp(progress, 0, quest.Target);
             }
+            // Hooks report deltas: start them at the best stored value so a new run never double counts.
+            tracker._lastLevel = tracker.HighestProgress(QuestMetric.Level, null);
+            tracker._lastStage = tracker.HighestProgress(QuestMetric.Wave, QuestEvents.StageCleared);
             return tracker;
+        }
+
+        int HighestProgress(QuestMetric metric, string eventKey)
+        {
+            int highest = 0;
+            for (int i = 0; i < QuestCatalog.All.Count; i++)
+            {
+                QuestEntry quest = QuestCatalog.All[i];
+                if (quest.Metric != metric) continue;
+                if (eventKey == null ? !string.IsNullOrEmpty(quest.EventKey) : quest.EventKey != eventKey) continue;
+                if (_progress.TryGetValue(quest.Id, out int value) && value > highest) highest = value;
+            }
+            return highest;
         }
 
         /// <summary>Adds <paramref name="amount"/> to every quest that watches <paramref name="metric"/>.</summary>
@@ -120,27 +178,83 @@ namespace RiftSurvivors.Systems
             {
                 QuestEntry quest = QuestCatalog.All[i];
                 if (quest.Metric != metric) continue;
-                if (_meta != null && _meta.IsQuestComplete(quest.Id)) continue;
-
-                _progress.TryGetValue(quest.Id, out int current);
-                int next = Mathf.Min(quest.Target, current + amount);
-                if (next == current) continue;
-
-                _progress[quest.Id] = next;
-                _meta?.SetProgress(quest.Id, next);
-                if (next >= quest.Target) Complete(quest);
+                if (!string.IsNullOrEmpty(quest.EventKey)) continue; // event quests are fed by their hook
+                Advance(quest, amount);
             }
+        }
+
+        /// <summary>Adds <paramref name="amount"/> to every quest backed by <paramref name="eventKey"/>.</summary>
+        public void ReportEvent(string eventKey, int amount)
+        {
+            if (string.IsNullOrEmpty(eventKey) || amount <= 0) return;
+            for (int i = 0; i < QuestCatalog.All.Count; i++)
+            {
+                QuestEntry quest = QuestCatalog.All[i];
+                if (quest.EventKey != eventKey) continue;
+                Advance(quest, amount);
+            }
+        }
+
+        void Advance(QuestEntry quest, int amount)
+        {
+            if (_meta != null && _meta.IsQuestComplete(quest.Id)) return;
+
+            _progress.TryGetValue(quest.Id, out int current);
+            int next = Mathf.Min(quest.Target, current + amount);
+            if (next == current) return;
+
+            _progress[quest.Id] = next;
+            _meta?.SetProgress(quest.Id, next);
+            if (next >= quest.Target) Complete(quest);
+        }
+
+        // ------------------------------------------------------------ hooks
+
+        /// <summary>One enemy died: feeds every kill quest.</summary>
+        public void OnEnemyKilled() => Report(QuestMetric.Kills, 1);
+
+        /// <summary>A charge shrine finished: feeds shrine quests.</summary>
+        public void OnShrineCharged() => ReportEvent(QuestEvents.ShrineCharged, 1);
+
+        /// <summary>A chest was opened: feeds chest quests.</summary>
+        public void OnChestOpened() => ReportEvent(QuestEvents.ChestOpened, 1);
+
+        /// <summary>Player reached <paramref name="level"/>: feeds level quests with the delta since the last call.</summary>
+        public void OnLevelReached(int level)
+        {
+            if (level <= _lastLevel) return;
+            int delta = level - _lastLevel;
+            _lastLevel = level;
+            Report(QuestMetric.Level, delta);
+        }
+
+        /// <summary>A boss curse altar was activated: feeds boss-curse quests.</summary>
+        public void OnBossCurseActivated() => ReportEvent(QuestEvents.BossCurseActivated, 1);
+
+        /// <summary>Stage <paramref name="stage"/> was cleared: feeds stage quests with the delta since the last call.</summary>
+        public void OnStageCleared(int stage)
+        {
+            if (stage <= _lastStage) return;
+            int delta = stage - _lastStage;
+            _lastStage = stage;
+            ReportEvent(QuestEvents.StageCleared, delta);
+        }
+
+        /// <summary>Adds overtime seconds: whole seconds feed overtime quests, the fraction is carried.</summary>
+        public void OnOvertimeSeconds(float seconds)
+        {
+            if (seconds <= 0f) return;
+            _overtimeCarry += seconds;
+            int whole = Mathf.FloorToInt(_overtimeCarry);
+            if (whole <= 0) return;
+            _overtimeCarry -= whole;
+            ReportEvent(QuestEvents.OvertimeSeconds, whole);
         }
 
         void Complete(QuestEntry quest)
         {
             if (_meta == null || !_meta.CompleteQuest(quest.Id)) return;
-            if (!string.IsNullOrEmpty(quest.UnlockId))
-            {
-                if (_meta.Data.UnlockedCharacters == null) _meta.Data.UnlockedCharacters = new List<string>();
-                if (!_meta.Data.UnlockedCharacters.Contains(quest.UnlockId))
-                    _meta.Data.UnlockedCharacters.Add(quest.UnlockId);
-            }
+            if (!string.IsNullOrEmpty(quest.UnlockId)) _meta.Unlock(quest.UnlockId);
             _pending.Add(quest.ToDefinition());
         }
 

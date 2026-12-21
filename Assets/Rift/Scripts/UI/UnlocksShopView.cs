@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using RiftSurvivors.Content;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
@@ -8,7 +9,17 @@ using static RiftSurvivors.UI.UiFactory;
 
 namespace RiftSurvivors.UI
 {
-    /// <summary>One purchasable row on the Unlocks screen (a shop upgrade or a character unlock).</summary>
+    /// <summary>What an unlock row represents.</summary>
+    public enum UnlockKind
+    {
+        ShopUpgrade,
+        Character,
+        Weapon,
+        Tome,
+        ItemToggle
+    }
+
+    /// <summary>One row on the Unlocks screen (a purchasable upgrade, a character unlock or a collection entry).</summary>
     public sealed class UnlockEntry
     {
         public string Id;
@@ -17,11 +28,16 @@ namespace RiftSurvivors.UI
         public int Cost;
         public int Level;
         public bool IsCharacter;
+        public UnlockKind Kind;
+        public bool Owned;
+        public bool IsToggle;
+        public bool ToggleOn;
     }
 
     /// <summary>
     /// Meta shop panels: the silver tome shop (kept on <see cref="UiScreen.Tomes"/>) and the
-    /// unlocks shop (shop upgrades plus locked characters).
+    /// unlocks shop (shop upgrades, locked characters, plus the owned weapon / tome / item
+    /// collection beside them).
     /// </summary>
     public sealed class UnlocksShopView
     {
@@ -37,8 +53,8 @@ namespace RiftSurvivors.UI
         {
             new ShopDef { Id = ShopUpgradeIds.WeaponSlots, Name = "WEAPON SLOT", Description = "+1 weapon slot", BaseCost = 120 },
             new ShopDef { Id = ShopUpgradeIds.TomeSlots, Name = "TOME SLOT", Description = "+1 tome slot", BaseCost = 120 },
-            new ShopDef { Id = ShopUpgradeIds.ExtraRefresh, Name = "EXTRA REFRESH", Description = "+1 offer refresh", BaseCost = 80 },
-            new ShopDef { Id = ShopUpgradeIds.ExtraBanish, Name = "EXTRA BANISH", Description = "+1 banish", BaseCost = 80 },
+            new ShopDef { Id = ShopUpgradeIds.ExtraRefresh, Name = "REFRESH +1", Description = "+1 offer refresh", BaseCost = 80 },
+            new ShopDef { Id = ShopUpgradeIds.ExtraBanish, Name = "BANISH +1", Description = "+1 banish", BaseCost = 80 },
             new ShopDef { Id = ShopUpgradeIds.SilverGain, Name = "SILVER FIND", Description = "+10% silver gain", BaseCost = 100 }
         };
 
@@ -52,6 +68,9 @@ namespace RiftSurvivors.UI
         Font _font;
         Text _tomeSilver;
         Text _unlockSilver;
+        Text _collectionWeapons;
+        Text _collectionTomes;
+        Text _itemToggle;
 
         /// <summary>Raised with the tome row index when clicked.</summary>
         public System.Action<int> TomeClicked;
@@ -128,6 +147,22 @@ namespace RiftSurvivors.UI
             _unlockRowsRoot = MakeRect("UnlockRows", _unlocks.transform);
             Stretch((RectTransform)_unlockRowsRoot);
 
+            // Owned collection sits in the right-hand column so the buyable list can grow freely.
+            _collectionWeapons = MakeTextAt(_unlocks.transform, "CollectionWeapons", "", 18,
+                Palette.A(Color.white, 0.8f), TextAnchor.UpperLeft, _font, new Vector2(0.5f, 0.5f),
+                new Vector2(470, 60), new Vector2(820, 200));
+            _collectionWeapons.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            _collectionTomes = MakeTextAt(_unlocks.transform, "CollectionTomes", "", 18,
+                Palette.A(Palette.Violet, 0.9f), TextAnchor.UpperLeft, _font, new Vector2(0.5f, 0.5f),
+                new Vector2(470, -140), new Vector2(820, 150));
+            _collectionTomes.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            _itemToggle = MakeTextAt(_unlocks.transform, "ItemToggle", "", 24, Palette.Lime,
+                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(470, -280),
+                new Vector2(820, 36));
+            MakeClickable(_itemToggle, ToggleItemDrops);
+
             MakeTextAt(_unlocks.transform, "UnlockHint", "CLICK TO BUY    ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f),
                 new Vector2(0, -350), new Vector2(900, 30));
@@ -138,15 +173,15 @@ namespace RiftSurvivors.UI
             while (_unlockRows.Count < count)
             {
                 int i = _unlockRows.Count;
-                Text row = MakeTextAt(_unlockRowsRoot, "Unlock" + i, "", 24, Color.white, TextAnchor.MiddleLeft,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(0, 200 - i * 50), new Vector2(1360, 40));
+                Text row = MakeTextAt(_unlockRowsRoot, "Unlock" + i, "", 22, Color.white, TextAnchor.MiddleLeft,
+                    _font, new Vector2(0.5f, 0.5f), new Vector2(-470, 200 - i * 44), new Vector2(880, 40));
                 int index = i;
                 MakeClickable(row, () => UnlockClicked?.Invoke(index));
                 _unlockRows.Add(row);
             }
         }
 
-        /// <summary>The current unlock rows in display order; row index maps directly onto this list.</summary>
+        /// <summary>The current purchasable rows in display order; row index maps directly onto this list.</summary>
         public static List<UnlockEntry> Catalog(MetaProgression meta)
         {
             var list = new List<UnlockEntry>();
@@ -158,11 +193,13 @@ namespace RiftSurvivors.UI
                 list.Add(new UnlockEntry
                 {
                     Id = Shop[i].Id,
-                    Name = Shop[i].Name,
+                    Name = ShopName(Shop[i], level),
                     Description = Shop[i].Description,
                     Level = level,
                     Cost = Shop[i].BaseCost + level * Mathf.Max(20, Shop[i].BaseCost / 2),
-                    IsCharacter = false
+                    IsCharacter = false,
+                    Kind = UnlockKind.ShopUpgrade,
+                    Owned = level > 0
                 });
             }
 
@@ -178,9 +215,61 @@ namespace RiftSurvivors.UI
                     Description = character.Ability,
                     Level = 0,
                     Cost = 150 + i * 25,
-                    IsCharacter = true
+                    IsCharacter = true,
+                    Kind = UnlockKind.Character
                 });
             }
+            return list;
+        }
+
+        static string ShopName(ShopDef shop, int level)
+        {
+            if (shop.Id == ShopUpgradeIds.WeaponSlots) return "WEAPON SLOT " + Mathf.Min(4, 3 + level);
+            if (shop.Id == ShopUpgradeIds.TomeSlots) return "TOME SLOT " + Mathf.Min(4, 3 + level);
+            return shop.Name;
+        }
+
+        /// <summary>
+        /// Owned collection rows shown beside the catalog: every weapon, every tome and the
+        /// item-drop toggle. They are not part of <see cref="Catalog"/> and never spend silver.
+        /// </summary>
+        public static List<UnlockEntry> Collection()
+        {
+            var list = new List<UnlockEntry>();
+            for (int i = 0; i < WeaponDatabase.All.Count; i++)
+            {
+                WeaponDefinition weapon = WeaponDatabase.All[i];
+                list.Add(new UnlockEntry
+                {
+                    Id = "weapon:" + weapon.Id,
+                    Name = weapon.Name,
+                    Description = weapon.Description,
+                    Kind = UnlockKind.Weapon,
+                    Owned = true
+                });
+            }
+            for (int i = 0; i < TomeDatabase.All.Count; i++)
+            {
+                InRunTomeDefinition tome = TomeDatabase.All[i];
+                list.Add(new UnlockEntry
+                {
+                    Id = "tome:" + tome.Id,
+                    Name = tome.Name,
+                    Description = tome.Description,
+                    Kind = UnlockKind.Tome,
+                    Owned = true
+                });
+            }
+            list.Add(new UnlockEntry
+            {
+                Id = "item_drops",
+                Name = "ITEM DROPS",
+                Description = "Toggle item offers",
+                Kind = UnlockKind.ItemToggle,
+                Owned = true,
+                IsToggle = true,
+                ToggleOn = GameSettings.ItemDrops
+            });
             return list;
         }
 
@@ -201,10 +290,13 @@ namespace RiftSurvivors.UI
                     continue;
                 }
                 _unlockRows[i].gameObject.SetActive(true);
+                ((RectTransform)_unlockRows[i].transform).anchoredPosition = new Vector2(-470, 200 - i * 44);
+
                 UnlockEntry entry = _catalog[i];
                 bool afford = meta.Data.Silver >= entry.Cost;
+                string state = entry.IsCharacter ? "UNLOCK" : entry.Level > 0 ? "OWNED Lv" + entry.Level : "BUY";
                 _unlockRows[i].text = entry.Name
-                    + (entry.IsCharacter ? "" : "   Lv" + entry.Level)
+                    + "   [" + state + "]"
                     + "   -   " + entry.Description
                     + "   -   " + entry.Cost + "s";
                 _unlockRows[i].fontStyle = i == selected ? FontStyle.Bold : FontStyle.Normal;
@@ -212,6 +304,44 @@ namespace RiftSurvivors.UI
                     ? Palette.Cyan
                     : afford ? Palette.A(Color.white, 0.75f) : Palette.A(Palette.Red, 0.55f);
             }
+
+            RenderCollection();
+        }
+
+        void RenderCollection()
+        {
+            StringBuilder weapons = new StringBuilder("WEAPONS   ALL OWNED\n");
+            StringBuilder tomes = new StringBuilder("TOMES   ALL OWNED\n");
+            int weaponCount = 0;
+            int tomeCount = 0;
+
+            List<UnlockEntry> collection = Collection();
+            for (int i = 0; i < collection.Count; i++)
+            {
+                UnlockEntry entry = collection[i];
+                if (entry.Kind == UnlockKind.Weapon)
+                {
+                    if (weaponCount++ > 0) weapons.Append("  ·  ");
+                    weapons.Append(entry.Name);
+                }
+                else if (entry.Kind == UnlockKind.Tome)
+                {
+                    if (tomeCount++ > 0) tomes.Append("  ·  ");
+                    tomes.Append(entry.Name);
+                }
+            }
+
+            _collectionWeapons.text = weapons.ToString();
+            _collectionTomes.text = tomes.ToString();
+            _itemToggle.text = "ITEM DROPS   [ " + (GameSettings.ItemDrops ? "ON" : "OFF") + " ]   CLICK TO TOGGLE";
+            _itemToggle.color = GameSettings.ItemDrops ? Palette.Lime : Palette.A(Color.white, 0.45f);
+        }
+
+        void ToggleItemDrops()
+        {
+            GameSettings.ItemDrops = !GameSettings.ItemDrops;
+            GameSettings.Save();
+            RenderCollection();
         }
 
         // ---------------------------------------------------------- visibility

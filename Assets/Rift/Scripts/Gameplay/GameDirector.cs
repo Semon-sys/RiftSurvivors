@@ -88,6 +88,7 @@ namespace RiftSurvivors.Gameplay
 
         // ---- run integration state (slots, stage clock, world interactables, powerups)
         int _tier = 1;
+        int _biomeIndex;
         int _gold;
         int _unlockIndex;
         float _difficulty;
@@ -102,6 +103,17 @@ namespace RiftSurvivors.Gameplay
         float _hudFeedTimer;
         float _baseMagnet = -1f;
         float _baseMoveSpeed = -1f;
+
+        QuestTracker _questTracker;
+        readonly HashSet<Enemy> _stageBosses = new HashSet<Enemy>();
+        int _lastBossCopies;
+        bool _bossMusicPlaying;
+
+        // Menu character turntable (shown in Menu states, hidden during a run).
+        Transform _menuStageRoot;
+        Transform _menuTurntable;
+        GameObject _menuCharacter;
+        int _menuCharacterIndex = -1;
 
         readonly Dictionary<PowerupType, float> _powerupTimers = new Dictionary<PowerupType, float>();
         readonly List<PowerupType> _powerupKeys = new List<PowerupType>();
@@ -122,6 +134,12 @@ namespace RiftSurvivors.Gameplay
             { PowerupType.Shield, 8f },
             { PowerupType.Stopwatch, 6f },
             { PowerupType.Nuke, 0.5f }
+        };
+
+        /// <summary>Biome selector order; index matches <see cref="UI.CharacterSelectView.BiomeNames"/>.</summary>
+        static readonly BiomeId[] BiomeOrder =
+        {
+            BiomeId.Forest, BiomeId.Desert, BiomeId.CrystalCanyon, BiomeId.AshenWastes
         };
 
         enum PickupType
@@ -167,6 +185,11 @@ namespace RiftSurvivors.Gameplay
             _hud.UnlockRowClicked += OnUnlockRowClicked;
             _hud.CharacterRowClicked += OnCharacterRowClicked;
             _hud.SettingsToggleClicked += OnSettingsToggleClicked;
+            _hud.BiomeSelected += OnBiomeSelected;
+            _hud.TierSelected += OnTierSelected;
+            _hud.RefreshRequested += OnRefreshRequested;
+            _hud.BanishRequested += OnBanishRequested;
+            _hud.SkipRequested += OnSkipRequested;
             _audio = audio;
             _cameraRig = cameraRig;
             _terrain = terrain;
@@ -220,8 +243,19 @@ namespace RiftSurvivors.Gameplay
             ClearWorld();
             Current = State.Menu;
             Time.timeScale = 1f;
-            if (_cameraRig != null) _cameraRig.Target = null;
-            if (_thirdPerson != null) _thirdPerson.Target = null;
+            // Menu camera: CameraRig orbits the turntable; the gameplay camera is parked.
+            if (_cameraRig != null)
+            {
+                _cameraRig.Target = null;
+                _cameraRig.enabled = true;
+            }
+            if (_thirdPerson != null)
+            {
+                _thirdPerson.Target = null;
+                _thirdPerson.enabled = false;
+            }
+            ShowMenuStage();
+            _audio.PlayMusic("bgm_menu");
             _menuScreen = UiScreen.Main;
             _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[_characterIndex].Name);
             _hud.SetMainSelection(_mainIndex);
@@ -248,14 +282,30 @@ namespace RiftSurvivors.Gameplay
             _baseMagnet = -1f;
             _baseMoveSpeed = -1f;
             _runState = new RunState(System.Environment.TickCount);
+            _tier = Mathf.Clamp(_tier, 1, 3);
             _timeline = new StageTimeline(_tier);
+            _questTracker = QuestTracker.Load(_meta);
             BossCurseAltar.ResetPendingCopies();
-            if (_terrain != null) _terrain.SetBiome((BiomeId)(Mathf.Abs(_runState.Seed) % 3));
+            _lastBossCopies = 0;
+            _bossMusicPlaying = false;
+            _stageBosses.Clear();
+            GreedShrine.StageScale = 0;
+            if (_terrain != null)
+                _terrain.SetBiome(BiomeOrder[Mathf.Clamp(_biomeIndex, 0, BiomeOrder.Length - 1)]);
             foreach (Shrine shrine in _shrines) shrine.ResetShrine();
 
             Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f));
-            if (_cameraRig != null) _cameraRig.Target = Player.transform;
-            if (_thirdPerson != null) _thirdPerson.Target = Player;
+            if (_cameraRig != null)
+            {
+                _cameraRig.Target = null;
+                _cameraRig.enabled = false;
+            }
+            if (_thirdPerson != null)
+            {
+                _thirdPerson.enabled = true;
+                _thirdPerson.Target = Player;
+            }
+            HideMenuStage();
             Player.HpChanged += OnHpChanged;
             Player.Died += OnPlayerDied;
             Player.EquipCharacter(CharacterDatabase.All[_characterIndex],
@@ -287,7 +337,7 @@ namespace RiftSurvivors.Gameplay
             _hud.SetChestCost(ChestCost(_chestsOpened));
             _hud.SetPowerups(_powerupStatuses);
             RefreshLoadout();
-            _audio.PlayMusic();
+            PlayBiomeMusic();
             _audio.SetMusicPitch(1f);
             Juice.Reset();
         }
@@ -301,6 +351,7 @@ namespace RiftSurvivors.Gameplay
             {
                 case State.Menu:
                     HandleMenuInput();
+                    TickMenuStage();
                     break;
                 case State.Playing:
                     TickPlaying(Time.deltaTime);
@@ -573,6 +624,30 @@ namespace RiftSurvivors.Gameplay
             if (Current == State.LevelUp) ChooseOffer(index);
         }
 
+        // ------------------------------------------------- menu selectors / offer row
+
+        void OnBiomeSelected(int index) => _biomeIndex = Mathf.Clamp(index, 0, BiomeOrder.Length - 1);
+
+        void OnTierSelected(int index) => _tier = Mathf.Clamp(index + 1, 1, 3);
+
+        void OnRefreshRequested()
+        {
+            if (Current == State.LevelUp && _rerolls > 0) RerollOffers();
+        }
+
+        void OnBanishRequested()
+        {
+            if (Current == State.LevelUp && _banishes > 0) BanishFirstOffer();
+        }
+
+        void OnSkipRequested()
+        {
+            if (Current != State.LevelUp) return;
+            List<Offer> skipped = OfferSystem.Skip(1);
+            for (int i = 0; i < skipped.Count; i++) ApplyOffer(skipped[i]);
+            CompleteOfferSelection();
+        }
+
         void TickPlaying(float dt)
         {
             if (Pressed(k => k.escapeKey.wasPressedThisFrame))
@@ -596,6 +671,7 @@ namespace RiftSurvivors.Gameplay
             if (_runState != null) _runState.AddTime(dt);
             TickStage();
             TickPowerups(dt);
+            if (_timeline != null && _timeline.IsOvertime) _questTracker?.OnOvertimeSeconds(dt);
 
             if (!IsPowerupActive(PowerupType.Stopwatch))
             {
@@ -966,17 +1042,37 @@ namespace RiftSurvivors.Gameplay
             _hud.SetHp(hp, max);
         }
 
-        void OnPlayerDied()
+        void OnPlayerDied() => EndRun(false);
+
+        /// <summary>Final stage boss cleared: reuse the end-of-run overlay for the victory summary.</summary>
+        void TriggerVictory()
+        {
+            if (Current == State.GameOver) return;
+            Debug.Log("VICTORY: every stage cleared (tier " + (_timeline != null ? _timeline.Tier : _tier) + ").");
+            EndRun(true);
+        }
+
+        void EndRun(bool victory)
         {
             if (Current == State.GameOver) return;
             Current = State.GameOver;
             Time.timeScale = 1f;
             _hud.HideBossHp();
+            _hud.HideOffers();
             _hud.SetTabOverlay(false, default);
             _tabOpen = false;
-            Juice.AddShake(0.55f);
-            PlayAudio("gameover", 0.8f);
-            _audio.SetMusicPitch(0.72f);
+            _currentOffers = null;
+            Juice.AddShake(victory ? 0.3f : 0.55f);
+            PlayAudio(victory ? "levelup" : "gameover", victory ? 1f : 0.8f);
+            if (victory)
+            {
+                _audio.SetMusicPitch(1f);
+                _audio.PlayMusic("bgm_menu");
+            }
+            else
+            {
+                _audio.SetMusicPitch(0.72f);
+            }
 
             if (_kills > _best)
             {
@@ -989,11 +1085,26 @@ namespace RiftSurvivors.Gameplay
             _meta.AddSilver(_lastSilverEarned);
             _lastQuests = QuestSystem.Evaluate(_meta, _kills, _xp.Level, _elapsed, _wave.Wave);
             foreach (QuestDefinition quest in _lastQuests) _meta.AddSilver(quest.SilverReward);
+
+            // QuestTracker: count the last stage, pay out the quests it completed, save progress.
+            if (_questTracker != null)
+            {
+                if (victory && _timeline != null) _questTracker.OnStageCleared(_timeline.Tier);
+                List<QuestDefinition> tracked = _questTracker.DrainCompleted();
+                for (int i = 0; i < tracked.Count; i++)
+                {
+                    _meta.AddSilver(tracked[i].SilverReward);
+                    _lastQuests.Add(tracked[i]);
+                }
+                _questTracker.Save(_meta);
+                _questTracker = null;
+            }
             _meta.Save();
 
             RefreshGameOver();
             if (Player != null)
             {
+                if (_thirdPerson != null) _thirdPerson.Target = null;
                 Destroy(Player.gameObject, 2f);
                 Player = null;
             }
@@ -1072,9 +1183,9 @@ namespace RiftSurvivors.Gameplay
             SpawnEnemyAt(kind, EdgePoint());
         }
 
-        void SpawnEnemyAt(EnemyKind kind, Vector3 pos)
+        Enemy SpawnEnemyAt(EnemyKind kind, Vector3 pos)
         {
-            if (Player == null) return;
+            if (Player == null) return null;
             pos = RiftSurvivors.Visuals.TerrainField.Snap(pos) + Vector3.up * 0.6f;
             float hpScale = _wave.HpScale * (1f + _difficulty);
             float speedScale = _wave.SpeedScale * (1f + _difficulty * 0.5f);
@@ -1082,6 +1193,7 @@ namespace RiftSurvivors.Gameplay
             if (kind != EnemyKind.Golem && _wave.Elapsed > 15f && Random.value < 0.10f) enemy.MakeElite();
             enemy.Killed += OnEnemyKilled;
             _enemies.Add(enemy);
+            return enemy;
         }
 
         public static int ChestThreshold(int chestsOpened) => 50 + 25 * chestsOpened;
@@ -1096,6 +1208,13 @@ namespace RiftSurvivors.Gameplay
             _kills++;
             _runState?.AddKill();
             _hud.SetKills(_kills);
+            _questTracker?.OnEnemyKilled();
+
+            if (kind == EnemyKind.Golem && _stageBosses.Remove(enemy) && _stageBosses.Count == 0)
+            {
+                if (_timeline != null && _timeline.IsFinalStage) TriggerVictory();
+                else _mapPortal?.NotifyStageBossDefeated();
+            }
 
             PlayAudio("explode", kind == EnemyKind.Golem ? 0.9f : kind == EnemyKind.Warden ? 0.7f : 0.4f);
             Juice.AddShake(kind == EnemyKind.Golem ? 0.4f : kind == EnemyKind.Warden ? 0.25f : 0.05f);
@@ -1231,6 +1350,7 @@ namespace RiftSurvivors.Gameplay
                 default:
                     int gain = Mathf.Max(1, Mathf.RoundToInt(Player != null ? Player.Stats.XpGain : 1f));
                     _xp.Add(gain);
+                    _questTracker?.OnLevelReached(_xp.Level);
                     _hud.SetLevel(_xp.Level, _xp.Progress);
                     PlayAudio("pickup", 0.25f, 0.15f);
                     break;
@@ -1258,7 +1378,17 @@ namespace RiftSurvivors.Gameplay
         OfferContext BuildOfferContext()
         {
             var ctx = new OfferContext();
-            if (_weaponRunner != null) ctx.MaxWeapons = _weaponRunner.MaxWeaponSlots;
+            if (_weaponRunner != null)
+            {
+                ctx.MaxWeapons = _weaponRunner.MaxWeaponSlots;
+                ctx.MaxTomes = _weaponRunner.MaxTomeSlots;
+                foreach (TomeInstance tome in _weaponRunner.Tomes)
+                {
+                    if (tome?.Def == null) continue;
+                    ctx.OwnedTomeIds.Add(tome.Def.Id);
+                    ctx.TomeLevels[tome.Def.Id] = tome.Level;
+                }
+            }
             if (Player == null) return ctx;
             foreach (WeaponInstance weapon in Player.Weapons)
             {
@@ -1319,6 +1449,12 @@ namespace RiftSurvivors.Gameplay
         {
             if (_currentOffers == null || index < 0 || index >= _currentOffers.Count) return;
             ApplyOffer(_currentOffers[index]);
+            CompleteOfferSelection();
+        }
+
+        /// <summary>Closes the offer row, then either opens the next level-up or resumes play.</summary>
+        void CompleteOfferSelection()
+        {
             _xp.ConsumeLevelUp();
             _hud.HideOffers();
             _hud.SetLevel(_xp.Level, _xp.Progress);
@@ -1337,6 +1473,7 @@ namespace RiftSurvivors.Gameplay
         void ApplyOffer(Offer offer)
         {
             if (Player == null) return;
+            bool statsChanged = false;
             switch (offer.Type)
             {
                 case OfferType.NewWeapon:
@@ -1353,11 +1490,21 @@ namespace RiftSurvivors.Gameplay
                     break;
                 case OfferType.Item:
                     Player.AddItem(ItemDatabase.Get(offer.Id));
+                    statsChanged = true;
                     break;
                 case OfferType.Stat:
                     Player.AddStatUpgrade(offer.Id);
                     _statPicks.TryGetValue(offer.Id, out int picks);
                     _statPicks[offer.Id] = picks + 1;
+                    statsChanged = true;
+                    break;
+                case OfferType.Tome:
+                    statsChanged = _weaponRunner != null && _weaponRunner.AddTome(TomeDatabase.Get(offer.Id));
+                    if (!statsChanged) statsChanged = ApplyTomeFallback();
+                    break;
+                case OfferType.TomeLevel:
+                    statsChanged = _weaponRunner != null && _weaponRunner.UpgradeTome(offer.Id);
+                    if (!statsChanged) statsChanged = ApplyTomeFallback();
                     break;
                 case OfferType.Fallback:
                     if (offer.Id == "fallback_silver")
@@ -1370,9 +1517,28 @@ namespace RiftSurvivors.Gameplay
                     }
                     break;
             }
+            if (statsChanged)
+            {
+                // Rebuild from the source stats, then layer the in-run tomes on once.
+                Player.RecomputeStats();
+                _weaponRunner?.ApplyTomes(Player.Stats);
+            }
             _hud.SetWeapons(Player.Weapons);
             _hud.SetHp(Player.Hp, Player.MaxHp);
             RefreshLoadout();
+        }
+
+        /// <summary>
+        /// A tome card with no WeaponRunner (or no free tome slot) pays out as a
+        /// plain stat pick so the offer is never wasted. Returns true when it did.
+        /// </summary>
+        bool ApplyTomeFallback()
+        {
+            if (Player == null) return false;
+            Player.AddStatUpgrade("damage");
+            _statPicks.TryGetValue("damage", out int picks);
+            _statPicks["damage"] = picks + 1;
+            return true;
         }
 
         void RefreshLoadout()
@@ -1415,6 +1581,14 @@ namespace RiftSurvivors.Gameplay
         void ClearWorld()
         {
             UnsubscribeWorldEvents();
+
+            if (_questTracker != null)
+            {
+                _questTracker.Save(_meta);
+                _questTracker = null;
+            }
+            _stageBosses.Clear();
+            _bossMusicPlaying = false;
 
             if (_worldRoot != null)
             {
@@ -1473,7 +1647,8 @@ namespace RiftSurvivors.Gameplay
 
             float half = Mathf.Max(8f, ArenaRadius - 2f);
             var arena = new Rect(-half, -half, half * 2f, half * 2f);
-            int seed = _runState != null ? _runState.Seed : System.Environment.TickCount;
+            int seed = (_runState != null ? _runState.Seed : System.Environment.TickCount) +
+                       (_timeline != null ? _timeline.StageIndex * 7919 : 0);
             WorldSpawner.SpawnAll(_worldRoot, arena, seed);
 
             _mapGreedShrines = _worldRoot.GetComponentsInChildren<GreedShrine>(true);
@@ -1489,10 +1664,14 @@ namespace RiftSurvivors.Gameplay
             _worldEventsSubscribed = true;
             GreedShrine.DifficultyRequested += OnGreedDifficulty;
             GreedShrine.SilverRequested += OnGreedSilver;
+            GreedShrine.GoldRequested += OnGreedGold;
             Chest.Opened += OnChestOpened;
             Chest.SpendGoldRequested += OnChestSpendGold;
             BreakablePot.Broken += OnPotBroken;
             BossPortal.Activated += OnBossPortal;
+            BossPortal.NextStageRequested += OnNextStageRequested;
+            ChargeShrine.Charged += OnChargeShrineCharged;
+            BossCurseAltar.BossCopiesChanged += OnBossCopiesChanged;
             PowerupPickup.PowerupCollected += OnPowerupCollected;
         }
 
@@ -1502,10 +1681,14 @@ namespace RiftSurvivors.Gameplay
             _worldEventsSubscribed = false;
             GreedShrine.DifficultyRequested -= OnGreedDifficulty;
             GreedShrine.SilverRequested -= OnGreedSilver;
+            GreedShrine.GoldRequested -= OnGreedGold;
             Chest.Opened -= OnChestOpened;
             Chest.SpendGoldRequested -= OnChestSpendGold;
             BreakablePot.Broken -= OnPotBroken;
             BossPortal.Activated -= OnBossPortal;
+            BossPortal.NextStageRequested -= OnNextStageRequested;
+            ChargeShrine.Charged -= OnChargeShrineCharged;
+            BossCurseAltar.BossCopiesChanged -= OnBossCopiesChanged;
             PowerupPickup.PowerupCollected -= OnPowerupCollected;
         }
 
@@ -1523,6 +1706,7 @@ namespace RiftSurvivors.Gameplay
 
         void OnChestOpened(Chest chest)
         {
+            _questTracker?.OnChestOpened();
             GrantChest();
             if (chest != null && chest.IsGold) _runState?.AddSilver(10);
             Juice.AddShake(0.2f);
@@ -1530,6 +1714,22 @@ namespace RiftSurvivors.Gameplay
         }
 
         bool OnChestSpendGold(int cost) => SpendGold(cost);
+
+        /// <summary>Greed shrine pays gold: the director owns the wallet.</summary>
+        void OnGreedGold(int amount)
+        {
+            if (amount <= 0) return;
+            AddGold(amount);
+            PlayAudio("pickup", 0.7f);
+        }
+
+        void OnChargeShrineCharged(ChargeShrine shrine) => _questTracker?.OnShrineCharged();
+
+        void OnBossCopiesChanged(int count)
+        {
+            if (count > _lastBossCopies) _questTracker?.OnBossCurseActivated();
+            _lastBossCopies = count;
+        }
 
         void OnPotBroken(BreakablePot pot)
         {
@@ -1562,7 +1762,11 @@ namespace RiftSurvivors.Gameplay
         void OnBossPortal(BossPortal portal)
         {
             int copies = BossCurseAltar.ConsumePendingCopies();
-            for (int i = 0; i < 1 + copies; i++) SpawnEnemy(EnemyKind.Golem);
+            for (int i = 0; i < 1 + copies; i++)
+            {
+                Enemy boss = SpawnEnemyAt(EnemyKind.Golem, EdgePoint());
+                if (boss != null) _stageBosses.Add(boss);
+            }
             PlayAudio("sfx_boss_roar", 1f);
             Juice.AddShake(0.6f);
         }
@@ -1652,8 +1856,119 @@ namespace RiftSurvivors.Gameplay
                 BiomeId.VerdantRuins => "VERDANT RUINS",
                 BiomeId.CrystalCanyon => "CRYSTAL CANYON",
                 BiomeId.AshenWastes => "ASHEN WASTES",
+                BiomeId.Desert => "DESERT DUNES",
                 _ => "RIFT"
             };
+        }
+
+        // ------------------------------------------------------ multi-stage run
+
+        /// <summary>
+        /// The Next-Stage Portal was used: the player, loadout, gold, stats and
+        /// level all carry over; only the stage world is rebuilt.
+        /// </summary>
+        void OnNextStageRequested()
+        {
+            if (_timeline == null) return;
+            if (Current != State.Playing && Current != State.LevelUp) return;
+            if (Current == State.LevelUp)
+            {
+                // The ring was used while the offer row was open: close it without spending
+                // the pending level-up, which reopens right after the stage swap.
+                _hud.HideOffers();
+                _currentOffers = null;
+                Current = State.Playing;
+                Time.timeScale = 1f;
+            }
+            if (_timeline.IsFinalStage)
+            {
+                TriggerVictory();
+                return;
+            }
+
+            _questTracker?.OnStageCleared(_timeline.StageIndex + 1);
+
+            ClearStageWorld();
+            _timeline.NextStage();
+            GreedShrine.StageScale = _timeline.StageIndex;
+
+            SpawnRunWorld();
+            RepositionPlayerIfNeeded();
+
+            _hud.SetStageTimer(StageTimeline.StageSeconds, false);
+            _hud.SetStageInfo(StageName(), _tier);
+            PlayBiomeMusic();
+            PlayAudio("sfx_portal_activate", 0.9f);
+            Juice.AddShake(0.3f);
+        }
+
+        /// <summary>Tears down one stage's world (interactables, enemies, shots, pickups) but keeps the player.</summary>
+        void ClearStageWorld()
+        {
+            UnsubscribeWorldEvents();
+
+            if (_worldRoot != null)
+            {
+                Destroy(_worldRoot.gameObject);
+                _worldRoot = null;
+            }
+            _mapGreedShrines = System.Array.Empty<GreedShrine>();
+            _mapChargeShrines = System.Array.Empty<ChargeShrine>();
+            _mapChests = System.Array.Empty<Chest>();
+            _mapPortal = null;
+
+            for (int i = 0; i < _enemies.Count; i++)
+                if (_enemies[i] != null) Destroy(_enemies[i].gameObject);
+            _enemies.Clear();
+
+            for (int i = 0; i < _projectiles.Count; i++) Return(_projectiles[i].Go);
+            _projectiles.Clear();
+
+            for (int i = 0; i < _orbs.Count; i++) Return(_orbs[i].Go);
+            _orbs.Clear();
+
+            _stageBosses.Clear();
+            _bossMusicPlaying = false;
+            _currentOffers = null;
+            _hud.HideBossHp();
+        }
+
+        /// <summary>Moves the player back to the arena centre only when the stage change stranded them; Hp is never touched.</summary>
+        void RepositionPlayerIfNeeded()
+        {
+            if (Player == null) return;
+            Vector3 p = Player.transform.position;
+            bool outside = new Vector2(p.x, p.z).magnitude > ArenaRadius - 2f;
+            bool fell = p.y < RiftSurvivors.Visuals.TerrainField.HeightAt(p.x, p.z) - 10f;
+            if (!outside && !fell) return;
+
+            Player.transform.position =
+                new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f);
+            Player.Launch(Vector3.zero);
+        }
+
+        void PlayBiomeMusic()
+        {
+            if (_audio == null) return;
+            _audio.PlayMusic(_terrain != null && _terrain.Biome == BiomeId.Desert ? "bgm_desert" : "bgm_forest");
+        }
+
+        /// <summary>Boss track while a Golem is alive, biome track otherwise (one bool guards the swaps).</summary>
+        void UpdateBossMusic()
+        {
+            if (Current != State.Playing || _audio == null) return;
+            bool golemAlive = false;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                Enemy enemy = _enemies[i];
+                if (enemy == null || enemy.Kind != EnemyKind.Golem) continue;
+                golemAlive = true;
+                break;
+            }
+            if (golemAlive == _bossMusicPlaying) return;
+            _bossMusicPlaying = golemAlive;
+            if (golemAlive) _audio.PlayMusic("bgm_boss");
+            else PlayBiomeMusic();
         }
 
         // ---------------------------------------------------------- powerups
@@ -1732,7 +2047,11 @@ namespace RiftSurvivors.Gameplay
                     _baseMoveSpeed = -1f;
                     Player?.RecomputeStats();
                     break;
+                default:
+                    return;
             }
+            // RecomputeStats rebuilds from the source stats, so layer the run tomes back on.
+            if (Player != null) _weaponRunner?.ApplyTomes(Player.Stats);
         }
 
         /// <summary>Closest safe stand-in for invulnerability: heal, hop away and clear nearby enemy shots.</summary>
@@ -1805,10 +2124,12 @@ namespace RiftSurvivors.Gameplay
 
             _hud.SetCurrency(_gold, SilverTotal);
             _hud.SetChestCost(ChestCost(_chestsOpened));
+            if (Player.Stats != null) _hud.SetSpeed(Player.CurrentSpeed, Player.Stats.MoveSpeed);
             FeedPowerups();
             RefreshLoadout();
             FeedMinimap();
             FeedBossHp();
+            UpdateBossMusic();
         }
 
         void FeedMinimap()
@@ -1933,6 +2254,95 @@ namespace RiftSurvivors.Gameplay
             }
             _cursorLocked = wantLock;
             _cursorInitialized = true;
+        }
+
+        // ------------------------------------------------------- menu stage
+
+        /// <summary>Shows the lit character turntable the menu camera orbits around.</summary>
+        void ShowMenuStage()
+        {
+            if (_menuStageRoot == null) BuildMenuStage();
+            if (_menuStageRoot != null) _menuStageRoot.gameObject.SetActive(true);
+            RefreshMenuCharacter();
+        }
+
+        void HideMenuStage()
+        {
+            if (_menuStageRoot != null) _menuStageRoot.gameObject.SetActive(false);
+        }
+
+        void BuildMenuStage()
+        {
+            var rootGo = new GameObject("MenuStage");
+            rootGo.transform.SetParent(transform, false);
+            rootGo.transform.position = new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f), 0f);
+            _menuStageRoot = rootGo.transform;
+
+            GameObject pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pedestal.name = "Pedestal";
+            pedestal.transform.SetParent(_menuStageRoot, false);
+            pedestal.transform.localPosition = new Vector3(0f, 0.25f, 0f);
+            pedestal.transform.localScale = new Vector3(2.4f, 0.25f, 2.4f);
+            Destroy(pedestal.GetComponent<Collider>());
+            pedestal.GetComponent<MeshRenderer>().sharedMaterial = PrimitiveFactory.Material(Palette.Cyan, 0.9f);
+
+            GameObject lightGo = new GameObject("StageLight");
+            lightGo.transform.SetParent(_menuStageRoot, false);
+            lightGo.transform.localPosition = new Vector3(0f, 4f, -2.5f);
+            var stageLight = lightGo.AddComponent<Light>();
+            stageLight.type = LightType.Point;
+            stageLight.color = new Color(0.7f, 0.9f, 1f);
+            stageLight.intensity = 3f;
+            stageLight.range = 14f;
+
+            var turntableGo = new GameObject("Turntable");
+            turntableGo.transform.SetParent(_menuStageRoot, false);
+            turntableGo.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+            _menuTurntable = turntableGo.transform;
+        }
+
+        void TickMenuStage()
+        {
+            if (_menuTurntable != null)
+                _menuTurntable.Rotate(Vector3.up, 24f * Time.unscaledDeltaTime, Space.World);
+            RefreshMenuCharacter();
+        }
+
+        /// <summary>Rebuilds the turntable model when the selected character row changes.</summary>
+        void RefreshMenuCharacter()
+        {
+            if (_menuTurntable == null || _menuCharacterIndex == _characterIndex) return;
+            _menuCharacterIndex = _characterIndex;
+            if (_menuCharacter != null) Destroy(_menuCharacter);
+
+            _menuCharacter = ModelLibrary.Spawn(CharacterModelName(_characterIndex), _menuTurntable,
+                Vector3.zero, 1.5f, null);
+            if (_menuCharacter != null) return;
+
+            _menuCharacter = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            _menuCharacter.name = "CharacterFallback";
+            _menuCharacter.transform.SetParent(_menuTurntable, false);
+            _menuCharacter.transform.localPosition = new Vector3(0f, 1f, 0f);
+            Destroy(_menuCharacter.GetComponent<Collider>());
+            _menuCharacter.GetComponent<MeshRenderer>().sharedMaterial = PrimitiveFactory.Material(Palette.Cyan, 1.2f);
+        }
+
+        /// <summary>Maps a character row to the generated model set; the roster is larger, so some share a model.</summary>
+        static string CharacterModelName(int index)
+        {
+            string id = CharacterDatabase.All.Count > 0
+                ? CharacterDatabase.All[Mathf.Clamp(index, 0, CharacterDatabase.All.Count - 1)].Id
+                : "knight";
+            switch (id)
+            {
+                case "ranger": return "char_fox";
+                case "mage": return "char_mage";
+                case "berserker": return "char_brawler";
+                case "ninja": return "char_fox";
+                case "cleric": return "char_climber";
+                case "warlock": return "char_skelly";
+                default: return index % 2 == 0 ? "char_knight" : "char_skelly";
+            }
         }
 
         // --------------------------------------------------------- settings
