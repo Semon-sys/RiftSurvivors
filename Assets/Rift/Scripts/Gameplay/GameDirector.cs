@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using RiftSurvivors.Audio;
 using RiftSurvivors.Content;
 using RiftSurvivors.Core;
+using RiftSurvivors.Gameplay.Weapons;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using RiftSurvivors.UI;
@@ -25,12 +26,14 @@ namespace RiftSurvivors.Gameplay
             Playing,
             LevelUp,
             GameOver,
+            Victory,
             Paused
         }
 
         public static GameDirector I { get; private set; }
 
         public State Current { get; private set; }
+        public bool IsVictory => Current == State.Victory;
         public bool IsSimulating => Current == State.Playing;
         public float ArenaRadius { get; private set; } = 28f;
         public Camera Camera { get; private set; }
@@ -58,6 +61,10 @@ namespace RiftSurvivors.Gameplay
         List<Offer> _currentOffers;
         readonly List<string> _banished = new List<string>();
         readonly Dictionary<string, int> _statPicks = new Dictionary<string, int>();
+        // Charge-shrine stat picks are replayed as a layer by RebuildRunStats instead of being
+        // baked into the player's source stats, so a later pipeline recompute can never lose them.
+        readonly List<string> _shrineStatPicks = new List<string>();
+        bool _grantingShrineReward;
         int _rerolls;
         int _banishes;
         int _characterIndex;
@@ -368,6 +375,7 @@ namespace RiftSurvivors.Gameplay
                     }
                     break;
                 case State.GameOver:
+                case State.Victory:
                     HandleGameOverInput();
                     break;
             }
@@ -704,6 +712,9 @@ namespace RiftSurvivors.Gameplay
                 weapon.Timer -= dt;
                 if (weapon.Timer > 0f) continue;
                 weapon.Timer = weapon.Cooldown / rate;
+
+                if (_weaponRunner != null && _weaponRunner.TryFire(weapon, BuildWeaponContext(weapon))) continue;
+
                 switch (weapon.Def.Archetype)
                 {
                     case WeaponArchetype.Bolt: FireBolt(weapon); break;
@@ -713,6 +724,105 @@ namespace RiftSurvivors.Gameplay
                     case WeaponArchetype.Burst: FireBurst(weapon); break;
                     case WeaponArchetype.Aura: FireAura(weapon); break;
                 }
+            }
+        }
+
+        WeaponFireContext BuildWeaponContext(WeaponInstance weapon)
+        {
+            Vector3 origin = Player.transform.position + Vector3.up * 0.9f;
+            Enemy nearest = FindNearestEnemy(Player.transform.position, 40f);
+            var snapshot = new List<Enemy>(_enemies);
+            var positions = new List<Vector3>(snapshot.Count);
+            for (int i = 0; i < snapshot.Count; i++)
+                positions.Add(snapshot[i] != null ? snapshot[i].transform.position + Vector3.up * snapshot[i].Radius : origin);
+
+            return new WeaponFireContext
+            {
+                Origin = origin,
+                AimDirection = Player.Model.forward,
+                NearestEnemyPosition = nearest != null ? nearest.transform.position : origin + Player.Model.forward * 5f,
+                HasTarget = nearest != null,
+                EnemyPositions = positions,
+                Damage = weapon.Damage,
+                Cooldown = weapon.Cooldown,
+                ProjectileCount = Player.Stats.Projectiles,
+                Area = 2.8f + weapon.Level * 0.12f,
+                Size = Player.Stats.ProjectileSize,
+                CritChance = Player.Stats.CritChance,
+                Pierce = Player.Stats.Pierce + weapon.Def.PierceCount,
+                Bounce = weapon.Def.BounceCount,
+                ChainCount = weapon.Def.ChainCount,
+                PullStrength = weapon.Def.PullStrength,
+                Color = weapon.Def.Color,
+                Level = weapon.Level,
+                WeaponId = weapon.Def.Id,
+                Behavior = weapon.Def.Behavior,
+                Time = Time.time,
+                SpawnProjectile = (pos, dir, options) => SpawnHandlerProjectile(pos, dir, options),
+                DamageArea = (pos, radius, damage) => DamageEnemiesInRadius(pos, radius, damage),
+                DamageEnemy = (index, damage, dir) =>
+                {
+                    if (index < 0 || index >= snapshot.Count || snapshot[index] == null) return;
+                    DamageEnemy(snapshot[index], damage, dir, false);
+                },
+                SpawnVisual = (kind, pos, dir, scale) => SpawnWeaponVisual(kind, pos, dir, scale, weapon.Def.Color),
+                PullEnemies = (pos, radius, strength) => PullEnemiesToward(pos, radius, strength)
+            };
+        }
+
+        void SpawnHandlerProjectile(Vector3 pos, Vector3 dir, ProjectileOptions options)
+        {
+            bool crit = Random.value < options.CritChance;
+            float speed = Mathf.Max(1f, options.Speed);
+            float damage = options.Damage * (crit ? 3f : 1f);
+            SpawnProjectile(pos, dir.normalized * speed, damage, options.Pierce, options.Homing, crit,
+                Mathf.Max(0.25f, options.Size), options.Color);
+        }
+
+        void DamageEnemiesInRadius(Vector3 pos, float radius, float damage)
+        {
+            for (int e = _enemies.Count - 1; e >= 0; e--)
+            {
+                Enemy enemy = _enemies[e];
+                if (enemy == null) continue;
+                Vector3 to = enemy.transform.position - pos;
+                to.y = 0f;
+                float reach = radius + enemy.Radius;
+                if (to.sqrMagnitude > reach * reach) continue;
+                DamageEnemy(enemy, damage, to.normalized, false);
+            }
+        }
+
+        void PullEnemiesToward(Vector3 pos, float radius, float strength)
+        {
+            for (int e = 0; e < _enemies.Count; e++)
+            {
+                Enemy enemy = _enemies[e];
+                if (enemy == null) continue;
+                Vector3 to = pos - enemy.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > radius * radius) continue;
+                Rigidbody body = enemy.GetComponent<Rigidbody>();
+                if (body != null && !body.isKinematic) body.AddForce(to.normalized * strength, ForceMode.VelocityChange);
+            }
+        }
+
+        void SpawnWeaponVisual(WeaponVisualKind kind, Vector3 pos, Vector3 dir, float scale, Color color)
+        {
+            float size = Mathf.Max(0.5f, scale);
+            switch (kind)
+            {
+                case WeaponVisualKind.Slash:
+                    CombatFx.SpawnArc(pos, dir.sqrMagnitude > 0.01f ? dir : Vector3.forward, 2.5f * size, color);
+                    break;
+                case WeaponVisualKind.Nova:
+                case WeaponVisualKind.FrostRing:
+                case WeaponVisualKind.ShieldBurst:
+                    CombatFx.SpawnNova(pos, 2.5f * size, color);
+                    break;
+                default:
+                    CombatFx.SpawnImpact(pos, color, size);
+                    break;
             }
         }
 
@@ -1047,15 +1157,18 @@ namespace RiftSurvivors.Gameplay
         /// <summary>Final stage boss cleared: reuse the end-of-run overlay for the victory summary.</summary>
         void TriggerVictory()
         {
-            if (Current == State.GameOver) return;
+            if (Current == State.GameOver || Current == State.Victory) return;
             Debug.Log("VICTORY: every stage cleared (tier " + (_timeline != null ? _timeline.Tier : _tier) + ").");
             EndRun(true);
         }
 
+        /// <summary>Terminal state for an outcome: Victory when the run was cleared, GameOver on death.</summary>
+        public static State OutcomeState(bool victory) => victory ? State.Victory : State.GameOver;
+
         void EndRun(bool victory)
         {
-            if (Current == State.GameOver) return;
-            Current = State.GameOver;
+            if (Current == State.GameOver || Current == State.Victory) return;
+            Current = OutcomeState(victory);
             Time.timeScale = 1f;
             _hud.HideBossHp();
             _hud.HideOffers();
@@ -1366,7 +1479,17 @@ namespace RiftSurvivors.Gameplay
 
         public void GrantShrineReward(Vector3 pos)
         {
-            GrantChest();
+            // Charge-shrine stat rolls are tracked as a replayed layer, not baked into the
+            // player's source stats, so every later rebuild re-applies them.
+            _grantingShrineReward = true;
+            try
+            {
+                GrantChest();
+            }
+            finally
+            {
+                _grantingShrineReward = false;
+            }
             Player?.Heal(1);
             CombatFx.SpawnNova(pos, 4f, Palette.Magenta);
             PlayAudio("levelup", 0.8f);
@@ -1493,9 +1616,7 @@ namespace RiftSurvivors.Gameplay
                     statsChanged = true;
                     break;
                 case OfferType.Stat:
-                    Player.AddStatUpgrade(offer.Id);
-                    _statPicks.TryGetValue(offer.Id, out int picks);
-                    _statPicks[offer.Id] = picks + 1;
+                    ApplyStatPick(offer.Id, _grantingShrineReward);
                     statsChanged = true;
                     break;
                 case OfferType.Tome:
@@ -1517,12 +1638,7 @@ namespace RiftSurvivors.Gameplay
                     }
                     break;
             }
-            if (statsChanged)
-            {
-                // Rebuild from the source stats, then layer the in-run tomes on once.
-                Player.RecomputeStats();
-                _weaponRunner?.ApplyTomes(Player.Stats);
-            }
+            if (statsChanged) RebuildRunStats();
             _hud.SetWeapons(Player.Weapons);
             _hud.SetHp(Player.Hp, Player.MaxHp);
             RefreshLoadout();
@@ -1535,10 +1651,62 @@ namespace RiftSurvivors.Gameplay
         bool ApplyTomeFallback()
         {
             if (Player == null) return false;
-            Player.AddStatUpgrade("damage");
-            _statPicks.TryGetValue("damage", out int picks);
-            _statPicks["damage"] = picks + 1;
+            ApplyStatPick("damage", false);
             return true;
+        }
+
+        /// <summary>
+        /// Records one stat pick. Charge-shrine picks are replayed by
+        /// <see cref="RebuildRunStats"/> as a layer; every other pick lands in the
+        /// pipeline's source stats, where it survives later recomputes.
+        /// </summary>
+        void ApplyStatPick(string id, bool fromShrine)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            _statPicks.TryGetValue(id, out int picks);
+            _statPicks[id] = picks + 1;
+            if (fromShrine) _shrineStatPicks.Add(id);
+            else Player?.AddStatUpgrade(id);
+        }
+
+        /// <summary>
+        /// The single stat rebuild after a pickup: pipeline (base + character + meta tome
+        /// upgrades + equipped items), then active in-run tome levels, then the accumulated
+        /// charge-shrine stat picks. Transient powerup overrides are re-applied last.
+        /// </summary>
+        public void RebuildRunStats()
+        {
+            if (Player == null) return;
+            Player.RecomputeStats();
+            ApplyRunStatLayers(Player.Stats, _weaponRunner != null ? _weaponRunner.Tomes : null, _shrineStatPicks);
+
+            if (IsPowerupActive(PowerupType.Magnet) && _baseMagnet > 0f)
+                Player.Stats.Magnet = _baseMagnet * 3f;
+            if (IsPowerupActive(PowerupType.SpeedBoost) && _baseMoveSpeed > 0f)
+                Player.Stats.MoveSpeed = _baseMoveSpeed * 1.35f;
+        }
+
+        /// <summary>
+        /// Layers run-only bonuses onto an already-pipelined stat block: in-run tomes first,
+        /// then charge-shrine picks. Pure, so EditMode tests can pin the aggregation.
+        /// </summary>
+        public static PlayerStats ApplyRunStatLayers(PlayerStats stats, IReadOnlyList<TomeInstance> tomes,
+            IReadOnlyList<string> shrineStatPicks)
+        {
+            if (stats == null) return null;
+            if (tomes != null)
+            {
+                for (int i = 0; i < tomes.Count; i++)
+                {
+                    TomeInstance tome = tomes[i];
+                    if (tome?.Def != null) tome.Def.Apply(stats, tome.Level);
+                }
+            }
+            if (shrineStatPicks != null)
+            {
+                for (int i = 0; i < shrineStatPicks.Count; i++) stats.Apply(shrineStatPicks[i]);
+            }
+            return stats;
         }
 
         void RefreshLoadout()
@@ -1620,6 +1788,8 @@ namespace RiftSurvivors.Gameplay
             _timeline = null;
             _difficulty = 0f;
             _gold = 0;
+            _shrineStatPicks.Clear();
+            _grantingShrineReward = false;
             _powerupTimers.Clear();
             _powerupStatuses.Clear();
             _baseMagnet = -1f;
@@ -1886,6 +2056,10 @@ namespace RiftSurvivors.Gameplay
                 return;
             }
 
+            // Capture the full loadout before the stage world is torn down, then put it back
+            // afterwards so a stage swap can never shed progression.
+            StageSnapshot snapshot = CaptureStageSnapshot();
+
             _questTracker?.OnStageCleared(_timeline.StageIndex + 1);
 
             ClearStageWorld();
@@ -1894,12 +2068,57 @@ namespace RiftSurvivors.Gameplay
 
             SpawnRunWorld();
             RepositionPlayerIfNeeded();
+            RestoreStageSnapshot(snapshot);
 
             _hud.SetStageTimer(StageTimeline.StageSeconds, false);
             _hud.SetStageInfo(StageName(), _tier);
             PlayBiomeMusic();
             PlayAudio("sfx_portal_activate", 0.9f);
             Juice.AddShake(0.3f);
+        }
+
+        /// <summary>Snapshots everything a stage swap must carry over (see <see cref="StageSnapshot"/>).</summary>
+        StageSnapshot CaptureStageSnapshot()
+        {
+            // Sanctuary Beacon is an item today: there is no extra-shrine counter to carry yet.
+            return StageSnapshot.Capture(
+                _xp != null ? _xp.Level : 1,
+                _gold,
+                _thirdPerson != null && _thirdPerson.Target != null,
+                0,
+                Player != null ? Player.Weapons : null,
+                _weaponRunner != null ? _weaponRunner.Tomes : null,
+                Player != null ? Player.Items : null,
+                _shrineStatPicks);
+        }
+
+        /// <summary>
+        /// Re-applies the snapshot after the new stage spawned. The player object survives the
+        /// swap, so this normally writes identical data back; it makes the preservation contract
+        /// explicit and repairs anything a teardown did clear.
+        /// </summary>
+        void RestoreStageSnapshot(StageSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+
+            _gold = snapshot.Gold;
+            if (_thirdPerson != null)
+                _thirdPerson.Target = snapshot.CameraTargetPresent ? Player : null;
+            if (_xp != null && _xp.Level != snapshot.Level)
+                Debug.LogWarning("Stage advance changed level " + snapshot.Level + " -> " + _xp.Level);
+
+            if (Player != null)
+            {
+                if (!snapshot.WeaponsMatch(Player.Weapons)) snapshot.RestoreWeapons(Player.Weapons);
+                if (!snapshot.ItemsMatch(Player.Items)) snapshot.RestoreItems(Player.Items);
+            }
+            if (_weaponRunner != null)
+            {
+                if (!snapshot.WeaponsMatch(_weaponRunner.Weapons)) snapshot.RestoreWeapons(_weaponRunner.Weapons);
+                if (!snapshot.TomesMatch(_weaponRunner.Tomes)) snapshot.RestoreTomes(_weaponRunner.Tomes);
+            }
+            snapshot.RestoreShrineStatPicks(_shrineStatPicks);
+            RebuildRunStats();
         }
 
         /// <summary>Tears down one stage's world (interactables, enemies, shots, pickups) but keeps the player.</summary>
@@ -2041,17 +2260,15 @@ namespace RiftSurvivors.Gameplay
             {
                 case PowerupType.Magnet:
                     _baseMagnet = -1f;
-                    Player?.RecomputeStats();
                     break;
                 case PowerupType.SpeedBoost:
                     _baseMoveSpeed = -1f;
-                    Player?.RecomputeStats();
                     break;
                 default:
                     return;
             }
-            // RecomputeStats rebuilds from the source stats, so layer the run tomes back on.
-            if (Player != null) _weaponRunner?.ApplyTomes(Player.Stats);
+            // The rebuild restores the pipeline block and layers tomes/shrine picks back on.
+            RebuildRunStats();
         }
 
         /// <summary>Closest safe stand-in for invulnerability: heal, hop away and clear nearby enemy shots.</summary>
@@ -2393,6 +2610,160 @@ namespace RiftSurvivors.Gameplay
             };
             _enemyBulletMat.color = color;
             _enemyBulletMat.SetColor("_EmissionColor", color * 2.2f);
+        }
+    }
+
+    /// <summary>
+    /// Everything one stage swap must carry over: level, gold, camera target, extra shrines,
+    /// weapons, tomes, items and charge-shrine stat picks. Pure bookkeeping, so the
+    /// preservation contract is EditMode-testable without a running scene.
+    /// </summary>
+    public sealed class StageSnapshot
+    {
+        public int Level;
+        public int Gold;
+        public bool CameraTargetPresent;
+        public int ExtraShrines;
+
+        public readonly Dictionary<string, int> Weapons = new Dictionary<string, int>();
+        public readonly Dictionary<string, int> Tomes = new Dictionary<string, int>();
+        public readonly List<string> Items = new List<string>();
+        public readonly List<string> ShrineStatPicks = new List<string>();
+
+        public static StageSnapshot Capture(int level, int gold, bool cameraTargetPresent, int extraShrines,
+            IEnumerable<WeaponInstance> weapons, IEnumerable<TomeInstance> tomes, IEnumerable<ItemDefinition> items,
+            IEnumerable<string> shrineStatPicks)
+        {
+            var snapshot = new StageSnapshot
+            {
+                Level = level,
+                Gold = gold,
+                CameraTargetPresent = cameraTargetPresent,
+                ExtraShrines = extraShrines
+            };
+
+            if (weapons != null)
+                foreach (WeaponInstance weapon in weapons)
+                    if (weapon?.Def != null) snapshot.Weapons[weapon.Def.Id] = weapon.Level;
+
+            if (tomes != null)
+                foreach (TomeInstance tome in tomes)
+                    if (tome?.Def != null) snapshot.Tomes[tome.Def.Id] = tome.Level;
+
+            if (items != null)
+                foreach (ItemDefinition item in items)
+                    if (item != null) snapshot.Items.Add(item.Id);
+
+            if (shrineStatPicks != null) snapshot.ShrineStatPicks.AddRange(shrineStatPicks);
+            return snapshot;
+        }
+
+        public void RestoreWeapons(List<WeaponInstance> target)
+        {
+            if (target == null) return;
+            target.Clear();
+            foreach (KeyValuePair<string, int> pair in Weapons)
+            {
+                WeaponDefinition definition = WeaponDatabase.Get(pair.Key);
+                if (definition == null) continue;
+                var weapon = new WeaponInstance(definition);
+                for (int level = 1; level < pair.Value; level++) weapon.LevelUp();
+                target.Add(weapon);
+            }
+        }
+
+        public void RestoreTomes(List<TomeInstance> target)
+        {
+            if (target == null) return;
+            target.Clear();
+            foreach (KeyValuePair<string, int> pair in Tomes)
+            {
+                InRunTomeDefinition definition = TomeDatabase.Get(pair.Key);
+                if (definition != null) target.Add(new TomeInstance { Def = definition, Level = pair.Value });
+            }
+        }
+
+        public void RestoreItems(List<ItemDefinition> target)
+        {
+            if (target == null) return;
+            target.Clear();
+            foreach (string id in Items)
+            {
+                ItemDefinition definition = ItemDatabase.Get(id);
+                if (definition != null) target.Add(definition);
+            }
+        }
+
+        public void RestoreShrineStatPicks(List<string> target)
+        {
+            if (target == null) return;
+            target.Clear();
+            target.AddRange(ShrineStatPicks);
+        }
+
+        /// <summary>True when the live weapon list already matches the snapshot.</summary>
+        public bool WeaponsMatch(List<WeaponInstance> current)
+        {
+            if (current == null || current.Count != Weapons.Count) return false;
+            for (int i = 0; i < current.Count; i++)
+            {
+                WeaponInstance weapon = current[i];
+                if (weapon?.Def == null) return false;
+                if (!Weapons.TryGetValue(weapon.Def.Id, out int level) || level != weapon.Level) return false;
+            }
+            return true;
+        }
+
+        /// <summary>True when the live tome list already matches the snapshot.</summary>
+        public bool TomesMatch(List<TomeInstance> current)
+        {
+            if (current == null || current.Count != Tomes.Count) return false;
+            for (int i = 0; i < current.Count; i++)
+            {
+                TomeInstance tome = current[i];
+                if (tome?.Def == null) return false;
+                if (!Tomes.TryGetValue(tome.Def.Id, out int level) || level != tome.Level) return false;
+            }
+            return true;
+        }
+
+        /// <summary>True when the live item list already matches the snapshot.</summary>
+        public bool ItemsMatch(List<ItemDefinition> current)
+        {
+            if (current == null || current.Count != Items.Count) return false;
+            for (int i = 0; i < current.Count; i++)
+                if (current[i] == null || current[i].Id != Items[i]) return false;
+            return true;
+        }
+
+        /// <summary>True when both snapshots carry the same loadout.</summary>
+        public bool Matches(StageSnapshot other)
+        {
+            if (other == null) return false;
+            return Level == other.Level
+                   && Gold == other.Gold
+                   && CameraTargetPresent == other.CameraTargetPresent
+                   && ExtraShrines == other.ExtraShrines
+                   && SameCounts(Weapons, other.Weapons)
+                   && SameCounts(Tomes, other.Tomes)
+                   && SameList(Items, other.Items)
+                   && SameList(ShrineStatPicks, other.ShrineStatPicks);
+        }
+
+        static bool SameCounts(Dictionary<string, int> a, Dictionary<string, int> b)
+        {
+            if (a.Count != b.Count) return false;
+            foreach (KeyValuePair<string, int> pair in a)
+                if (!b.TryGetValue(pair.Key, out int value) || value != pair.Value) return false;
+            return true;
+        }
+
+        static bool SameList(List<string> a, List<string> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (a[i] != b[i]) return false;
+            return true;
         }
     }
 }

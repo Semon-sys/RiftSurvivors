@@ -39,6 +39,8 @@ namespace RiftSurvivors.World
             ItemDefinition item = player.Items[player.Items.Count - 1];
             MarkConsumed();
             player.AddItem(item);
+            // AddItem recomputes the pipeline, dropping the run-only layers: rebuild them.
+            GameDirector.I?.RebuildRunStats();
             ItemDuplicated?.Invoke(item);
             Play("levelup", 0.7f);
             gameObject.SetActive(false);

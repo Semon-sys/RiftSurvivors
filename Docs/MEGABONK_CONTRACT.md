@@ -108,3 +108,10 @@ No worker may edit another worker's files. Nothing outside a worker's scope may 
 - **Quests**: `QuestTracker` hooks `OnEnemyKilled()`, `OnShrineCharged()`, `OnChestOpened()`, `OnLevelReached(int)`, `OnBossCurseActivated()`, `OnStageCleared(int)`, `OnOvertimeSeconds(float)`.
 - **Greed Shrine pays GOLD**: `static event System.Action<int> GoldRequested;` (SilverRequested kept for compatibility).
 - **Canonical model folder**: `Assets/Rift/Resources/Art/Models/`; the duplicate mirror `Assets/Rift/Art/Models/` is removed and `generate_models.py` updated.
+
+## Pass 3 Addendum (locked)
+
+- **Single stat rebuild path**: `public void GameDirector.RebuildRunStats()` aggregates base character stats + meta tome upgrades + equipped items + active in-run tome levels + charge-shrine stat picks, in that order, and is the ONLY way stats are recomputed after a pickup. `ItemStatue`, `DuplicatorStation`, `ChargeShrine`, `Chest`, `ApplyOffer` and the next-stage rebuild must call it (never `Player.RecomputeStats()` directly).
+- **Weapon dispatch**: `WeaponRunner` exposes `public bool HasDedicatedHandler(string behaviorId)` and `public bool HasDedicatedHandler(WeaponBehavior behavior)` backed by a handler registry; all 15 weapons must return true and the legacy archetype fallback must be unreachable for them.
+- **Stage preservation**: advancing stages keeps Level, Weapons, Tomes, Items, Gold, Shrine stats, ThirdPersonCamera target and Sanctuary Beacon extra shrines; the final stage boss sets a Victory state that settles Silver + QuestTracker progress.
+- **Tests**: at least 115 EditMode tests, including `StatueAndDuplicatorPreserveTomeBonuses`, `AllFifteenWeaponBehaviorsHaveDedicatedHandlers`, `NextStageAdvancePreservesFullLoadout`, `MultiWeaponTomeScalingMath`.

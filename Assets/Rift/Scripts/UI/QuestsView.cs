@@ -31,7 +31,7 @@ namespace RiftSurvivors.UI
             public int Reward;
         }
 
-        const int RowsPerColumn = 10;
+        const int RowsPerColumn = 15;
 
         readonly List<QuestRow> _rows = new List<QuestRow>();
         GameObject _root;
