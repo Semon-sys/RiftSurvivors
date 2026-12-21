@@ -1,0 +1,96 @@
+# LoL x Megabonk Fusion Contract (locked)
+
+Baseline: `81f3a64` - 116/116 EditMode tests, Megabonk parity locked.
+Originality: 100% original names, models, VFX and synthesized audio. No League of Legends
+names, assets or exact numbers are copied - only the general MOBA genre structure.
+
+## Keybinds (no conflicts)
+
+| Input | Action |
+|---|---|
+| WASD, Space, Shift/Ctrl | existing 3D movement |
+| E | world interactables (shrines, chests, portal) |
+| Tab | map / stats |
+| **Q** | Ability 1 |
+| **Right Mouse / C** | Ability 2 |
+| **R** | Ultimate - locked until Lv 6, ranks at Lv 11 and Lv 16, only in State.Playing |
+| **F** | Summoner Spell 1 |
+| **V** | Summoner Spell 2 |
+
+## Data contracts
+
+```csharp
+public enum ChampionKitId { IronExecutioner, PrismArcanist, BountyGunner, ShadowBlade }
+
+public enum SummonerSpellId { Blink, Phantom, Smite, Scorch, Bulwark, Enfeeble }
+
+public enum KeystoneId { Warlord, SoulHarvest, TempoSurge, StormProc, Windrunner, VanguardStrike }
+
+public enum AbilitySlot { Primary, Secondary, Ultimate }
+```
+
+Enemy status (fields added to `Enemy`, all float timers default 0):
+`BleedStacks(int)`, `LumenMarked(bool)`, `RootTimer`, `SlowFactor` (1 = normal),
+`EnfeebledTimer`, `ScorchTimer`, `AirborneTimer`.
+
+Ability haste formula (single source of truth, pure + testable):
+```csharp
+public static float EffectiveCooldown(float baseCooldown, float abilityHaste)
+    => baseCooldown * (100f / (100f + Mathf.Max(0f, abilityHaste)));
+```
+
+## Module contracts
+
+```csharp
+// Gameplay/Abilities/AbilityRunner.cs
+public sealed class AbilityRunner : MonoBehaviour
+{
+    public ChampionKitDefinition Kit { get; }
+    public float AbilityHaste;
+    public float CooldownOf(AbilitySlot slot);
+    public bool TryCast(AbilitySlot slot);       // false when on cooldown / locked / no target
+    public void Tick(float dt);
+    public event System.Action<AbilitySlot, float> CooldownChanged; // slot, remaining
+}
+
+// Gameplay/Abilities/SummonerRunner.cs
+public sealed class SummonerRunner : MonoBehaviour
+{
+    public SummonerSpellId Spell1 { get; set; }
+    public SummonerSpellId Spell2 { get; set; }
+    public bool TryCast(int index);              // 0 = F, 1 = V
+}
+
+// Gameplay/Abilities/KeystoneEngine.cs
+public sealed class KeystoneEngine : MonoBehaviour
+{
+    public KeystoneId Keystone { get; set; }
+    public void OnHit(Enemy enemy, float damage, bool crit);
+    public void OnKill(Enemy enemy);
+    public void Tick(float dt);
+}
+
+// UI/AbilityBarView.cs
+public void Refresh(ChampionKitDefinition kit, float[] remaining, float[] totals,
+                    SummonerSpellId spell1, SummonerSpellId spell2, int level);
+```
+
+`GameDirector` owns the three runners on the player, feeds them `RebuildRunStats()` values
+(ability haste from tomes/items), routes input, and passes their events to `AbilityBarView`.
+
+## Rarity / progression notes
+
+- Ultimate ranks unlock at levels 6, 11, 16 (rank 1-3).
+- Ability damage scales with `Player.Stats.Damage` and the champion kit's per-rank numbers.
+- Keystones trigger from the existing `DamageEnemy` / `OnEnemyKilled` paths.
+
+## Ownership map (Phase 1)
+
+| Worker | Exclusive scope |
+|---|---|
+| swarm-champion-kits | `Content/ChampionKitDefinition.cs`, `Gameplay/Abilities/**` (AbilityRunner, kit handlers, VFX) |
+| swarm-summoner-keystones | `Content/SummonerSpellDefinition.cs`, `Content/KeystoneDefinition.cs`, `Gameplay/Abilities/SummonerRunner.cs`, `Gameplay/Abilities/KeystoneEngine.cs` |
+| swarm-ability-ui | `UI/AbilityBarView.cs`, `UI/HudTypes.Ability.cs` (new), `UI/CharacterSelectView.cs` (kit display) |
+
+No worker edits another's files. `GameDirector.cs`, `PlayerController.cs`, `Enemy.cs` and `Hud.cs`
+belong to the Orchestrator for integration after the workers land.

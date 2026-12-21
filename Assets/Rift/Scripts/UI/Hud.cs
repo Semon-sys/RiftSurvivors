@@ -102,6 +102,7 @@ namespace RiftSurvivors.UI
             _gameHud.Build(_hudRoot, _font);
             _minimap = new MinimapView();
             _minimap.Build(_hudRoot, _font);
+            _abilityBar = new AbilityBarView(root, _font);
 
             // Menu screens.
             _mainMenu = new MainMenuView();
@@ -274,8 +275,16 @@ namespace RiftSurvivors.UI
 
         // ------------------------------------------------------------- loop
 
+        AbilityBarView _abilityBar;
+
+        public void SetAbilityBar(AbilityBarData data)
+        {
+            if (_abilityBar != null) _abilityBar.Refresh(data);
+        }
+
         void Update()
         {
+            _abilityBar?.Tick();
             _mainMenu.Tick();
             _characters.Tick();
             _gameHud.Tick();

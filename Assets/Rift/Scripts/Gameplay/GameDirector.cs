@@ -3,6 +3,7 @@ using RiftSurvivors.Audio;
 using RiftSurvivors.Content;
 using RiftSurvivors.Core;
 using RiftSurvivors.Gameplay.Weapons;
+using RiftSurvivors.Gameplay.Abilities;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using RiftSurvivors.UI;
@@ -101,6 +102,9 @@ namespace RiftSurvivors.Gameplay
         float _difficulty;
         StageTimeline _timeline;
         WeaponRunner _weaponRunner;
+        AbilityRunner _abilityRunner;
+        SummonerRunner _summonerRunner;
+        KeystoneEngine _keystoneEngine;
         Transform _worldRoot;
         ThirdPersonCamera _thirdPerson;
         bool _worldEventsSubscribed;
@@ -325,6 +329,14 @@ namespace RiftSurvivors.Gameplay
             WeaponDefinition startingWeapon = WeaponDatabase.Get(_startingWeaponId) ?? WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)];
             Player.AddWeapon(startingWeapon);
             _weaponRunner.AddWeapon(startingWeapon);
+
+            _abilityRunner = Player.gameObject.AddComponent<AbilityRunner>();
+            _abilityRunner.SetKit(ChampionKitDatabase.ForCharacter(Player.Character.Id));
+            _abilityRunner.AbilityResolved += OnAbilityResolved;
+            _summonerRunner = Player.gameObject.AddComponent<SummonerRunner>();
+            _summonerRunner.SpellCast += OnSpellCast;
+            _keystoneEngine = Player.gameObject.AddComponent<KeystoneEngine>();
+            _keystoneEngine.Keystone = (KeystoneId)_runState.NextInt(6);
 
             SpawnRunWorld();
             ApplyCameraSettings();
@@ -695,6 +707,7 @@ namespace RiftSurvivors.Gameplay
             TickContact();
             TickProjectiles(dt);
             TickOrbs(dt);
+            TickAbilities(dt);
             FeedHud(dt);
 
             if (_xp.PendingLevelUps > 0 && Current == State.Playing) BeginLevelUp();
@@ -952,6 +965,7 @@ namespace RiftSurvivors.Gameplay
             if (enemy == null) return;
             Vector3 pos = enemy.transform.position;
             float radius = enemy.Radius;
+            _keystoneEngine?.OnHit(enemy, damage, crit);
             bool killed = enemy.TakeDamage(damage, direction, crit);
             if (GameSettings.DamageNumbers)
                 _damageNumbers?.Show(pos + Vector3.up * (radius + 0.6f), Mathf.RoundToInt(damage), crit);
@@ -971,7 +985,11 @@ namespace RiftSurvivors.Gameplay
                     }
                 }
             }
-            if (killed) Juice.AddHitStop(0.03f);
+            if (killed)
+            {
+                _keystoneEngine?.OnKill(enemy);
+                Juice.AddHitStop(0.03f);
+            }
         }
 
         void SpawnChainBolt(Vector3 from, Vector3 to, Color color)
@@ -1470,6 +1488,109 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
+        // ------------------------------------------------------------ abilities
+
+        void TickAbilities(float dt)
+        {
+            if (_abilityRunner == null || Player == null) return;
+            _abilityRunner.Level = _xp.Level;
+            _abilityRunner.AbilityHaste = Mathf.Max(0f, (Player.Stats.FireRate - 2.2f) * 100f);
+            _abilityRunner.Tick(dt);
+            if (_summonerRunner != null) _summonerRunner.Tick(dt);
+            if (_keystoneEngine != null) _keystoneEngine.Tick(dt);
+
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.qKey.wasPressedThisFrame) _abilityRunner.TryCast(AbilitySlot.Primary);
+                bool secondary = kb.cKey.wasPressedThisFrame || (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame);
+                if (secondary) _abilityRunner.TryCast(AbilitySlot.Secondary);
+                if (kb.rKey.wasPressedThisFrame) _abilityRunner.TryCast(AbilitySlot.Ultimate);
+                if (kb.fKey.wasPressedThisFrame && _summonerRunner != null) _summonerRunner.TryCast(0);
+                if (kb.vKey.wasPressedThisFrame && _summonerRunner != null) _summonerRunner.TryCast(1);
+            }
+
+            _hud.SetAbilityBar(BuildAbilityBarData());
+        }
+
+        AbilityBarData BuildAbilityBarData()
+        {
+            return new AbilityBarData
+            {
+                Primary = SlotStatus("Q", AbilitySlot.Primary),
+                Secondary = SlotStatus("RMB", AbilitySlot.Secondary),
+                Ultimate = SlotStatus("R", AbilitySlot.Ultimate),
+                Spell1 = SpellName(_summonerRunner != null ? _summonerRunner.Spell1 : SummonerSpellId.Blink),
+                Spell2 = SpellName(_summonerRunner != null ? _summonerRunner.Spell2 : SummonerSpellId.Bulwark),
+                Level = _xp.Level
+            };
+        }
+
+        AbilitySlotStatus SlotStatus(string key, AbilitySlot slot)
+        {
+            AbilityDefinition definition = _abilityRunner != null ? _abilityRunner.AbilityOf(slot) : null;
+            return new AbilitySlotStatus
+            {
+                Key = key,
+                Name = definition != null ? definition.Name : "",
+                Remaining = _abilityRunner != null ? _abilityRunner.CooldownOf(slot) : 0f,
+                Total = _abilityRunner != null ? _abilityRunner.TotalCooldownOf(slot) : 1f,
+                Unlocked = _abilityRunner != null && _abilityRunner.IsUnlocked(slot)
+            };
+        }
+
+        static string SpellName(SummonerSpellId id)
+        {
+            SummonerSpellDefinition definition = SummonerSpellDatabase.Get(id);
+            return definition != null ? definition.Name : id.ToString();
+        }
+
+        void OnAbilityResolved(AbilitySlot slot, AbilityCastResult result)
+        {
+            if (result == null || Player == null) return;
+            Vector3 origin = result.Origin;
+            float radius = Mathf.Max(0.5f, result.Radius);
+            for (int e = _enemies.Count - 1; e >= 0; e--)
+            {
+                Enemy enemy = _enemies[e];
+                if (enemy == null) continue;
+                Vector3 to = enemy.transform.position - origin;
+                to.y = 0f;
+                float reach = radius + enemy.Radius;
+                if (to.sqrMagnitude > reach * reach) continue;
+                DamageEnemy(enemy, Mathf.Max(1f, result.Damage), to.normalized, false);
+            }
+        }
+
+        void OnSpellCast(SummonerSpellId spell, Vector3 origin)
+        {
+            if (Player == null) return;
+            switch (spell)
+            {
+                case SummonerSpellId.Blink:
+                    Vector3 direction = _summonerRunner != null ? _summonerRunner.AimDirection : Player.Model.forward;
+                    Player.Launch(Vector3.up * 4f + direction.normalized * 10f);
+                    break;
+                case SummonerSpellId.Phantom:
+                    Player.Heal(1);
+                    break;
+                case SummonerSpellId.Smite:
+                    Enemy nearest = FindNearestEnemy(origin, 14f);
+                    if (nearest != null) DamageEnemy(nearest, Player.Stats.Damage * 8f, Vector3.forward, true);
+                    break;
+                case SummonerSpellId.Scorch:
+                    DamageEnemiesInRadius(origin, 4.5f, Player.Stats.Damage * 3f);
+                    break;
+                case SummonerSpellId.Bulwark:
+                    Player.Heal(2);
+                    break;
+                case SummonerSpellId.Enfeeble:
+                    DamageEnemiesInRadius(origin, 6f, Player.Stats.Damage * 1.5f);
+                    break;
+            }
+            CombatFx.SpawnNova(origin, 3f, Palette.Violet);
+        }
+
         void GrantChest()
         {
             OfferContext ctx = BuildOfferContext();
@@ -1785,6 +1906,9 @@ namespace RiftSurvivors.Gameplay
             }
             _currentOffers = null;
             _weaponRunner = null;
+            _abilityRunner = null;
+            _summonerRunner = null;
+            _keystoneEngine = null;
             _timeline = null;
             _difficulty = 0f;
             _gold = 0;

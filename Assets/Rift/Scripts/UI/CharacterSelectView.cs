@@ -32,6 +32,7 @@ namespace RiftSurvivors.UI
         Font _font;
         Text _details;
         Text _weapon;
+        Text _kit;
         Text _count;
         Text _biomeRow;
         Text _tierRow;
@@ -70,22 +71,26 @@ namespace RiftSurvivors.UI
             _details = MakeTextAt(_root.transform, "CharDetails", "", 26, Color.white, TextAnchor.UpperLeft,
                 font, new Vector2(0.5f, 0.5f), new Vector2(250, 130), new Vector2(620, 320));
 
+            // Champion kit block under the details: passive and Q / RMB / R names + short descriptions.
+            _kit = MakeTextAt(_root.transform, "CharKit", "", 18, Palette.A(Palette.Violet, 0.95f), TextAnchor.UpperLeft,
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -118), new Vector2(620, 168));
+
             _weapon = MakeTextAt(_root.transform, "CharWeapon", "", 28, Palette.Lime, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, -100), new Vector2(700, 40));
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -226), new Vector2(700, 40));
 
             // Biome and tier selectors: click cycles, Tab focuses, left/right changes the focused one.
             _biomeRow = MakeTextAt(_root.transform, "CharBiome", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -238), new Vector2(760, 36));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -286), new Vector2(760, 36));
             MakeClickable(_biomeRow, () => { _focus = 1; CycleBiome(1); });
 
             _tierRow = MakeTextAt(_root.transform, "CharTier", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -282), new Vector2(760, 36));
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -330), new Vector2(760, 36));
             MakeClickable(_tierRow, () => { _focus = 2; CycleTier(1); });
 
             MakeTextAt(_root.transform, "CharHint",
                 "UP/DOWN CHARACTER    LEFT/RIGHT STARTING WEAPON    TAB FOCUS BIOME/TIER    ENTER CONFIRM    ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -340), new Vector2(1600, 30));
+                new Vector2(0, -388), new Vector2(1600, 30));
 
             EnsureRows(CharacterDatabase.All.Count);
             RenderSelectors();
@@ -125,7 +130,11 @@ namespace RiftSurvivors.UI
             _count.text = count + " OPERATIVES";
 
             RenderSelectors();
-            if (count == 0) return;
+            if (count == 0)
+            {
+                if (_kit != null) _kit.text = "";
+                return;
+            }
             CharacterDefinition selected = CharacterDatabase.All[Mathf.Clamp(characterIndex, 0, count - 1)];
             _details.text =
                 selected.Name + "\n" +
@@ -136,6 +145,8 @@ namespace RiftSurvivors.UI
                 "DAMAGE  x" + selected.DamageMult.ToString("0.00") + "\n" +
                 "FIRE    x" + selected.FireRateMult.ToString("0.00") + "\n" +
                 "CRIT    +" + Mathf.RoundToInt(selected.CritBonus * 100) + "%";
+
+            if (_kit != null) _kit.text = DescribeKit(selected.Id);
 
             WeaponDefinition weapon = weapons != null && weapons.Count > 0
                 ? weapons[Mathf.Clamp(weaponIndex, 0, weapons.Count - 1)]
@@ -206,6 +217,137 @@ namespace RiftSurvivors.UI
 
             if (_focus == 1) CycleBiome(direction);
             else CycleTier(direction);
+        }
+
+        // --------------------------------------------------------- champion kit
+
+        const int KitLineMax = 56;
+
+        /// <summary>
+        /// Champion kit summary for the details panel. ChampionKitDatabase is owned by a
+        /// concurrent worker, so it is resolved by name at runtime instead of a hard reference:
+        /// the panel shows a placeholder until the type exists and then fills itself in.
+        /// </summary>
+        static string DescribeKit(string characterId)
+        {
+            const string header = "CHAMPION KIT";
+            System.Type database = System.Type.GetType("RiftSurvivors.Content.ChampionKitDatabase");
+            if (database == null) return header + "\nAWAITING KIT DATA";
+
+            object kit = InvokeString(database, "ForCharacter", characterId)
+                         ?? InvokeString(database, "Get", characterId);
+            if (kit == null) return header + "\nNO KIT ASSIGNED";
+
+            string kitName = MemberString(kit, "Name", "DisplayName", "Title");
+            var lines = new List<string>
+            {
+                string.IsNullOrEmpty(kitName)
+                    ? header
+                    : Fit(header + " - " + kitName.ToUpperInvariant(), KitLineMax)
+            };
+            lines.Add(FormatKitSlot("PASSIVE", kit, "Passive", "PassiveAbility"));
+            lines.Add(FormatKitSlot("Q", kit, "Primary", "Q", "Ability1", "PrimaryAbility"));
+            lines.Add(FormatKitSlot("RMB", kit, "Secondary", "W", "Ability2", "SecondaryAbility"));
+            lines.Add(FormatKitSlot("R", kit, "Ultimate", "R", "Ability3", "UltimateAbility"));
+            return string.Join("\n", lines);
+        }
+
+        static object InvokeString(System.Type type, string methodName, string argument)
+        {
+            try
+            {
+                System.Reflection.MethodInfo[] methods = type.GetMethods(
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                for (int i = 0; i < methods.Length; i++)
+                {
+                    System.Reflection.MethodInfo method = methods[i];
+                    if (method.Name != methodName) continue;
+                    System.Reflection.ParameterInfo[] parameters = method.GetParameters();
+                    if (parameters.Length != 1 || parameters[0].ParameterType != typeof(string)) continue;
+                    return method.Invoke(null, new object[] { argument });
+                }
+            }
+            catch (System.Exception)
+            {
+                // A half-landed kit type must never break the character screen.
+            }
+            return null;
+        }
+
+        static object Member(object target, string name)
+        {
+            if (target == null || string.IsNullOrEmpty(name)) return null;
+            try
+            {
+                System.Type type = target.GetType();
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase;
+                System.Reflection.PropertyInfo property = type.GetProperty(name, flags);
+                if (property != null && property.CanRead && property.GetIndexParameters().Length == 0)
+                    return property.GetValue(target, null);
+                System.Reflection.FieldInfo field = type.GetField(name, flags);
+                if (field != null) return field.GetValue(target);
+            }
+            catch (System.Exception)
+            {
+                // Reflective misses are expected while the kit contract settles; treat them as absent.
+            }
+            return null;
+        }
+
+        static string MemberString(object target, params string[] names)
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (Member(target, names[i]) is string value && !string.IsNullOrEmpty(value))
+                    return value.Trim();
+            }
+            return null;
+        }
+
+        static string FormatKitSlot(string label, object kit, params string[] members)
+        {
+            string name = null;
+            string description = null;
+            object nested = null;
+
+            for (int i = 0; i < members.Length && nested == null; i++)
+            {
+                object value = Member(kit, members[i]);
+                if (value is string text)
+                {
+                    if (name == null) name = text.Trim();
+                }
+                else if (value != null)
+                {
+                    nested = value;
+                }
+            }
+            if (nested != null)
+            {
+                if (name == null) name = MemberString(nested, "Name", "DisplayName");
+                if (description == null) description = MemberString(nested, "ShortDescription", "Description", "Desc");
+            }
+            for (int i = 0; i < members.Length && name == null; i++)
+                name = MemberString(kit, members[i] + "Name", members[i] + "Display");
+            for (int i = 0; i < members.Length && description == null; i++)
+                description = MemberString(kit, members[i] + "Description", members[i] + "Desc");
+
+            string line = label.PadRight(8) + (string.IsNullOrEmpty(name) ? "-" : name.ToUpperInvariant());
+            if (!string.IsNullOrEmpty(description))
+            {
+                int room = KitLineMax - line.Length - 3;
+                if (room > 6) line += " - " + Fit(description, room);
+            }
+            return Fit(line, KitLineMax);
+        }
+
+        static string Fit(string value, int max)
+        {
+            if (string.IsNullOrEmpty(value) || max <= 0) return "";
+            value = value.Trim();
+            if (value.Length <= max) return value;
+            return max > 2 ? value.Substring(0, max - 2) + ".." : value.Substring(0, max);
         }
     }
 }
