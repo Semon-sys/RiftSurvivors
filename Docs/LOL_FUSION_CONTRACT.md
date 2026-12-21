@@ -130,3 +130,24 @@ Rules:
 | swarm-summons-keystones-real | `Gameplay/Abilities/SummonerRunner.cs`, `Gameplay/Abilities/KeystoneEngine.cs` |
 | swarm-stats-loadout-ui | `Gameplay/GameDirector.cs`, `Core/PlayerStats.cs`, `UI/CharacterSelectView.cs`, `UI/TabStatsOverlayView.cs` |
 | swarm-tests-cycle3 | `Tests/EditMode/**` (after the others land) |
+
+## Cycle 4 Addendum (locked)
+
+- **Invulnerability window**: `PlayerController.SetInvulnerable(float seconds)` is public; `SummonerRunner` calls it for Bulwark/Phantom instead of approximating with heals.
+- **Keystone re-evaluation**: `KeystoneEngine` raises `event System.Action StatsChanged;` whenever stacks/multipliers change; `GameDirector` subscribes and calls `RebuildRunStats()`.
+- **New world objectives** (`RiftSurvivors.World`), each with `static Create(...)` and static events the director subscribes to:
+  - `JungleCamp` (creep camp, clears for gold + buff)
+  - `ElementalDrake` with `enum DrakeType { Ember, Tide, Terra, Storm }` - on kill raises `DrakeSlain(DrakeType, Vector3)`
+  - `StealthBrush` - player hidden inside (enemies lose target: exposed via `static bool PlayerInBrush`)
+  - `RiftPit` - mega objective, spawns a boss and a big reward on completion
+- **Drake map transformation**: `Gameplay/DrakeDirector.cs` listens to `DrakeSlain` and applies a visible map change per DrakeType (Ember = warm red fog/light, Tide = blue fog + ground tint, Terra = green tint + extra rocks, Storm = violet fog + wind), stacking.
+- `StageTimeline` gains objective milestones: jungle camps at 90s, first Drake at 150s, Rift Pit at 300s (pure schedule, unit-testable).
+
+## Ownership map (Cycle 4)
+
+| Worker | Exclusive scope |
+|---|---|
+| swarm-jungle-objectives | `World/**` (JungleCamp, ElementalDrake, StealthBrush, RiftPit, WorldSpawner) |
+| swarm-drake-map-timeline | `Core/StageTimeline.cs`, `Gameplay/DrakeDirector.cs` (new) |
+| swarm-caveat-fixes | `Gameplay/PlayerController.cs`, `Gameplay/Abilities/SummonerRunner.cs`, `Gameplay/Abilities/KeystoneEngine.cs` |
+| swarm-tests-cycle4 | `Tests/EditMode/**` (after the others land) |

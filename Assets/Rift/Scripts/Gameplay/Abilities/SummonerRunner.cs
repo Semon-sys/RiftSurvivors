@@ -52,8 +52,15 @@ namespace RiftSurvivors.Gameplay.Abilities
         /// <summary>When true (default) Update advances cooldowns; set false if the director drives Tick.</summary>
         public bool SelfTick { get; set; } = true;
 
-        /// <summary>Remaining invulnerability window (seconds) granted by Phantom. GameDirector applies it.</summary>
-        public float InvulnerabilityGranted => _invulnerabilityGranted;
+        /// <summary>Remaining invulnerability window (seconds), read live from the player when one exists.</summary>
+        public float InvulnerabilityGranted
+        {
+            get
+            {
+                PlayerController player = GameDirector.I != null ? GameDirector.I.Player : null;
+                return player != null ? player.InvulnerableRemaining : _invulnerabilityGranted;
+            }
+        }
 
         /// <summary>Remaining Bulwark shield (decays one point per second). GameDirector applies it.</summary>
         public float ShieldGranted => _shieldGranted;
@@ -179,6 +186,8 @@ namespace RiftSurvivors.Gameplay.Abilities
                         enemy => enemy.ApplyScorch(ScorchDamagePerTick, ScorchDuration));
                     break;
                 case SummonerSpellId.Bulwark:
+                    if (player != null) player.SetInvulnerable(BulwarkShield);
+                    _invulnerabilityGranted = Mathf.Max(_invulnerabilityGranted, BulwarkShield);
                     _shieldGranted = Mathf.Max(_shieldGranted, BulwarkShield);
                     ForEachEnemyInRadius(origin, BulwarkRadius,
                         enemy => enemy.ApplyEnfeeble(BulwarkEnfeebleDuration));
@@ -215,6 +224,7 @@ namespace RiftSurvivors.Gameplay.Abilities
         void Phantom(PlayerController player)
         {
             if (player == null) return;
+            player.SetInvulnerable(PhantomInvulnerability);
             _invulnerabilityGranted = Mathf.Max(_invulnerabilityGranted, PhantomInvulnerability);
 
             Rigidbody body = player.GetComponent<Rigidbody>();

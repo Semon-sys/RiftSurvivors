@@ -23,6 +23,18 @@ namespace RiftSurvivors.World
         public const int Pots = 20;
         public const int PowerupSlots = 8;
 
+        // Cycle 4 world objectives, placed after the classic props so earlier
+        // placements (and their RNG draws) stay identical for a given seed.
+        public const int JungleCamps = 2;
+        public const int ElementalDrakes = 1;
+        public const int StealthBrushes = 4;
+        public const int RiftPits = 1;
+
+        public const float JungleCampSpacing = 6f;
+        public const float DrakeSpacing = 8f;
+        public const float StealthBrushSpacing = 3f;
+        public const float RiftPitSpacing = 10f;
+
         /// <summary>Spawns every interactable for one stage and returns their root object.</summary>
         public static GameObject SpawnAll(Transform parent, Rect arena, int seed)
         {
@@ -74,6 +86,19 @@ namespace RiftSurvivors.World
             for (int i = 0; i < PowerupSlots; i++)
                 PowerupPickup.Create(NextPoint(rng, arena, placed), root.transform, powerups[i % powerups.Length]);
 
+            // Cycle 4 objectives: bigger footprints get wider spacing checks.
+            for (int i = 0; i < JungleCamps; i++)
+                JungleCamp.Create(NextPoint(rng, arena, placed, JungleCampSpacing), root.transform);
+
+            for (int i = 0; i < ElementalDrakes; i++)
+                ElementalDrake.Create(NextPoint(rng, arena, placed, DrakeSpacing), root.transform, (DrakeType)rng.Next(4));
+
+            for (int i = 0; i < StealthBrushes; i++)
+                StealthBrush.Create(NextPoint(rng, arena, placed, StealthBrushSpacing), root.transform);
+
+            for (int i = 0; i < RiftPits; i++)
+                RiftPit.Create(NextPoint(rng, arena, placed, RiftPitSpacing), root.transform);
+
             // Weather lives with the run world so it is torn down between runs.
             Sandstorm.Create(root.transform);
 
@@ -98,6 +123,13 @@ namespace RiftSurvivors.World
         /// </summary>
         static Vector3 NextPoint(System.Random rng, Rect arena, List<Vector3> placed)
         {
+            return NextPoint(rng, arena, placed, MinSpacing);
+        }
+
+        /// <summary>Same rejection sampling with a per-object minimum spacing.</summary>
+        static Vector3 NextPoint(System.Random rng, Rect arena, List<Vector3> placed, float minSpacing)
+        {
+            minSpacing = Mathf.Max(0f, minSpacing);
             Vector3 center = new Vector3(arena.center.x, 0f, arena.center.y);
             Vector3 best = center;
             float bestDistance = -1f;
@@ -118,7 +150,7 @@ namespace RiftSurvivors.World
                     if (distance < nearest) nearest = distance;
                 }
 
-                if (nearest >= MinSpacing * MinSpacing)
+                if (nearest >= minSpacing * minSpacing)
                 {
                     placed.Add(point);
                     return point;

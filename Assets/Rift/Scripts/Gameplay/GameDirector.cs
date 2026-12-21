@@ -105,6 +105,7 @@ namespace RiftSurvivors.Gameplay
         AbilityRunner _abilityRunner;
         SummonerRunner _summonerRunner;
         KeystoneEngine _keystoneEngine;
+        DrakeDirector _drakeDirector;
         Transform _worldRoot;
         ThirdPersonCamera _thirdPerson;
         bool _worldEventsSubscribed;
@@ -339,6 +340,13 @@ namespace RiftSurvivors.Gameplay
             _keystoneEngine = Player.gameObject.AddComponent<KeystoneEngine>();
             _keystoneEngine.SelfTick = false; // GameDirector.TickAbilities drives Tick
             _keystoneEngine.Keystone = (KeystoneId)_runState.NextInt(6);
+            _keystoneEngine.StatsChanged += RebuildRunStats;
+
+            _drakeDirector = DrakeDirector.Create(transform);
+            JungleCamp.Cleared += OnJungleCampCleared;
+            JungleCamp.BuffGranted += OnJungleBuff;
+            ElementalDrake.DrakeSlain += OnDrakeSlain;
+            RiftPit.RiftPitCleared += OnRiftPitCleared;
 
             SpawnRunWorld();
             ApplyCameraSettings();
@@ -1594,6 +1602,34 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
+        void OnJungleCampCleared(JungleCamp camp)
+        {
+            AddGold(10);
+            PlayAudio("levelup", 0.3f);
+        }
+
+        void OnJungleBuff(float multiplier, float duration)
+        {
+            if (Player != null) Player.Heal(1);
+            PlayAudio("powerup", 0.4f);
+        }
+
+        void OnDrakeSlain(DrakeType type, Vector3 position)
+        {
+            _drakeDirector?.Register(type);
+            CombatFx.SpawnNova(position, 4f, ElementalDrake.TintFor(type));
+            PlayAudio("levelup", 0.6f);
+            Juice.AddShake(0.2f);
+        }
+
+        void OnRiftPitCleared()
+        {
+            AddGold(50);
+            if (Player != null) Player.Heal(2);
+            PlayAudio("levelup", 0.8f);
+            Juice.AddShake(0.3f);
+        }
+
         void GrantChest()
         {
             OfferContext ctx = BuildOfferContext();
@@ -1920,6 +1956,11 @@ namespace RiftSurvivors.Gameplay
             _abilityRunner = null;
             _summonerRunner = null;
             _keystoneEngine = null;
+            _drakeDirector = null;
+            JungleCamp.Cleared -= OnJungleCampCleared;
+            JungleCamp.BuffGranted -= OnJungleBuff;
+            ElementalDrake.DrakeSlain -= OnDrakeSlain;
+            RiftPit.RiftPitCleared -= OnRiftPitCleared;
             _timeline = null;
             _difficulty = 0f;
             _gold = 0;

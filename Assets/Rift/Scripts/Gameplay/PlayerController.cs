@@ -24,6 +24,7 @@ namespace RiftSurvivors.Gameplay
         public int Hp { get; private set; }
         public int MaxHp => Stats.MaxHp;
         public bool IsInvulnerable => _invuln > 0f;
+        public float InvulnerableRemaining => _invuln;
         public bool IsGrounded => _grounded;
         public Transform Model => _model;
 
@@ -419,6 +420,12 @@ namespace RiftSurvivors.Gameplay
             _rb.linearVelocity = velocity;
             _grounded = false;
             _coyote = 0f;
+        }
+
+        /// <summary>Extends the invulnerability window, e.g. from a summoner spell shield.</summary>
+        public void SetInvulnerable(float seconds)
+        {
+            _invuln = Mathf.Max(_invuln, seconds);
         }
 
         public void Damage(int amount, Vector3 source)

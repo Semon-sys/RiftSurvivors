@@ -105,11 +105,15 @@ namespace RiftSurvivors.Gameplay.Abilities
                 if (_keystone == value) return;
                 _keystone = value;
                 ResetState();
+                RaiseStatsChanged();
             }
         }
 
         /// <summary>Fired whenever a keystone proc actually triggers (enemy may be null).</summary>
         public event System.Action<KeystoneId, Enemy> ProcTriggered;
+
+        /// <summary>Raised whenever a keystone multiplier changes; GameDirector rebuilds run stats on it.</summary>
+        public event System.Action StatsChanged;
 
         /// <summary>When true (default) Update advances timers; set false if the director drives Tick.</summary>
         public bool SelfTick { get; set; } = true;
@@ -156,6 +160,7 @@ namespace RiftSurvivors.Gameplay.Abilities
                     if (!KeystoneMath.TempoBurstReady(_tempoStreak)) return;
                     _tempoStreak = 0;
                     _tempoBoost = KeystoneMath.TempoBurstDuration;
+                    RaiseStatsChanged();
                     PlayProcAudio("levelup", 0.25f);
                     SpawnProcFx(transform.position, Palette.Amber, true);
                     ProcTriggered?.Invoke(KeystoneId.TempoSurge, enemy);
@@ -194,19 +199,21 @@ namespace RiftSurvivors.Gameplay.Abilities
                     int before = _soulStacks;
                     _soulStacks = KeystoneMath.SoulStacksAfterKill(_soulStacks);
                     if (_soulStacks == before) return;
+                    RaiseStatsChanged();
                     SpawnProcFx(enemy != null ? enemy.transform.position : transform.position, Palette.Violet, false);
                     ProcTriggered?.Invoke(KeystoneId.SoulHarvest, enemy);
                     break;
 
                 case KeystoneId.Windrunner:
                     _windrunnerTimer = KeystoneMath.WindrunnerDuration;
+                    RaiseStatsChanged();
                     PlayProcAudio("dash", 0.3f);
                     SpawnProcFx(transform.position, Palette.Lime, true);
                     ProcTriggered?.Invoke(KeystoneId.Windrunner, enemy);
                     break;
 
                 case KeystoneId.VanguardStrike:
-                    if (enemy != null) _shred.Remove(enemy);
+                    if (enemy != null && _shred.Remove(enemy)) RaiseStatsChanged();
                     break;
             }
         }
@@ -221,6 +228,7 @@ namespace RiftSurvivors.Gameplay.Abilities
             if (_tempoBoost > 0f)
             {
                 _tempoBoost = Mathf.Max(0f, _tempoBoost - dt);
+                if (_tempoBoost <= 0f) RaiseStatsChanged();
             }
             else if (_tempoStreak > 0)
             {
@@ -232,7 +240,11 @@ namespace RiftSurvivors.Gameplay.Abilities
                 }
             }
 
-            if (_windrunnerTimer > 0f) _windrunnerTimer = Mathf.Max(0f, _windrunnerTimer - dt);
+            if (_windrunnerTimer > 0f)
+            {
+                _windrunnerTimer = Mathf.Max(0f, _windrunnerTimer - dt);
+                if (_windrunnerTimer <= 0f) RaiseStatsChanged();
+            }
 
             TickShred(dt);
         }
@@ -256,6 +268,8 @@ namespace RiftSurvivors.Gameplay.Abilities
 
         // -------------------------------------------------------------- internals
 
+        void RaiseStatsChanged() => StatsChanged?.Invoke();
+
         void ApplyVanguard(Enemy enemy, float damage)
         {
             Vector3 position = enemy.transform.position;
@@ -266,9 +280,11 @@ namespace RiftSurvivors.Gameplay.Abilities
             }
 
             float bonus = KeystoneMath.VanguardBonusDamage(damage, shred.Stacks);
+            int before = shred.Stacks;
             shred.Stacks = KeystoneMath.VanguardStacksAfterHit(shred.Stacks);
             shred.Timer = KeystoneMath.VanguardStackDuration;
             _vanguardApplications++;
+            if (shred.Stacks != before) RaiseStatsChanged();
 
             if (bonus > 0f)
             {
@@ -338,6 +354,7 @@ namespace RiftSurvivors.Gameplay.Abilities
                 if (shred.Timer <= 0f || pair.Key == null) _expiredShred.Add(pair.Key);
             }
             for (int i = 0; i < _expiredShred.Count; i++) _shred.Remove(_expiredShred[i]);
+            if (_expiredShred.Count > 0) RaiseStatsChanged();
             _expiredShred.Clear();
         }
 
