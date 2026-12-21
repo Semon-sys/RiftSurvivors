@@ -27,8 +27,9 @@ namespace RiftSurvivors.World
         public const int Pots = 20;
         public const int PowerupSlots = 8;
 
-        // Cycle 4 world objectives, placed after the classic props so earlier
-        // placements (and their RNG draws) stay identical for a given seed.
+        // Cycle 4 world objectives. Jungle camps and elemental drakes are retired
+        // from spawning (their classes stay for compatibility), so only the brush
+        // and rift pit counts below are still placed.
         public const int JungleCamps = 2;
         public const int ElementalDrakes = 1;
         public const int StealthBrushes = 4;
@@ -133,21 +134,9 @@ namespace RiftSurvivors.World
             }
 
             // Cycle 4 objectives: each sits on its own carved POI clearing.
-            for (int i = 0; i < JungleCamps; i++)
-            {
-                string name = i == 0 ? "JungleCamp1" : "JungleCamp2";
-                Vector3 point = Ground(Poi(pois, name).Position);
-                placed.Add(point);
-                JungleCamp.Create(point, root.transform);
-            }
-
-            for (int i = 0; i < ElementalDrakes; i++)
-            {
-                Vector3 point = Ground(Poi(pois, "DrakePit").Position);
-                placed.Add(point);
-                ElementalDrake.Create(point, root.transform, (DrakeType)rng.Next(4));
-            }
-
+            // Jungle camps and elemental drakes are retired from spawning: they are
+            // undamageable decoration now, so their classes stay in the project but
+            // nothing places them in a run.
             for (int i = 0; i < StealthBrushes; i++)
             {
                 string anchor = i % 2 == 0 ? "JungleCamp1" : "JungleCamp2";
@@ -161,10 +150,10 @@ namespace RiftSurvivors.World
                 RiftPit.Create(point, root.transform);
             }
 
-            // Shop keepers stand at fixed stalls just inside the spawn clearing.
+            // In-run gold vendors stand at fixed stalls just inside the spawn clearing.
             Vector3 spawnCenter = Ground(Poi(pois, "Spawn").Position);
-            ShopNpc.Create(spawnCenter + new Vector3(5.5f, 0f, 4.5f), root.transform, ShopNpc.ForgeShopId);
-            ShopNpc.Create(spawnCenter + new Vector3(-5.5f, 0f, 4.5f), root.transform, ShopNpc.UnlocksShopId);
+            ShopNpc.Create(spawnCenter + new Vector3(5.5f, 0f, 4.5f), root.transform, ShopNpc.GoldShopId);
+            ShopNpc.Create(spawnCenter + new Vector3(-5.5f, 0f, 4.5f), root.transform, ShopNpc.ItemShopId);
 
             // Weather lives with the run world so it is torn down between runs.
             Sandstorm.Create(root.transform);

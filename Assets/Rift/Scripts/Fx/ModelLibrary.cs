@@ -20,6 +20,7 @@ namespace RiftSurvivors.Fx
         public const int IgnoreRaycastLayer = 2;
 
         static readonly Dictionary<string, GameObject> ModelCache = new Dictionary<string, GameObject>();
+        static readonly Dictionary<string, string> ModelPathCache = new Dictionary<string, string>();
         static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>();
         static readonly Dictionary<MaterialKey, Material> MaterialCache = new Dictionary<MaterialKey, Material>();
 
@@ -59,22 +60,54 @@ namespace RiftSurvivors.Fx
         }
 
         /// <summary>
-        /// Loads a generated model by name (for example "char_knight") from
-        /// Resources/Art/Models. Returns null when the model is missing.
+        /// Loads a generated model by name (for example "char_knight"), preferring
+        /// the restyled set under Resources/Art/ModelsRestyled and falling back to
+        /// Resources/Art/Models. Returns null when the model is missing from both.
         /// </summary>
         public static GameObject LoadModel(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
             if (ModelCache.TryGetValue(name, out GameObject cached)) return cached;
 
-            GameObject model = Resources.Load<GameObject>(ModelRootStyled + name);
-            if (model == null) model = Resources.Load<GameObject>(ModelRoot + name);
+            string path = ModelRootStyled + name;
+            GameObject model = Resources.Load<GameObject>(path);
+            if (model == null)
+            {
+                path = ModelRoot + name;
+                model = Resources.Load<GameObject>(path);
+            }
             ModelCache[name] = model;
             if (model == null)
             {
-                Debug.LogWarning("[ModelLibrary] Missing model at Resources/" + ModelRoot + name);
+                ModelPathCache.Remove(name);
+                Debug.LogWarning("[ModelLibrary] Missing model at Resources/" + ModelRootStyled + name +
+                                 " or Resources/" + ModelRoot + name);
+            }
+            else
+            {
+                ModelPathCache[name] = path;
             }
             return model;
+        }
+
+        /// <summary>
+        /// True when a restyled or legacy model exists for <paramref name="name"/>.
+        /// </summary>
+        public static bool HasModel(string name)
+        {
+            return LoadModel(name) != null;
+        }
+
+        /// <summary>
+        /// Returns the Resources path actually used for <paramref name="name"/>
+        /// (for example "Art/ModelsRestyled/char_knight" or "Art/Models/char_knight"),
+        /// or null when the model is missing from both locations.
+        /// </summary>
+        public static string ModelPath(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (LoadModel(name) == null) return null;
+            return ModelPathCache.TryGetValue(name, out string path) ? path : null;
         }
 
         /// <summary>

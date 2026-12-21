@@ -87,7 +87,11 @@ namespace RiftSurvivors.Gameplay
         const float GroundAcceleration = 55f;
         const float AirAcceleration = 24f;
         const float AirDrag = 0.75f;
-        const float AirSpeedMultiplier = 1.6f;
+        // Air-control ceiling over MoveSpeed. It must stay >= MaxHopSpeedMultiplier:
+        // ChainHop clamps to this cap and AirStep decays anything above it, so a lower
+        // value would silently shave the top of the bunnyhop chain. Air strafing shares
+        // the same ceiling; the hop chain is what reaches it instantly on a perfect landing.
+        const float AirSpeedMultiplier = 2.4f;
         const float MomentumFriction = 8f;
         const float SlideDuration = 0.55f;
         const float SlideCooldown = 0.7f;
@@ -95,7 +99,7 @@ namespace RiftSurvivors.Gameplay
         const float SlideFriction = 4f;
         const float SlideSlopeAcceleration = 0.75f;
         const float SlopeAcceleration = 0.55f;
-        const float HopSpeedGain = 0.07f;
+        const float HopSpeedGain = 0.12f;
         const float HopMinChainSpeed = 0.35f;
         const float AirTurnRate = 2.6f;
         const float AttackPunchSeconds = 0.32f;
@@ -103,8 +107,12 @@ namespace RiftSurvivors.Gameplay
         /// <summary>Seconds after a landing during which a jump counts as a perfect hop.</summary>
         public const float HopWindow = 0.12f;
 
-        /// <summary>Ceiling of the bunnyhop speed multiplier over the base MoveSpeed.</summary>
-        public const float MaxHopSpeedMultiplier = 1.35f;
+        /// <summary>
+        /// Ceiling of the bunnyhop speed multiplier over the base MoveSpeed. Each perfect
+        /// hop adds <c>HopSpeedGain</c> (0.12), so twelve chained hops reach 2.4x. The air
+        /// cap shares this value, which keeps the top of the chain reachable and sustainable.
+        /// </summary>
+        public const float MaxHopSpeedMultiplier = 2.4f;
 
         /// <summary>Current bunnyhop speed multiplier (1 = no chain, up to <see cref="MaxHopSpeedMultiplier"/>).</summary>
         public float HopSpeedMultiplier => 1f + _hopCharge;
@@ -708,7 +716,10 @@ namespace RiftSurvivors.Gameplay
             horizontal += DownhillPull(dt, SlopeAcceleration);
         }
 
-        /// <summary>Quake-style air control: steering turns momentum, building speed up to 1.6x MoveSpeed.</summary>
+        /// <summary>
+        /// Quake-style air control: steering turns momentum, building speed up to the
+        /// 2.4x MoveSpeed air cap that is shared with the bunnyhop ceiling.
+        /// </summary>
         void AirStep(float dt, ref Vector3 horizontal, float maxAirSpeed)
         {
             bool wasOverCap = horizontal.magnitude > maxAirSpeed;
@@ -817,7 +828,11 @@ namespace RiftSurvivors.Gameplay
             SpawnDust(transform.position, 5, 0.22f);
         }
 
-        /// <summary>Perfect-hop reward: keeps momentum and raises the speed multiplier one notch.</summary>
+        /// <summary>
+        /// Perfect-hop reward: keeps momentum and raises the speed multiplier one notch.
+        /// The result is capped by the air ceiling, which now equals the hop ceiling so the
+        /// top of the chain is not shaved off.
+        /// </summary>
         Vector3 ChainHop(Vector3 horizontal)
         {
             _hopChain++;

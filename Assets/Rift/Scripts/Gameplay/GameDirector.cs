@@ -152,7 +152,6 @@ namespace RiftSurvivors.Gameplay
         ChargeShrine[] _mapChargeShrines = System.Array.Empty<ChargeShrine>();
         Chest[] _mapChests = System.Array.Empty<Chest>();
         BossPortal _mapPortal;
-        ElementalDrake[] _mapDrakes = System.Array.Empty<ElementalDrake>();
         RiftPit[] _mapPits = System.Array.Empty<RiftPit>();
 
         static readonly Dictionary<PowerupType, float> PowerupDurations = new Dictionary<PowerupType, float>
@@ -273,18 +272,20 @@ namespace RiftSurvivors.Gameplay
             ClearWorld();
             Current = State.Menu;
             Time.timeScale = 1f;
-            // Menu camera: CameraRig orbits the turntable; the gameplay camera is parked.
-            if (_cameraRig != null)
-            {
-                _cameraRig.Target = null;
-                _cameraRig.enabled = true;
-            }
+            // Menu camera: CameraRig frames the turntable stage; the gameplay camera is parked.
             if (_thirdPerson != null)
             {
                 _thirdPerson.Target = null;
                 _thirdPerson.enabled = false;
             }
             ShowMenuStage();
+            if (_cameraRig != null)
+            {
+                _cameraRig.Target = _menuStageRoot;
+                _cameraRig.Distance = Mathf.Clamp(7.5f, _cameraRig.MinDistance, _cameraRig.MaxDistance);
+                _cameraRig.Pitch = 28f;
+                _cameraRig.enabled = true;
+            }
             _audio.PlayMusic("bgm_menu");
             _menuScreen = UiScreen.Main;
             _hud.ShowMenu(_best, _meta.Data.Silver, CharacterDatabase.All[_characterIndex].Name);
@@ -2007,7 +2008,6 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
-            _mapDrakes = System.Array.Empty<ElementalDrake>();
             _mapPits = System.Array.Empty<RiftPit>();
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -2077,7 +2077,6 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = _worldRoot.GetComponentsInChildren<ChargeShrine>(true);
             _mapChests = _worldRoot.GetComponentsInChildren<Chest>(true);
             _mapPortal = _worldRoot.GetComponentInChildren<BossPortal>(true);
-            _mapDrakes = _worldRoot.GetComponentsInChildren<ElementalDrake>(true);
             _mapPits = _worldRoot.GetComponentsInChildren<RiftPit>(true);
             SubscribeWorldEvents();
         }
@@ -2097,6 +2096,7 @@ namespace RiftSurvivors.Gameplay
             ChargeShrine.Charged += OnChargeShrineCharged;
             BossCurseAltar.BossCopiesChanged += OnBossCopiesChanged;
             PowerupPickup.PowerupCollected += OnPowerupCollected;
+            ShopNpc.ShopOpened += OnShopOpened;
         }
 
         void UnsubscribeWorldEvents()
@@ -2114,6 +2114,7 @@ namespace RiftSurvivors.Gameplay
             ChargeShrine.Charged -= OnChargeShrineCharged;
             BossCurseAltar.BossCopiesChanged -= OnBossCopiesChanged;
             PowerupPickup.PowerupCollected -= OnPowerupCollected;
+            ShopNpc.ShopOpened -= OnShopOpened;
         }
 
         void OnGreedDifficulty(float amount)
@@ -2224,6 +2225,64 @@ namespace RiftSurvivors.Gameplay
             return true;
         }
 
+        // ------------------------------------------------------- gold shops
+
+        /// <summary>
+        /// In-run gold shop: pressing E at a shop keeper buys a random item for gold.
+        /// The gold vendor is cheap and sells commons, the item vendor is pricier and
+        /// skews to rare/epic stock. No Forge or Unlocks screen is involved.
+        /// </summary>
+        void OnShopOpened(string shopId)
+        {
+            if (Current != State.Playing || Player == null || _forgeOpen) return;
+
+            bool premium = shopId == ShopNpc.ItemShopId;
+            int cost = premium ? 45 : 20;
+            if (!SpendGold(cost))
+            {
+                _hud.Announce("SHOP", "NEED " + cost + " GOLD", Palette.Red);
+                PlayAudio("hurt", 0.25f);
+                return;
+            }
+
+            ItemDefinition item = RollShopItem(premium);
+            if (item == null)
+            {
+                AddGold(cost); // empty catalog: never eat the player's gold
+                return;
+            }
+
+            Player.AddItem(item);
+            RebuildRunStats();
+            _hud.SetCurrency(_gold, SilverTotal);
+            _hud.SetWeapons(Player.Weapons);
+            _hud.SetHp(Player.Hp, Player.MaxHp);
+            _hud.Announce("BOUGHT " + item.Name, "-" + cost + " GOLD", premium ? Palette.Violet : Palette.Amber);
+            PlayAudio("levelup", 0.5f);
+        }
+
+        /// <summary>Random non-tome item; the premium stall only stocks non-common rarities when it can.</summary>
+        ItemDefinition RollShopItem(bool premium)
+        {
+            var pool = new List<ItemDefinition>();
+            for (int i = 0; i < ItemDatabase.All.Count; i++)
+            {
+                ItemDefinition item = ItemDatabase.All[i];
+                if (item == null || item.Tag == "tome") continue;
+                if (premium && item.Rarity == UpgradeRarity.Common) continue;
+                pool.Add(item);
+            }
+            if (pool.Count == 0)
+            {
+                for (int i = 0; i < ItemDatabase.All.Count; i++)
+                {
+                    ItemDefinition item = ItemDatabase.All[i];
+                    if (item != null && item.Tag != "tome") pool.Add(item);
+                }
+            }
+            return pool.Count > 0 ? pool[RollInt(pool.Count)] : null;
+        }
+
         int SilverTotal => (_meta != null ? _meta.Data.Silver : 0) + (_runState != null ? _runState.SilverEarned : 0);
 
         /// <summary>Escalating cost shown for the next chest: 30, 50, 80, 130, 210...</summary>
@@ -2286,10 +2345,9 @@ namespace RiftSurvivors.Gameplay
         }
 
         /// <summary>
-        /// A scheduled map objective came due. The pre-placed JungleCamp, ElementalDrake
-        /// and RiftPit expose no public Activate(), so the beat is logged and reinforced
-        /// through the normal spawn path: a Warden joins the drake site, an extra Golem
-        /// guards the rift pit, and the jungle camp needs no reinforcement.
+        /// A scheduled map objective came due. The pre-placed RiftPit exposes no public
+        /// Activate(), so the beat is logged and reinforced through the normal spawn path:
+        /// a Warden joins the former drake site and an extra Golem guards the rift pit.
         /// </summary>
         void HandleObjectiveEvent(ObjectiveEvent objective)
         {
@@ -2301,7 +2359,7 @@ namespace RiftSurvivors.Gameplay
                     if (!_drakeObjectiveAnnounced)
                     {
                         _drakeObjectiveAnnounced = true;
-                        _hud.Announce("DRAKE AWAKENS", "An elemental drake enters the rift", Palette.Cyan);
+                        _hud.Announce("RIFT SURGE", "A warden enters the rift", Palette.Cyan);
                     }
                     PlayAudio("sfx_boss_roar", 0.6f);
                     Juice.AddShake(0.2f);
@@ -2471,7 +2529,6 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
-            _mapDrakes = System.Array.Empty<ElementalDrake>();
             _mapPits = System.Array.Empty<RiftPit>();
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -2780,15 +2837,11 @@ namespace RiftSurvivors.Gameplay
             for (int i = 0; i < _mapChests.Length; i++)
                 if (_mapChests[i] != null && _mapChests[i].gameObject.activeSelf) chests++;
 
-            int drakes = 0;
-            for (int i = 0; i < _mapDrakes.Length; i++)
-                if (_mapDrakes[i] != null && !_mapDrakes[i].IsSlain) drakes++;
-
             int pits = 0;
             for (int i = 0; i < _mapPits.Length; i++)
                 if (_mapPits[i] != null && !_mapPits[i].IsCleared) pits++;
 
-            return "SHRINE " + shrines + "  CHEST " + chests + "  DRAKE " + drakes + "  PIT " + pits;
+            return "SHRINE " + shrines + "  CHEST " + chests + "  PIT " + pits;
         }
 
         void AddBlip(float x, float z, Color color, float size)
@@ -2841,13 +2894,12 @@ namespace RiftSurvivors.Gameplay
             stats.Difficulty = _tier;
             stats.Banished = _banished.Count > 0 ? string.Join(", ", _banished) : "";
 
-            if (_drakeDirector != null)
+            if (_drakeDirector != null && _drakeDirector.Collected.Count > 0)
             {
                 int drakes = _drakeDirector.Collected.Count;
-                stats.Drakes = drakes > 0 ? drakes + " - " + string.Join(", ", _drakeDirector.Collected) : "0";
+                stats.Drakes = drakes + " - " + string.Join(", ", _drakeDirector.Collected);
             }
 
-            stats.Forge = _forgeCrafts.ToString();
             return stats;
         }
 
@@ -2873,11 +2925,16 @@ namespace RiftSurvivors.Gameplay
 
         // ------------------------------------------------------- menu stage
 
-        /// <summary>Shows the lit character turntable the menu camera orbits around.</summary>
+        /// <summary>Shows the lit character turntable the menu camera frames.</summary>
         void ShowMenuStage()
         {
             if (_menuStageRoot == null) BuildMenuStage();
-            if (_menuStageRoot != null) _menuStageRoot.gameObject.SetActive(true);
+            if (_menuStageRoot == null) return;
+
+            // The spawn pad is the orbit centre. Terrain is regenerated per run, so the
+            // stage is re-placed every time the menu appears instead of once at build.
+            _menuStageRoot.position = new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f), 0f);
+            _menuStageRoot.gameObject.SetActive(true);
             RefreshMenuCharacter();
         }
 
@@ -2896,30 +2953,40 @@ namespace RiftSurvivors.Gameplay
             GameObject pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pedestal.name = "Pedestal";
             pedestal.transform.SetParent(_menuStageRoot, false);
-            pedestal.transform.localPosition = new Vector3(0f, 0.25f, 0f);
-            pedestal.transform.localScale = new Vector3(2.4f, 0.25f, 2.4f);
+            pedestal.transform.localPosition = new Vector3(0f, 0.2f, 0f);
+            pedestal.transform.localScale = new Vector3(2.4f, 0.2f, 2.4f);
             Destroy(pedestal.GetComponent<Collider>());
             pedestal.GetComponent<MeshRenderer>().sharedMaterial = PrimitiveFactory.Material(Palette.Cyan, 0.9f);
 
-            GameObject lightGo = new GameObject("StageLight");
-            lightGo.transform.SetParent(_menuStageRoot, false);
-            lightGo.transform.localPosition = new Vector3(0f, 4f, -2.5f);
-            var stageLight = lightGo.AddComponent<Light>();
-            stageLight.type = LightType.Point;
-            stageLight.color = new Color(0.7f, 0.9f, 1f);
-            stageLight.intensity = 3f;
-            stageLight.range = 14f;
+            // Key light from the camera side plus two coloured rims so the model reads
+            // from every angle while it spins.
+            AddStageLight(new Vector3(0f, 4.2f, -3.2f), new Color(0.75f, 0.92f, 1f), 4.5f);
+            AddStageLight(new Vector3(3.2f, 2.6f, 2.6f), new Color(1f, 0.72f, 0.45f), 2.6f);
+            AddStageLight(new Vector3(-3.2f, 2.2f, 2.4f), new Color(0.85f, 0.7f, 1f), 2.2f);
 
             var turntableGo = new GameObject("Turntable");
             turntableGo.transform.SetParent(_menuStageRoot, false);
-            turntableGo.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+            turntableGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
             _menuTurntable = turntableGo.transform;
+        }
+
+        void AddStageLight(Vector3 localPosition, Color color, float intensity)
+        {
+            var lightGo = new GameObject("StageLight");
+            lightGo.transform.SetParent(_menuStageRoot, false);
+            lightGo.transform.localPosition = localPosition;
+            var stageLight = lightGo.AddComponent<Light>();
+            stageLight.type = LightType.Point;
+            stageLight.color = color;
+            stageLight.intensity = intensity;
+            stageLight.range = 16f;
+            stageLight.shadows = LightShadows.None;
         }
 
         void TickMenuStage()
         {
             if (_menuTurntable != null)
-                _menuTurntable.Rotate(Vector3.up, 24f * Time.unscaledDeltaTime, Space.World);
+                _menuTurntable.Rotate(Vector3.up, 26f * Time.unscaledDeltaTime, Space.World);
             RefreshMenuCharacter();
         }
 
@@ -2931,21 +2998,60 @@ namespace RiftSurvivors.Gameplay
             if (_menuCharacter != null) Destroy(_menuCharacter);
 
             // The knight shows the imported custom warrior; the turntable keeps spinning it.
-            int index = Mathf.Clamp(_characterIndex, 0, CharacterDatabase.All.Count - 1);
-            if (CharacterDatabase.All[index].Id == "knight")
+            bool knight = CharacterDatabase.All.Count > 0 &&
+                          CharacterDatabase.All[Mathf.Clamp(_characterIndex, 0, CharacterDatabase.All.Count - 1)].Id == "knight";
+            if (knight)
                 _menuCharacter = PlayerController.SpawnWarriorModel(_menuTurntable, Vector3.zero, PlayerController.WarriorHeight);
 
             if (_menuCharacter == null)
+            {
                 _menuCharacter = ModelLibrary.Spawn(CharacterModelName(_characterIndex), _menuTurntable,
-                    Vector3.zero, 1.5f, null);
+                    Vector3.zero, 1f, null);
+                if (_menuCharacter != null) FitMenuModel(_menuCharacter, 1.8f);
+            }
             if (_menuCharacter != null) return;
 
             _menuCharacter = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             _menuCharacter.name = "CharacterFallback";
             _menuCharacter.transform.SetParent(_menuTurntable, false);
-            _menuCharacter.transform.localPosition = new Vector3(0f, 1f, 0f);
+            _menuCharacter.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            _menuCharacter.transform.localScale = Vector3.one * 0.9f;
             Destroy(_menuCharacter.GetComponent<Collider>());
             _menuCharacter.GetComponent<MeshRenderer>().sharedMaterial = PrimitiveFactory.Material(Palette.Cyan, 1.2f);
+        }
+
+        /// <summary>Normalizes a menu model to the showcase height and drops its feet onto the turntable.</summary>
+        static void FitMenuModel(GameObject model, float targetHeight)
+        {
+            if (model == null) return;
+            if (!MeasureMenuBounds(model, out Bounds bounds) || bounds.size.y <= 0.001f) return;
+
+            model.transform.localScale *= targetHeight / bounds.size.y;
+            if (!MeasureMenuBounds(model, out bounds)) return;
+
+            float baseY = model.transform.parent != null ? model.transform.parent.position.y : 0f;
+            model.transform.localPosition -= Vector3.up * (bounds.min.y - baseY);
+        }
+
+        static bool MeasureMenuBounds(GameObject root, out Bounds bounds)
+        {
+            bounds = default;
+            bool has = false;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (!renderers[i].enabled) continue;
+                if (!has)
+                {
+                    bounds = renderers[i].bounds;
+                    has = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderers[i].bounds);
+                }
+            }
+            return has;
         }
 
         /// <summary>Maps a character row to the generated model set; the roster is larger, so some share a model.</summary>

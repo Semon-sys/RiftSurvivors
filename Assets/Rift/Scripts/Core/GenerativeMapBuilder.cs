@@ -36,8 +36,12 @@ namespace RiftSurvivors.Core
         /// <summary>Side length of the square arena; the contract range is 160-180 units.</summary>
         public const float DefaultWorldSize = 168f;
 
-        /// <summary>Height of one blocky terrace step in world units.</summary>
-        public const float TerraceStep = 0.5f;
+        /// <summary>
+        /// Height of one chunky terrace step in world units. Megabonk-scale blocks:
+        /// every plateau top is flat, every step face is a visible vertical slice, and
+        /// POI clearings snap to this same grid so their pads sit level with a terrace.
+        /// </summary>
+        public const float TerraceStep = 1.25f;
 
         /// <summary>World units covered by the generated arena (X and Z).</summary>
         public float WorldSize;
@@ -148,10 +152,11 @@ namespace RiftSurvivors.Core
 
         /// <summary>
         /// Snaps a continuous height onto the blocky terrace grid: the height is split
-        /// into <see cref="TerraceStep"/> tall cells, each cell keeping a flat plateau
-        /// top and a short inclined ramp into the next step. The ramp width is driven by
-        /// <see cref="RampBias"/>, so neighbouring steps alternate between broad stairs
-        /// and sheer faces you slide down.
+        /// into <see cref="TerraceStep"/> tall cells, each cell keeping a wide flat plateau
+        /// top and a short inclined ramp into the next step. At 1.25 units per step the
+        /// plateau covers most of each cell, so the map reads as stacked slabs with
+        /// clearly visible step faces. The ramp width is driven by <see cref="RampBias"/>,
+        /// so neighbouring steps alternate between broad stairs and sheer faces you slide down.
         /// </summary>
         float QuantizeToSteps(float x, float z, float h)
         {
@@ -183,7 +188,7 @@ namespace RiftSurvivors.Core
             return bias < -1f ? -1f : bias > 1f ? 1f : bias;
         }
 
-        /// <summary>Rounds a height onto the nearest terrace level.</summary>
+        /// <summary>Rounds a height onto the nearest terrace level, so POI pads are flat and grid-aligned.</summary>
         static float SnapToStep(float h)
         {
             return Floor(h / TerraceStep + 0.5f) * TerraceStep;

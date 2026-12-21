@@ -7,24 +7,26 @@ namespace RiftSurvivors.World
     /// Chunky low-poly shop keeper standing at a stall near the spawn clearing.
     /// It idles with a bob and sway, turns to watch the player, waves now and
     /// then and shows a floating "[E] ..." prompt. Pressing E in range raises
-    /// <see cref="ShopOpened"/> with the shop id so the UI layer can open the
-    /// matching screen.
+    /// <see cref="ShopOpened"/> with the shop id ("gold_shop" / "item_shop") so
+    /// the director can sell an item for gold.
     /// </summary>
     public sealed class ShopNpc : Interactable
     {
-        public const string ForgeShopId = "forge";
-        public const string UnlocksShopId = "unlocks";
+        /// <summary>Cheap in-run vendor: random item for a small gold price.</summary>
+        public const string GoldShopId = "gold_shop";
+        /// <summary>Premium in-run vendor: rarer item for a bigger gold price.</summary>
+        public const string ItemShopId = "item_shop";
 
         /// <summary>Distance at which the NPC turns to watch the player.</summary>
         public const float LookRadius = 8f;
 
-        /// <summary>Shop id this NPC opens ("forge" or "unlocks").</summary>
-        public string ShopId { get; private set; } = ForgeShopId;
+        /// <summary>Shop id this NPC opens ("gold_shop" or "item_shop").</summary>
+        public string ShopId { get; private set; } = GoldShopId;
 
         /// <summary>Floating prompt shown above the NPC.</summary>
-        public string Prompt { get; private set; } = "[E] FORGE";
+        public string Prompt { get; private set; } = "[E] GOLD SHOP";
 
-        /// <summary>Raised with the shop id ("forge"/"unlocks") when the player presses E near a shop NPC.</summary>
+        /// <summary>Raised with the shop id ("gold_shop"/"item_shop") when the player presses E near a shop NPC.</summary>
         public static event System.Action<string> ShopOpened;
 
         Transform _body;
@@ -41,14 +43,14 @@ namespace RiftSurvivors.World
         Color _tint;
         float _shopCooldown;
 
-        public static ShopNpc Create(Vector3 position, Transform parent, string shopId = ForgeShopId)
+        public static ShopNpc Create(Vector3 position, Transform parent, string shopId = GoldShopId)
         {
-            bool unlocks = shopId == UnlocksShopId;
-            var go = new GameObject(unlocks ? "UnlocksNpc" : "ForgeNpc");
+            bool premium = shopId == ItemShopId;
+            var go = new GameObject(premium ? "ItemShopNpc" : "GoldShopNpc");
             go.transform.SetParent(parent, false);
             var npc = go.AddComponent<ShopNpc>();
-            npc.ShopId = string.IsNullOrEmpty(shopId) ? ForgeShopId : shopId;
-            npc.Prompt = npc.ShopId == UnlocksShopId ? "[E] SHOP" : "[E] FORGE";
+            npc.ShopId = string.IsNullOrEmpty(shopId) ? GoldShopId : shopId;
+            npc.Prompt = npc.ShopId == ItemShopId ? "[E] ITEM SHOP" : "[E] GOLD SHOP";
             npc.InteractRadius = 2.8f;
             npc.PlaceAt(position);
             npc.Build();
@@ -57,7 +59,7 @@ namespace RiftSurvivors.World
 
         void Build()
         {
-            _tint = ShopId == UnlocksShopId ? Palette.Violet : Palette.Amber;
+            _tint = ShopId == ItemShopId ? Palette.Violet : Palette.Amber;
             BuildStall();
             BuildBody();
             BuildArm();

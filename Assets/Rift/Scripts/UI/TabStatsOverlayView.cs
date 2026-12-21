@@ -1,6 +1,5 @@
 using System.Text;
 using RiftSurvivors.Fx;
-using RiftSurvivors.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
@@ -21,7 +20,7 @@ namespace RiftSurvivors.UI
         };
 
         readonly Text[] _values = new Text[Labels.Length];
-        static readonly string[] ExtraLabels = { "ULTIMATE", "KEYSTONE", "SUMMONERS", "DRAKES", "FORGE" };
+        static readonly string[] ExtraLabels = { "ULTIMATE", "KEYSTONE", "SUMMONERS", "DRAKES" };
         readonly Text[] _extras = new Text[ExtraLabels.Length];
         static readonly string ExtraLabelTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Cyan) + ">";
         GameObject _root;
@@ -99,8 +98,7 @@ namespace RiftSurvivors.UI
 
             Set(5, stats.Armor.ToString());
 
-            float abilityHaste = LiveAbilityHaste();
-            Set(6, "TIER " + stats.Difficulty + (abilityHaste > 0f ? "    HASTE " + Mathf.RoundToInt(abilityHaste) : ""));
+            Set(6, "TIER " + stats.Difficulty);
 
             if (_banished != null) _banished.text = string.IsNullOrEmpty(stats.Banished) ? "-" : stats.Banished;
             if (_footer != null) _footer.text = BuildFooter(stats);
@@ -109,7 +107,6 @@ namespace RiftSurvivors.UI
             SetExtra(1, stats.Keystone);
             SetExtra(2, stats.Summoners);
             SetExtra(3, stats.Drakes);
-            SetExtra(4, stats.Forge);
         }
 
         void SetExtra(int index, string value)
@@ -119,17 +116,6 @@ namespace RiftSurvivors.UI
             bool show = !string.IsNullOrEmpty(value);
             line.gameObject.SetActive(show);
             if (show) line.text = ExtraLabelTag + ExtraLabels[index] + "</color>  " + value;
-        }
-
-        /// <summary>
-        /// Ability haste has no field on TabStatsData and HudTypes is outside this view's
-        /// scope, so it is read from the live player and appended to the DIFFICULTY caption.
-        /// </summary>
-        static float LiveAbilityHaste()
-        {
-            GameDirector director = GameDirector.I;
-            PlayerController player = director != null ? director.Player : null;
-            return player != null && player.Stats != null ? Mathf.Max(0f, player.Stats.AbilityHaste) : 0f;
         }
 
         static string BuildFooter(TabStatsData stats)

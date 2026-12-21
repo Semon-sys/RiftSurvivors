@@ -385,9 +385,10 @@ namespace RiftSurvivors.Visuals
             color = Color.Lerp(color, AccentTint, elevation * 0.4f);
             color = Color.Lerp(color, AccentTint * 0.9f, Mathf.Clamp01(pathInfluence));
 
-            // Alternate the shade every terrace level so the stacked blocks read instantly.
+            // Alternate the shade on every 1.25-unit terrace level: with chunky steps the
+            // bands are wide, so a strong contrast makes the stacked blocks read instantly.
             int band = Mathf.FloorToInt(height / GenerativeMapBuilder.TerraceStep);
-            color *= (band & 1) == 0 ? 1.08f : 0.80f;
+            color *= (band & 1) == 0 ? 1.14f : 0.70f;
 
             // Steep faces fall into shadow while flat tops stay bright.
             color *= Mathf.Lerp(1f, 0.60f, Mathf.Clamp01(slope * 1.9f));
