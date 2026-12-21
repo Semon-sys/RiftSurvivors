@@ -81,6 +81,8 @@ namespace RiftSurvivors.Gameplay
         int _kills;
         int _killStreak;
         float _streakTimer;
+        bool _forgeOpen;
+        int _forgeIndex;
         int _best;
         int _killsSinceChest;
         int _chestsOpened;
@@ -685,6 +687,17 @@ namespace RiftSurvivors.Gameplay
             if (Pressed(k => k.escapeKey.wasPressedThisFrame))
             {
                 Pause();
+                return;
+            }
+
+            if (_forgeOpen)
+            {
+                TickForge();
+                return;
+            }
+            if (Pressed(k => k.bKey.wasPressedThisFrame))
+            {
+                OpenForge();
                 return;
             }
 
@@ -1510,6 +1523,84 @@ namespace RiftSurvivors.Gameplay
         }
 
         // ------------------------------------------------------------ abilities
+
+        void OpenForge()
+        {
+            _forgeOpen = true;
+            _forgeIndex = 0;
+            Time.timeScale = 0f;
+            _hud.ShowForge(true);
+            RefreshForge();
+            PlayAudio("levelup", 0.2f);
+        }
+
+        void CloseForge()
+        {
+            _forgeOpen = false;
+            Time.timeScale = 1f;
+            _hud.ShowForge(false);
+            PlayAudio("dash", 0.2f);
+        }
+
+        void RefreshForge()
+        {
+            var owned = new List<string>();
+            if (Player != null)
+                foreach (ItemDefinition item in Player.Items) owned.Add(item.Id);
+            _hud.RefreshForge(Gold, owned, _forgeIndex);
+        }
+
+        void TickForge()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+            int count = ForgeDatabase.All.Count;
+            if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
+            {
+                _forgeIndex = (_forgeIndex + count - 1) % count;
+                RefreshForge();
+            }
+            if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
+            {
+                _forgeIndex = (_forgeIndex + 1) % count;
+                RefreshForge();
+            }
+            if (kb.escapeKey.wasPressedThisFrame || kb.bKey.wasPressedThisFrame)
+            {
+                CloseForge();
+                return;
+            }
+            if (kb.enterKey.wasPressedThisFrame) TryForgeSelected();
+        }
+
+        void TryForgeSelected()
+        {
+            if (Player == null || _forgeIndex < 0 || _forgeIndex >= ForgeDatabase.All.Count) return;
+            ForgeRecipe recipe = ForgeDatabase.All[_forgeIndex];
+            var owned = new List<string>();
+            foreach (ItemDefinition item in Player.Items) owned.Add(item.Id);
+
+            if (!ForgeRunner.CanCraft(recipe, Gold, owned) || !SpendGold(recipe.GoldCost))
+            {
+                PlayAudio("hurt", 0.2f);
+                return;
+            }
+
+            foreach (string componentId in recipe.ComponentItemIds)
+            {
+                for (int i = 0; i < Player.Items.Count; i++)
+                {
+                    if (Player.Items[i].Id != componentId) continue;
+                    Player.Items.RemoveAt(i);
+                    break;
+                }
+            }
+            Player.AddItem(ItemDatabase.Get(recipe.ResultItemId));
+            RebuildRunStats();
+            PlayAudio("levelup", 0.6f);
+            _hud.Announce("FORGED", ItemDatabase.Get(recipe.ResultItemId).Name, Palette.Amber);
+            RefreshForge();
+        }
 
         void TickAbilities(float dt)
         {

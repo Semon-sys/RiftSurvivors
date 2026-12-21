@@ -104,6 +104,8 @@ namespace RiftSurvivors.UI
             _minimap.Build(_hudRoot, _font);
             _abilityBar = new AbilityBarView(root, _font);
             _announcer = new AnnouncerView(root, _font);
+            _forge = new ForgeShopView(root, _font);
+            _forge.SetVisible(false);
 
             // Menu screens.
             _mainMenu = new MainMenuView();
@@ -278,6 +280,17 @@ namespace RiftSurvivors.UI
 
         AbilityBarView _abilityBar;
         AnnouncerView _announcer;
+        ForgeShopView _forge;
+
+        public void ShowForge(bool visible)
+        {
+            _forge?.SetVisible(visible);
+        }
+
+        public void RefreshForge(int gold, System.Collections.Generic.IReadOnlyCollection<string> ownedItemIds, int selected)
+        {
+            _forge?.Refresh(gold, ownedItemIds, selected);
+        }
 
         public void Announce(string title, string subtitle, Color color)
         {
