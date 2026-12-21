@@ -161,6 +161,11 @@ namespace RiftSurvivors.World
                 RiftPit.Create(point, root.transform);
             }
 
+            // Shop keepers stand at fixed stalls just inside the spawn clearing.
+            Vector3 spawnCenter = Ground(Poi(pois, "Spawn").Position);
+            ShopNpc.Create(spawnCenter + new Vector3(5.5f, 0f, 4.5f), root.transform, ShopNpc.ForgeShopId);
+            ShopNpc.Create(spawnCenter + new Vector3(-5.5f, 0f, 4.5f), root.transform, ShopNpc.UnlocksShopId);
+
             // Weather lives with the run world so it is torn down between runs.
             Sandstorm.Create(root.transform);
 

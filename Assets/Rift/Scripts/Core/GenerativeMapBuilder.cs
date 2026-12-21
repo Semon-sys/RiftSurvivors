@@ -25,14 +25,19 @@ namespace RiftSurvivors.Core
     /// <summary>
     /// Deterministic per-seed arena generator. Multi-octave domain-warped Perlin noise
     /// is terraced into plateaus, shaped into a low rideable interior and a tall cliff
-    /// rim, then flattened into named POI clearings. All randomness comes from integer
-    /// hashes derived from <see cref="Seed"/>, so the same seed always rebuilds the
-    /// exact same topography and POI layout - and different seeds give different ones.
+    /// rim, then quantized into chunky blocky steps and flattened into named POI
+    /// clearings. Step faces alternate between broad walkable ramps and sheer slide
+    /// chutes, so the map reads like stacked Megabonk blocks. All randomness comes from
+    /// integer hashes derived from <see cref="Seed"/>, so the same seed always rebuilds
+    /// the exact same topography and POI layout - and different seeds give different ones.
     /// </summary>
     public sealed class GenerativeMapBuilder
     {
         /// <summary>Side length of the square arena; the contract range is 160-180 units.</summary>
         public const float DefaultWorldSize = 168f;
+
+        /// <summary>Height of one blocky terrace step in world units.</summary>
+        public const float TerraceStep = 0.5f;
 
         /// <summary>World units covered by the generated arena (X and Z).</summary>
         public float WorldSize;
@@ -62,11 +67,12 @@ namespace RiftSurvivors.Core
 
         // ------------------------------------------------------------ sampling
 
-        /// <summary>Terrain height at a world position, including POI clearings.</summary>
+        /// <summary>Terrain height at a world position, including blocky steps and POI clearings.</summary>
         public float SampleHeight(float x, float z)
         {
             float h = RawHeight(x, z);
             h = ClampInteriorSlope(x, z, h);
+            h = QuantizeToSteps(x, z, h);
             h = BlendPoiClearings(x, z, h);
             return h;
         }
@@ -138,6 +144,60 @@ namespace RiftSurvivors.Core
             return Lerp(h, average, excess);
         }
 
+        // ---------------------------------------------------------- blocky steps
+
+        /// <summary>
+        /// Snaps a continuous height onto the blocky terrace grid: the height is split
+        /// into <see cref="TerraceStep"/> tall cells, each cell keeping a flat plateau
+        /// top and a short inclined ramp into the next step. The ramp width is driven by
+        /// <see cref="RampBias"/>, so neighbouring steps alternate between broad stairs
+        /// and sheer faces you slide down.
+        /// </summary>
+        float QuantizeToSteps(float x, float z, float h)
+        {
+            float k = h / TerraceStep;
+            float i = Floor(k);
+            float f = k - i;
+
+            float ramp = Lerp(0.28f, 0.80f, Clamp01(RampBias(x, z) * 0.5f + 0.5f));
+            float start = (1f - ramp) * 0.5f;
+            float t = SmoothStep(start, start + ramp, f);
+            return (i + t) * TerraceStep;
+        }
+
+        /// <summary>
+        /// Where a step face should be a ramp (+) or a slide (-). Low-frequency patches
+        /// alternate, twelve radial sectors carve long ramps and chutes down the bowl,
+        /// and the outer rim is pushed back toward sheer cliffs.
+        /// </summary>
+        float RampBias(float x, float z)
+        {
+            float patch = Noise(x * 0.031f + 47.2f, z * 0.031f - 11.8f);
+            float angle = Atan2(z, x);
+            float sector = Cos(angle * 12f + Noise(x * 0.018f + 5.5f, z * 0.018f + 9.1f) * 2.4f);
+
+            float rn = Sqrt(x * x + z * z) / _half;
+            float interior = 1f - SmoothStep(0.55f, 0.78f, rn);
+            float rim = SmoothStep(0.72f, 0.86f, rn);
+            float bias = patch * 0.65f + sector * 0.55f * interior - rim * 0.45f;
+            return bias < -1f ? -1f : bias > 1f ? 1f : bias;
+        }
+
+        /// <summary>Rounds a height onto the nearest terrace level.</summary>
+        static float SnapToStep(float h)
+        {
+            return Floor(h / TerraceStep + 0.5f) * TerraceStep;
+        }
+
+        /// <summary>
+        /// Ramp (+) / slide (-) bias at a world position. Positive means the step faces
+        /// there are broad walkable inclines; negative means sheer chutes you slide down.
+        /// </summary>
+        public float StepRampBias(float x, float z)
+        {
+            return RampBias(x, z);
+        }
+
         // ---------------------------------------------------------------- POIs
 
         void BuildPois()
@@ -163,6 +223,7 @@ namespace RiftSurvivors.Core
 
             float height = forcedHeight;
             if (float.IsNaN(height)) height = NaturalHeight(x, z, radius);
+            height = SnapToStep(height);
 
             _poiList.Add(new PoiPlacement(name, new Vector2(x, z), radius));
             _poiHeights.Add(height);
@@ -339,6 +400,11 @@ namespace RiftSurvivors.Core
         static float Sin(float radians)
         {
             return (float)Math.Sin(radians);
+        }
+
+        static float Atan2(float y, float x)
+        {
+            return (float)Math.Atan2(y, x);
         }
     }
 }

@@ -38,8 +38,11 @@ namespace RiftSurvivors
             UniversalAdditionalCameraData cameraData = cam.GetUniversalAdditionalCameraData();
             cameraData.renderPostProcessing = true;
 
-            PixelStage pixelStage = PixelStage.Create(cam);
-
+            // Native resolution: the world camera renders straight to the screen. The
+            // optional PixelStage downscaler is not created (its Canvas/RawImage overlay
+            // and low-res RenderTexture would soften the whole world), while 3D textures
+            // and UI sprites keep their FilterMode.Point look. PixelStage stays in the
+            // project with SetNative()/Enabled so the retro downscale can be reused later.
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
@@ -81,7 +84,7 @@ namespace RiftSurvivors
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();
-            director.Initialize(cam, hud, audio, rig, terrain, pixelStage);
+            director.Initialize(cam, hud, audio, rig, terrain, null);
         }
     }
 }

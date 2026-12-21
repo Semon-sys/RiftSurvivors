@@ -59,6 +59,9 @@ namespace RiftSurvivors.Gameplay
         float _slideTimer;
         float _slideCooldown;
         Vector3 _slideDirection;
+        float _hopWindow;
+        float _hopCharge;
+        int _hopChain;
 
         // ---- procedural model motion (used when the character has no animator)
         Transform _modelVisual;
@@ -90,8 +93,30 @@ namespace RiftSurvivors.Gameplay
         const float SlideCooldown = 0.7f;
         const float SlideBoost = 1.4f;
         const float SlideFriction = 4f;
-        const float SlideSlopeAcceleration = 0.5f;
+        const float SlideSlopeAcceleration = 0.75f;
+        const float SlopeAcceleration = 0.55f;
+        const float HopSpeedGain = 0.07f;
+        const float HopMinChainSpeed = 0.35f;
+        const float AirTurnRate = 2.6f;
         const float AttackPunchSeconds = 0.32f;
+
+        /// <summary>Seconds after a landing during which a jump counts as a perfect hop.</summary>
+        public const float HopWindow = 0.12f;
+
+        /// <summary>Ceiling of the bunnyhop speed multiplier over the base MoveSpeed.</summary>
+        public const float MaxHopSpeedMultiplier = 1.35f;
+
+        /// <summary>Current bunnyhop speed multiplier (1 = no chain, up to <see cref="MaxHopSpeedMultiplier"/>).</summary>
+        public float HopSpeedMultiplier => 1f + _hopCharge;
+
+        /// <summary>Perfect hops chained since the last grounded reset.</summary>
+        public int HopChain => _hopChain;
+
+        /// <summary>True while a landing still counts as a perfect hop.</summary>
+        public bool IsHopWindowActive => _hopWindow > 0f;
+
+        /// <summary>Raised with (chain length, speed multiplier) on every perfect hop.</summary>
+        public event Action<int, float> HopChained;
 
         /// <summary>True when there is a rigged character with a controller driving it.</summary>
         bool HasAnimator => _animator != null && _animator.runtimeAnimatorController != null;
@@ -407,6 +432,7 @@ namespace RiftSurvivors.Gameplay
             if (_grounded && !_wasGrounded)
             {
                 _hopStretch = -1f;
+                _hopWindow = HopWindow;
                 SpawnDust(transform.position, 8, 0.30f);
             }
             else if (!_grounded && _wasGrounded)
@@ -414,6 +440,14 @@ namespace RiftSurvivors.Gameplay
                 _hopStretch = 1f;
             }
             _wasGrounded = _grounded;
+
+            // The perfect-hop window only lasts a moment after touchdown; missing it
+            // drops the whole chain back to the base speed.
+            if (_hopWindow > 0f)
+            {
+                _hopWindow -= dt;
+                if (_hopWindow <= 0f) ResetHopChain();
+            }
 
             Keyboard kb = Keyboard.current;
             Vector2 input = Vector2.zero;
@@ -637,10 +671,26 @@ namespace RiftSurvivors.Gameplay
             _rb.linearVelocity = new Vector3(horizontal.x, Mathf.Max(v.y, GravityLimit), horizontal.z);
         }
 
-        /// <summary>Normal ground acceleration, but excess momentum bleeds off instead of snapping.</summary>
+        /// <summary>Normal ground acceleration, momentum-friendly during the hop window.</summary>
         void GroundStep(float dt, ref Vector3 horizontal)
         {
             float speed = horizontal.magnitude;
+
+            // Right after landing there is no friction: steering is free and the
+            // bunnyhop multiplier is the speed floor, so a perfect hop keeps its speed.
+            if (_hopWindow > 0f)
+            {
+                if (_moveInput.sqrMagnitude > 0.01f)
+                {
+                    Vector3 dir = speed > 0.01f ? horizontal / speed : _moveInput.normalized;
+                    dir = Vector3.Slerp(dir, _moveInput.normalized, 6f * dt).normalized;
+                    float floor = Mathf.Max(speed, Stats.MoveSpeed * HopSpeedMultiplier);
+                    horizontal = dir * Mathf.MoveTowards(speed, floor, GroundAcceleration * dt);
+                }
+                horizontal += DownhillPull(dt, SlopeAcceleration);
+                return;
+            }
+
             if (speed > Stats.MoveSpeed)
             {
                 Vector3 dir = horizontal / speed;
@@ -648,21 +698,35 @@ namespace RiftSurvivors.Gameplay
                     dir = Vector3.Slerp(dir, _moveInput.normalized, 8f * dt).normalized;
                 speed = Mathf.MoveTowards(speed, Stats.MoveSpeed, MomentumFriction * dt);
                 horizontal = dir * speed;
-                return;
+            }
+            else
+            {
+                Vector3 target = _moveInput * Stats.MoveSpeed;
+                horizontal = Vector3.MoveTowards(horizontal, target, GroundAcceleration * dt);
             }
 
-            Vector3 target = _moveInput * Stats.MoveSpeed;
-            horizontal = Vector3.MoveTowards(horizontal, target, GroundAcceleration * dt);
+            horizontal += DownhillPull(dt, SlopeAcceleration);
         }
 
-        /// <summary>Quake-style air control: steering builds speed up to 1.6x MoveSpeed.</summary>
+        /// <summary>Quake-style air control: steering turns momentum, building speed up to 1.6x MoveSpeed.</summary>
         void AirStep(float dt, ref Vector3 horizontal, float maxAirSpeed)
         {
             bool wasOverCap = horizontal.magnitude > maxAirSpeed;
+            float speed = horizontal.magnitude;
 
             if (_moveInput.sqrMagnitude > 0.01f)
             {
                 Vector3 wish = _moveInput.normalized;
+
+                // Air-strafe: rotate the existing momentum toward the input without
+                // losing speed, then accelerate along the wish direction.
+                if (speed > 0.5f)
+                {
+                    Vector3 dir = horizontal / speed;
+                    dir = Vector3.RotateTowards(dir, wish, AirTurnRate * dt, 0f);
+                    horizontal = dir * speed;
+                }
+
                 float projected = Vector3.Dot(horizontal, wish);
                 float add = maxAirSpeed - projected;
                 if (add > 0f)
@@ -671,7 +735,6 @@ namespace RiftSurvivors.Gameplay
             else
             {
                 // No steering: keep the momentum, just a hint of drag.
-                float speed = horizontal.magnitude;
                 if (speed > 0f) horizontal *= Mathf.Max(0f, speed - AirDrag * dt) / speed;
             }
 
@@ -685,10 +748,7 @@ namespace RiftSurvivors.Gameplay
         /// <summary>Low-friction slide with slope gravity; momentum survives when it ends.</summary>
         void SlideStep(float dt, ref Vector3 horizontal)
         {
-            Vector3 position = _rb.position;
-            Vector3 normal = TerrainField.SampleNormal(position.x, position.z);
-            Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
-            horizontal += downhill * (Physics.gravity.magnitude * SlideSlopeAcceleration * dt);
+            horizontal += DownhillPull(dt, SlideSlopeAcceleration);
 
             float speed = horizontal.magnitude;
             Vector3 dir = speed > 0.01f ? horizontal / speed : _slideDirection;
@@ -697,6 +757,18 @@ namespace RiftSurvivors.Gameplay
 
             speed = Mathf.MoveTowards(speed, 0f, SlideFriction * dt);
             horizontal = dir * speed;
+        }
+
+        /// <summary>Gravity along the ground plane, scaled by steepness: ramps and drop-offs pull you downhill.</summary>
+        Vector3 DownhillPull(float dt, float strength)
+        {
+            if (_rb == null) return Vector3.zero;
+            Vector3 position = _rb.position;
+            Vector3 normal = TerrainField.SampleNormal(position.x, position.z);
+            float steepness = Mathf.Clamp01(1f - normal.y);
+            if (steepness <= 0.02f) return Vector3.zero;
+            Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
+            return downhill * (Physics.gravity.magnitude * strength * steepness * dt);
         }
 
         void StartSlide()
@@ -730,9 +802,43 @@ namespace RiftSurvivors.Gameplay
             _grounded = false;
             _slideTimer = 0f; // end the slide but keep its horizontal momentum
             Vector3 v = _rb.linearVelocity;
-            _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
+            Vector3 horizontal = new Vector3(v.x, 0f, v.z);
+
+            // A jump inside the landing window is a perfect hop: the momentum is kept
+            // and the chain multiplier climbs one notch (up to the cap).
+            if (_hopWindow > 0f && horizontal.magnitude > Stats.MoveSpeed * HopMinChainSpeed)
+                horizontal = ChainHop(horizontal);
+            else
+                ResetHopChain();
+            _hopWindow = 0f;
+
+            _rb.linearVelocity = new Vector3(horizontal.x, JumpSpeed, horizontal.z);
             _director.PlayAudio("dash", 0.28f, 0.3f);
             SpawnDust(transform.position, 5, 0.22f);
+        }
+
+        /// <summary>Perfect-hop reward: keeps momentum and raises the speed multiplier one notch.</summary>
+        Vector3 ChainHop(Vector3 horizontal)
+        {
+            _hopChain++;
+            _hopCharge = Mathf.Min(MaxHopSpeedMultiplier - 1f, _hopCharge + HopSpeedGain);
+
+            float speed = horizontal.magnitude;
+            Vector3 direction = speed > 0.01f ? horizontal / speed
+                : _moveInput.sqrMagnitude > 0.01f ? _moveInput.normalized
+                : _model.forward;
+            float target = Stats.MoveSpeed * HopSpeedMultiplier;
+            float capped = Mathf.Min(Mathf.Max(speed, target), Stats.MoveSpeed * AirSpeedMultiplier);
+            horizontal = direction * capped;
+
+            HopChained?.Invoke(_hopChain, HopSpeedMultiplier);
+            return horizontal;
+        }
+
+        void ResetHopChain()
+        {
+            _hopCharge = 0f;
+            _hopChain = 0;
         }
 
         void AirJump()

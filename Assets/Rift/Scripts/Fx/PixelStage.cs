@@ -20,6 +20,14 @@ namespace RiftSurvivors.Fx
 
         public RenderTexture CurrentTexture => _texture;
 
+        /// <summary>
+        /// Whether the low-resolution stage is active. False means the world camera
+        /// renders straight to the screen at native resolution; that is the default
+        /// path now (GameBootstrap does not create a stage), while this component
+        /// stays available for anyone who wants the pixel look back.
+        /// </summary>
+        public bool Enabled { get; private set; } = true;
+
         public static PixelStage Create(Camera camera)
         {
             var go = new GameObject("PixelStage", typeof(Canvas), typeof(RawImage));
@@ -51,21 +59,40 @@ namespace RiftSurvivors.Fx
             {
                 _display.raycastTarget = false;
                 _display.texture = _texture;
+                _display.enabled = Enabled;
             }
-            if (_camera != null && _texture != null) _camera.targetTexture = _texture;
+            if (Enabled && _camera != null && _texture != null) _camera.targetTexture = _texture;
+        }
+
+        /// <summary>
+        /// Switches the stage off: the camera draws directly to the screen at native
+        /// resolution and the low-res texture is released. Call <see cref="SetLevel"/>
+        /// to turn it back on later.
+        /// </summary>
+        public void SetNative()
+        {
+            Enabled = false;
+            ReleaseTexture();
+            if (_display != null)
+            {
+                _display.texture = null;
+                _display.enabled = false;
+            }
         }
 
         public void SetLevel(int level)
         {
             level = Mathf.Clamp(level, 0, Heights.Length - 1);
-            if (level == _level) return;
+            if (level == _level && Enabled) return;
             _level = level;
+            Enabled = true;
+            if (_display != null) _display.enabled = true;
             Refresh();
         }
 
         void Update()
         {
-            if (!Application.isPlaying) return;
+            if (!Application.isPlaying || !Enabled) return;
             if (Screen.width == _screenWidth && Screen.height == _screenHeight) return;
             Refresh();
         }

@@ -266,11 +266,7 @@ namespace RiftSurvivors.Visuals
             float half = size * 0.5f;
             int count = res * res;
 
-            var heights = new float[count];
-            var vertices = new Vector3[count];
-            var normals = new Vector3[count];
-            var uvs = new Vector2[count];
-            var colors = new Color[count];
+            var positions = new Vector3[count];
             var trail = new float[count];
 
             for (int z = 0; z < res; z++)
@@ -280,38 +276,46 @@ namespace RiftSurvivors.Visuals
                     int i = z * res + x;
                     float wx = -half + x * step;
                     float wz = -half + z * step;
-                    float h = TerrainField.SampleHeight(wx, wz);
-                    heights[i] = h;
-                    vertices[i] = new Vector3(wx, h, wz);
-                    uvs[i] = new Vector2(wx / TextureTileSize, wz / TextureTileSize);
+                    positions[i] = new Vector3(wx, TerrainField.SampleHeight(wx, wz), wz);
                     trail[i] = TrailInfluence(wx, wz);
                 }
             }
 
-            for (int z = 0; z < res; z++)
-            {
-                for (int x = 0; x < res; x++)
-                {
-                    int i = z * res + x;
-                    float hl = heights[z * res + Mathf.Max(0, x - 1)];
-                    float hr = heights[z * res + Mathf.Min(res - 1, x + 1)];
-                    float hd = heights[Mathf.Max(0, z - 1) * res + x];
-                    float hu = heights[Mathf.Min(res - 1, z + 1) * res + x];
-                    normals[i] = new Vector3(hl - hr, 2f * step, hd - hu).normalized;
+            // Flat shading needs one vertex per triangle corner, so the render mesh is
+            // expanded while the collider keeps the compact indexed grid.
+            var vertices = new List<Vector3>(count * 6);
+            var normals = new List<Vector3>(count * 6);
+            var uvs = new List<Vector2>(count * 6);
+            var colors = new List<Color>(count * 6);
+            var groundTris = new List<int>(count * 6);
+            var groundAltTris = new List<int>(count * 6);
+            var pathTris = new List<int>(count * 6);
+            var cliffTris = new List<int>(count * 6);
 
-                    float slope = 1f - normals[i].y;
-                    float elevation = Mathf.InverseLerp(2f, 18f, heights[i]);
-                    Color color = Color.Lerp(GroundTint, CliffTint, Mathf.SmoothStep(0f, 1f, slope * 2.4f));
-                    color = Color.Lerp(color, AccentTint, elevation * 0.4f);
-                    color = Color.Lerp(color, AccentTint * 0.9f, trail[i]);
-                    float shade = 0.92f + 0.08f * Mathf.PerlinNoise(vertices[i].x * 0.11f + 7.3f, vertices[i].z * 0.11f + 3.1f);
-                    colors[i] = new Color(color.r * shade, color.g * shade, color.b * shade, 1f);
-                }
+            void AddTriangle(Vector3 a, Vector3 b, Vector3 c, float pathInfluence)
+            {
+                Vector3 faceNormal = Vector3.Cross(b - a, c - a).normalized;
+                int start = vertices.Count;
+                vertices.Add(a); vertices.Add(b); vertices.Add(c);
+                normals.Add(faceNormal); normals.Add(faceNormal); normals.Add(faceNormal);
+                uvs.Add(new Vector2(a.x / TextureTileSize, a.z / TextureTileSize));
+                uvs.Add(new Vector2(b.x / TextureTileSize, b.z / TextureTileSize));
+                uvs.Add(new Vector2(c.x / TextureTileSize, c.z / TextureTileSize));
+
+                float averageHeight = (a.y + b.y + c.y) / 3f;
+                Color color = FaceColor(faceNormal, averageHeight, pathInfluence, (a + b + c) / 3f);
+                colors.Add(color); colors.Add(color); colors.Add(color);
+
+                int band = Mathf.FloorToInt(averageHeight / GenerativeMapBuilder.TerraceStep);
+                List<int> target = pathInfluence > 0.28f ? pathTris
+                    : (1f - faceNormal.y > 0.30f || averageHeight > 16f) ? cliffTris
+                    : (band & 1) == 0 ? groundTris
+                    : groundAltTris;
+                target.Add(start); target.Add(start + 1); target.Add(start + 2);
             }
 
-            var groundTris = new List<int>();
-            var pathTris = new List<int>();
-            var cliffTris = new List<int>();
+            var colliderIndices = new int[(res - 1) * (res - 1) * 6];
+            int colliderIndex = 0;
             for (int z = 0; z < res - 1; z++)
             {
                 for (int x = 0; x < res - 1; x++)
@@ -321,28 +325,31 @@ namespace RiftSurvivors.Visuals
                     int i2 = i0 + res;
                     int i3 = i2 + 1;
 
-                    float slope = 1f - ((normals[i0].y + normals[i1].y + normals[i2].y + normals[i3].y) * 0.25f);
-                    float path = (trail[i0] + trail[i1] + trail[i2] + trail[i3]) * 0.25f;
-                    float height = (heights[i0] + heights[i1] + heights[i2] + heights[i3]) * 0.25f;
+                    colliderIndices[colliderIndex++] = i0;
+                    colliderIndices[colliderIndex++] = i2;
+                    colliderIndices[colliderIndex++] = i1;
+                    colliderIndices[colliderIndex++] = i1;
+                    colliderIndices[colliderIndex++] = i2;
+                    colliderIndices[colliderIndex++] = i3;
 
-                    List<int> target = path > 0.28f ? pathTris
-                        : (slope > 0.30f || height > 16f) ? cliffTris
-                        : groundTris;
-                    target.Add(i0); target.Add(i2); target.Add(i1);
-                    target.Add(i1); target.Add(i2); target.Add(i3);
+                    AddTriangle(positions[i0], positions[i2], positions[i1],
+                        (trail[i0] + trail[i2] + trail[i1]) / 3f);
+                    AddTriangle(positions[i1], positions[i2], positions[i3],
+                        (trail[i1] + trail[i2] + trail[i3]) / 3f);
                 }
             }
 
             var mesh = new Mesh { name = "Terrain" };
             mesh.indexFormat = IndexFormat.UInt32;
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.colors = colors;
-            mesh.subMeshCount = 3;
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
+            mesh.subMeshCount = 4;
             mesh.SetTriangles(groundTris, 0);
-            mesh.SetTriangles(pathTris, 1);
-            mesh.SetTriangles(cliffTris, 2);
+            mesh.SetTriangles(groundAltTris, 1);
+            mesh.SetTriangles(pathTris, 2);
+            mesh.SetTriangles(cliffTris, 3);
             mesh.RecalculateBounds();
 
             var terrainGo = new GameObject("Terrain");
@@ -352,10 +359,48 @@ namespace RiftSurvivors.Visuals
             renderer.sharedMaterials = new[]
             {
                 TexturedMaterial(GroundTexture, GroundTint, 0.12f),
+                TexturedMaterial(GroundTexture, GroundTint * 0.82f, 0.12f),
                 TexturedMaterial(AccentTexture, AccentTint, 0.10f),
                 TexturedMaterial("tex_cliff", CliffTint, 0.08f)
             };
-            terrainGo.AddComponent<MeshCollider>().sharedMesh = mesh;
+
+            var colliderMesh = new Mesh { name = "TerrainCollider" };
+            colliderMesh.indexFormat = IndexFormat.UInt32;
+            colliderMesh.vertices = positions;
+            colliderMesh.SetTriangles(colliderIndices, 0);
+            colliderMesh.RecalculateBounds();
+            terrainGo.AddComponent<MeshCollider>().sharedMesh = colliderMesh;
+        }
+
+        /// <summary>
+        /// Per-face colour: biome tint by slope and elevation, an alternating shade on
+        /// every height step, and a shadow term on steep faces for the blocky look.
+        /// </summary>
+        Color FaceColor(Vector3 normal, float height, float pathInfluence, Vector3 center)
+        {
+            float slope = 1f - normal.y;
+            float elevation = Mathf.InverseLerp(2f, 18f, height);
+
+            Color color = Color.Lerp(GroundTint, CliffTint, Mathf.SmoothStep(0f, 1f, slope * 2.4f));
+            color = Color.Lerp(color, AccentTint, elevation * 0.4f);
+            color = Color.Lerp(color, AccentTint * 0.9f, Mathf.Clamp01(pathInfluence));
+
+            // Alternate the shade every terrace level so the stacked blocks read instantly.
+            int band = Mathf.FloorToInt(height / GenerativeMapBuilder.TerraceStep);
+            color *= (band & 1) == 0 ? 1.08f : 0.80f;
+
+            // Steep faces fall into shadow while flat tops stay bright.
+            color *= Mathf.Lerp(1f, 0.60f, Mathf.Clamp01(slope * 1.9f));
+
+            // Sheer step faces (slide chutes) go darker than broad walkable ramps.
+            float slide = Mathf.Clamp01(-TerrainField.Current.StepRampBias(center.x, center.z))
+                          * Mathf.Clamp01(slope * 2.2f);
+            color = Color.Lerp(color, CliffTint * 0.70f, slide);
+
+            float grain = 0.92f + 0.08f * Mathf.PerlinNoise(center.x * 0.11f + 7.3f, center.z * 0.11f + 3.1f);
+            color *= grain;
+            color.a = 1f;
+            return color;
         }
 
         Material TexturedMaterial(string textureName, Color tint, float smoothness)

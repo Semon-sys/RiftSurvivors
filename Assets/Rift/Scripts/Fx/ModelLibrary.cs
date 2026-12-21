@@ -12,6 +12,8 @@ namespace RiftSurvivors.Fx
     public static class ModelLibrary
     {
         public const string ModelRoot = "Art/Models/";
+        /// <summary>Restyled variants (SM_WarriorKnight palette + ink outline); preferred when present.</summary>
+        public const string ModelRootStyled = "Art/ModelsRestyled/";
         public const string TextureRoot = "Art/Textures/";
 
         /// <summary>Unity's built-in "Ignore Raycast" layer.</summary>
@@ -65,7 +67,8 @@ namespace RiftSurvivors.Fx
             if (string.IsNullOrEmpty(name)) return null;
             if (ModelCache.TryGetValue(name, out GameObject cached)) return cached;
 
-            GameObject model = Resources.Load<GameObject>(ModelRoot + name);
+            GameObject model = Resources.Load<GameObject>(ModelRootStyled + name);
+            if (model == null) model = Resources.Load<GameObject>(ModelRoot + name);
             ModelCache[name] = model;
             if (model == null)
             {
@@ -171,6 +174,17 @@ namespace RiftSurvivors.Fx
                 for (int i = 0; i < materials.Length; i++)
                 {
                     Material existing = materials[i];
+                    if (IsRiftArtMaterial(existing))
+                    {
+                        bool ink = existing.name.IndexOf("Ink", StringComparison.OrdinalIgnoreCase) >= 0;
+                        Material styled = ink ? RiftArtInkMaterial() : RiftArtBodyMaterial(tint);
+                        if (styled != null)
+                        {
+                            materials[i] = styled;
+                            changed = true;
+                        }
+                        continue;
+                    }
                     if (!IsDefaultMaterial(existing)) continue; // keep authored materials
                     Color color = tint ?? (existing != null ? existing.color : Color.white);
                     Material palette = PaletteMaterial(color);
@@ -187,6 +201,60 @@ namespace RiftSurvivors.Fx
         {
             if (material == null) return true;
             return material.name.StartsWith("Default", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // ------------------------------------------------- restyled (RiftArt) materials
+        // Models under Art/ModelsRestyled carry two authored slots (M_RiftArt_Body / M_RiftArt_Ink)
+        // painted with the SM_WarriorKnight palette atlas. They share one runtime material pair;
+        // an optional tint multiplies the atlas so biome/elite colour variation still works.
+
+        static readonly Dictionary<Color, Material> RiftArtBodyCache = new Dictionary<Color, Material>();
+        static Material _riftArtInk;
+
+        static bool IsRiftArtMaterial(Material material)
+        {
+            return material != null && material.name.StartsWith("M_RiftArt", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static Material RiftArtBodyMaterial(Color? tint)
+        {
+            Color color = tint ?? Color.white;
+            if (RiftArtBodyCache.TryGetValue(color, out Material cached) && cached != null) return cached;
+            Shader shader = FindLitShader();
+            if (shader == null) return null;
+            var material = new Material(shader) { name = "RiftArt_Body_" + ColorUtility.ToHtmlStringRGB(color) };
+            Texture2D atlas = LoadTexture("tex_riftart_atlas");
+            Texture2D emission = LoadTexture("tex_riftart_emission");
+            if (atlas != null)
+            {
+                atlas.filterMode = FilterMode.Point;
+                material.mainTexture = atlas;
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", atlas);
+            }
+            material.color = color;
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.14f);
+            if (emission != null)
+            {
+                material.EnableKeyword("_EMISSION");
+                if (material.HasProperty("_EmissionMap")) material.SetTexture("_EmissionMap", emission);
+                if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.white * 1.1f);
+            }
+            RiftArtBodyCache[color] = material;
+            return material;
+        }
+
+        static Material RiftArtInkMaterial()
+        {
+            if (_riftArtInk != null) return _riftArtInk;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = FindLitShader();
+            if (shader == null) return null;
+            _riftArtInk = new Material(shader) { name = "RiftArt_Ink" };
+            Color ink = new Color(0.012f, 0.014f, 0.024f);
+            _riftArtInk.color = ink;
+            if (_riftArtInk.HasProperty("_BaseColor")) _riftArtInk.SetColor("_BaseColor", ink);
+            return _riftArtInk;
         }
 
         static void SetLayerRecursively(GameObject root, int layer)

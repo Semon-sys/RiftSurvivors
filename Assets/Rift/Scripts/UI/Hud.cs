@@ -114,7 +114,6 @@ namespace RiftSurvivors.UI
             _gameHud.Build(_hudRoot, _font);
             _minimap = new MinimapView();
             _minimap.Build(_hudRoot, _font);
-            _abilityBar = new AbilityBarView(root, _font);
             _announcer = new AnnouncerView(root, _font);
             _forge = new ForgeShopView(root, _font);
             _forge.SetVisible(false);
@@ -179,7 +178,6 @@ namespace RiftSurvivors.UI
             _quests.SetVisible(screen == UiScreen.Quests);
             _settings.SetVisible(screen == UiScreen.Settings);
             _hudRoot.gameObject.SetActive(false);
-            _abilityBar?.SetVisible(false);
             _announcer?.SetVisible(false);
             _tabStats.SetVisible(false);
             _offers.Hide();
@@ -219,7 +217,6 @@ namespace RiftSurvivors.UI
             _quests.SetVisible(false);
             _settings.SetVisible(false);
             _hudRoot.gameObject.SetActive(true);
-            _abilityBar?.SetVisible(true);
             _announcer?.SetVisible(true);
             _tabStats.SetVisible(false);
             _offers.Hide();
@@ -314,7 +311,6 @@ namespace RiftSurvivors.UI
 
         // ------------------------------------------------------------- loop
 
-        AbilityBarView _abilityBar;
         AnnouncerView _announcer;
         ForgeShopView _forge;
 
@@ -333,14 +329,17 @@ namespace RiftSurvivors.UI
             _announcer?.Announce(title, subtitle, color);
         }
 
+        /// <summary>
+        /// Kept for API compatibility. The ability bar is no longer part of the HUD,
+        /// so the snapshot is ignored; the class itself stays in the project.
+        /// </summary>
         public void SetAbilityBar(AbilityBarData data)
         {
-            if (_abilityBar != null) _abilityBar.Refresh(data);
+            _ = data;
         }
 
         void Update()
         {
-            _abilityBar?.Tick();
             _announcer?.Tick();
             _mainMenu.Tick();
             _characters.Tick();

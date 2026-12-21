@@ -3,7 +3,6 @@ using RiftSurvivors.Audio;
 using RiftSurvivors.Content;
 using RiftSurvivors.Core;
 using RiftSurvivors.Gameplay.Weapons;
-using RiftSurvivors.Gameplay.Abilities;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using RiftSurvivors.UI;
@@ -109,9 +108,6 @@ namespace RiftSurvivors.Gameplay
         float _difficulty;
         StageTimeline _timeline;
         WeaponRunner _weaponRunner;
-        AbilityRunner _abilityRunner;
-        SummonerRunner _summonerRunner;
-        KeystoneEngine _keystoneEngine;
         DrakeDirector _drakeDirector;
         Transform _worldRoot;
         ThirdPersonCamera _thirdPerson;
@@ -122,12 +118,6 @@ namespace RiftSurvivors.Gameplay
         float _hudFeedTimer;
         float _baseMagnet = -1f;
         float _baseMoveSpeed = -1f;
-
-        // Smite charges (ability-bar feed): two on tap, one regenerates every 15 seconds.
-        const int SmiteMaxCharges = 2;
-        const float SmiteRegenSeconds = 15f;
-        int _smiteCharges = SmiteMaxCharges;
-        float _smiteRegenTimer;
 
         // Announcer one-shots: each cue fires once until the matching flag is re-armed.
         bool _golemWarningShown;
@@ -321,8 +311,6 @@ namespace RiftSurvivors.Gameplay
             _hudFeedTimer = 0f;
             _powerupTimers.Clear();
             _forgeCrafts = 0;
-            _smiteCharges = SmiteMaxCharges;
-            _smiteRegenTimer = 0f;
             ResetAnnouncerFlags();
             _baseMagnet = -1f;
             _baseMoveSpeed = -1f;
@@ -366,17 +354,6 @@ namespace RiftSurvivors.Gameplay
             WeaponDefinition startingWeapon = WeaponDatabase.Get(_startingWeaponId) ?? WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)];
             Player.AddWeapon(startingWeapon);
             _weaponRunner.AddWeapon(startingWeapon);
-
-            _abilityRunner = Player.gameObject.AddComponent<AbilityRunner>();
-            _abilityRunner.SetKit(ChampionKitDatabase.ForCharacter(Player.Character.Id));
-            _abilityRunner.AbilityResolved += OnAbilityResolved;
-            _summonerRunner = Player.gameObject.AddComponent<SummonerRunner>();
-            _summonerRunner.SelfTick = false; // GameDirector.TickAbilities drives Tick
-            _summonerRunner.SpellCast += OnSpellCast;
-            _keystoneEngine = Player.gameObject.AddComponent<KeystoneEngine>();
-            _keystoneEngine.SelfTick = false; // GameDirector.TickAbilities drives Tick
-            _keystoneEngine.Keystone = (KeystoneId)_runState.NextInt(6);
-            _keystoneEngine.StatsChanged += RebuildRunStats;
 
             _drakeDirector = DrakeDirector.Create(transform);
             JungleCamp.Cleared += OnJungleCampCleared;
@@ -770,7 +747,6 @@ namespace RiftSurvivors.Gameplay
             TickContact();
             TickProjectiles(dt);
             TickOrbs(dt);
-            TickAbilities(dt);
             FeedHud(dt);
 
             if (_xp.PendingLevelUps > 0 && Current == State.Playing) BeginLevelUp();
@@ -1028,7 +1004,6 @@ namespace RiftSurvivors.Gameplay
             if (enemy == null) return;
             Vector3 pos = enemy.transform.position;
             float radius = enemy.Radius;
-            _keystoneEngine?.OnHit(enemy, damage, crit);
             bool killed = enemy.TakeDamage(damage, direction, crit);
             if (GameSettings.DamageNumbers)
                 CombatFeedback.ShowDamageNumber(_damageNumbers, pos + Vector3.up * (radius + 0.6f), Mathf.RoundToInt(damage), crit);
@@ -1049,11 +1024,7 @@ namespace RiftSurvivors.Gameplay
                     }
                 }
             }
-            if (killed)
-            {
-                _keystoneEngine?.OnKill(enemy);
-                Juice.AddHitStop(0.03f);
-            }
+            if (killed) Juice.AddHitStop(0.03f);
         }
 
         void SpawnChainBolt(Vector3 from, Vector3 to, Color color)
@@ -1586,7 +1557,7 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
-        // ------------------------------------------------------------ abilities
+        // -------------------------------------------------------------- forge
 
         void OpenForge()
         {
@@ -1690,144 +1661,6 @@ namespace RiftSurvivors.Gameplay
             if (!_forgeOpen) return;
             _forgeIndex = index;
             TryForgeSelected();
-        }
-
-        void TickAbilities(float dt)
-        {
-            if (_abilityRunner == null || Player == null) return;
-            TickSmiteCharges(dt);
-            _abilityRunner.Level = _xp.Level;
-            _abilityRunner.AbilityHaste = Mathf.Max(0f, Player.Stats.AbilityHaste);
-            _abilityRunner.Tick(dt);
-            if (_summonerRunner != null) _summonerRunner.Tick(dt);
-            if (_keystoneEngine != null) _keystoneEngine.Tick(dt);
-
-            Keyboard kb = Keyboard.current;
-            if (kb != null)
-            {
-                if (kb.qKey.wasPressedThisFrame) _abilityRunner.TryCast(AbilitySlot.Primary);
-                bool secondary = kb.cKey.wasPressedThisFrame || (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame);
-                if (secondary) _abilityRunner.TryCast(AbilitySlot.Secondary);
-                if (kb.rKey.wasPressedThisFrame) _abilityRunner.TryCast(AbilitySlot.Ultimate);
-                if (kb.fKey.wasPressedThisFrame && _summonerRunner != null) _summonerRunner.TryCast(0);
-                if (kb.vKey.wasPressedThisFrame && _summonerRunner != null) _summonerRunner.TryCast(1);
-            }
-
-            _hud.SetAbilityBar(BuildAbilityBarData());
-        }
-
-        AbilityBarData BuildAbilityBarData()
-        {
-            return new AbilityBarData
-            {
-                Primary = SlotStatus("Q", AbilitySlot.Primary),
-                Secondary = SlotStatus("RMB", AbilitySlot.Secondary),
-                Ultimate = SlotStatus("R", AbilitySlot.Ultimate),
-                Spell1 = SpellName(_summonerRunner != null ? _summonerRunner.Spell1 : SummonerSpellId.Blink),
-                Spell2 = SpellName(_summonerRunner != null ? _summonerRunner.Spell2 : SummonerSpellId.Bulwark),
-                Level = _xp.Level,
-                Keystone = KeystoneName(),
-                KeystoneStacks = KeystoneStacks(),
-                SmiteCharges = _smiteCharges
-            };
-        }
-
-        /// <summary>One smite charge regenerates every <see cref="SmiteRegenSeconds"/>, capped at the max.</summary>
-        void TickSmiteCharges(float dt)
-        {
-            if (_smiteCharges >= SmiteMaxCharges)
-            {
-                _smiteRegenTimer = 0f;
-                return;
-            }
-            _smiteRegenTimer += dt;
-            if (_smiteRegenTimer < SmiteRegenSeconds) return;
-            _smiteRegenTimer -= SmiteRegenSeconds;
-            _smiteCharges = Mathf.Min(SmiteMaxCharges, _smiteCharges + 1);
-        }
-
-        string KeystoneName()
-        {
-            if (_keystoneEngine == null) return "";
-            KeystoneDefinition definition = KeystoneDatabase.Get(_keystoneEngine.Keystone);
-            return definition != null ? definition.Name : _keystoneEngine.Keystone.ToString().ToUpperInvariant();
-        }
-
-        /// <summary>Stack counter matching the equipped keystone (tempo streak or soul harvest).</summary>
-        int KeystoneStacks()
-        {
-            if (_keystoneEngine == null) return 0;
-            return _keystoneEngine.Keystone == KeystoneId.SoulHarvest
-                ? _keystoneEngine.SoulStacks
-                : _keystoneEngine.TempoStacks;
-        }
-
-        AbilitySlotStatus SlotStatus(string key, AbilitySlot slot)
-        {
-            AbilityDefinition definition = _abilityRunner != null ? _abilityRunner.AbilityOf(slot) : null;
-            return new AbilitySlotStatus
-            {
-                Key = key,
-                Name = definition != null ? definition.Name : "",
-                Remaining = _abilityRunner != null ? _abilityRunner.CooldownOf(slot) : 0f,
-                Total = _abilityRunner != null ? _abilityRunner.TotalCooldownOf(slot) : 1f,
-                Unlocked = _abilityRunner != null && _abilityRunner.IsUnlocked(slot)
-            };
-        }
-
-        static string SpellName(SummonerSpellId id)
-        {
-            SummonerSpellDefinition definition = SummonerSpellDatabase.Get(id);
-            return definition != null ? definition.Name : id.ToString();
-        }
-
-        void OnAbilityResolved(AbilitySlot slot, AbilityCastResult result)
-        {
-            if (result == null || Player == null) return;
-            Vector3 origin = result.Origin;
-            float radius = Mathf.Max(0.5f, result.Radius);
-            for (int e = _enemies.Count - 1; e >= 0; e--)
-            {
-                Enemy enemy = _enemies[e];
-                if (enemy == null) continue;
-                Vector3 to = enemy.transform.position - origin;
-                to.y = 0f;
-                float reach = radius + enemy.Radius;
-                if (to.sqrMagnitude > reach * reach) continue;
-                DamageEnemy(enemy, Mathf.Max(1f, result.Damage), to.normalized, false);
-            }
-        }
-
-        void OnSpellCast(SummonerSpellId spell, Vector3 origin)
-        {
-            if (Player == null) return;
-
-            if (spell == SummonerSpellId.Smite && _smiteCharges > 0) _smiteCharges--;
-
-            // SummonerRunner now resolves each spell's world effect itself (blink, smite,
-            // scorch, enfeeble...). The director only applies the defensive windows it
-            // reports. PlayerController has no public invulnerability setter, so a window is
-            // approximated with a heal and, for a shield, by clearing nearby enemy shots.
-            if (_summonerRunner != null && _summonerRunner.ShieldGranted > 0f)
-            {
-                Player.Heal(1);
-                ClearEnemyShots(Player.transform.position, 6f);
-            }
-            if (_summonerRunner != null && _summonerRunner.InvulnerabilityGranted > 0f)
-                Player.Heal(1);
-        }
-
-        /// <summary>Approximates a brief shield window by clearing enemy shots around the player.</summary>
-        void ClearEnemyShots(Vector3 center, float radius)
-        {
-            float sqrRadius = radius * radius;
-            for (int i = _projectiles.Count - 1; i >= 0; i--)
-            {
-                Projectile projectile = _projectiles[i];
-                if (!projectile.Enemy || projectile.Go == null) continue;
-                if ((projectile.Go.transform.position - center).sqrMagnitude > sqrRadius) continue;
-                Despawn(i, projectile);
-            }
         }
 
         void OnJungleCampCleared(JungleCamp camp)
@@ -2077,8 +1910,7 @@ namespace RiftSurvivors.Gameplay
         /// <summary>
         /// The single stat rebuild after a pickup: pipeline (base + character + meta tome
         /// upgrades + equipped items), then active in-run tome levels, then the accumulated
-        /// charge-shrine stat picks, then the keystone multipliers. Transient powerup
-        /// overrides are re-applied last.
+        /// charge-shrine stat picks. Transient powerup overrides are re-applied last.
         /// </summary>
         public void RebuildRunStats()
         {
@@ -2086,13 +1918,7 @@ namespace RiftSurvivors.Gameplay
             Player.RecomputeStats();
             ApplyRunStatLayers(Player.Stats, _weaponRunner != null ? _weaponRunner.Tomes : null, _shrineStatPicks);
 
-            // Keystone layer: Tempo Surge attack speed, Windrunner move speed and Soul
-            // Harvest damage multiply the fully-layered block.
-            _keystoneEngine?.ApplyToStats(Player.Stats);
             if (Player != null) IconicPassives.Apply(Player.Stats, Player.Items);
-
-            // Ability haste is its own stat now: the ability runner reads the rebuilt value.
-            if (_abilityRunner != null) _abilityRunner.AbilityHaste = Player.Stats.AbilityHaste;
 
             if (IsPowerupActive(PowerupType.Magnet) && _baseMagnet > 0f)
                 Player.Stats.Magnet = _baseMagnet * 3f;
@@ -2201,9 +2027,6 @@ namespace RiftSurvivors.Gameplay
             }
             _currentOffers = null;
             _weaponRunner = null;
-            _abilityRunner = null;
-            _summonerRunner = null;
-            _keystoneEngine = null;
             _drakeDirector = null;
             JungleCamp.Cleared -= OnJungleCampCleared;
             JungleCamp.BuffGranted -= OnJungleBuff;
@@ -3017,17 +2840,6 @@ namespace RiftSurvivors.Gameplay
             stats.Luck = 1f + _meta.Data.SilverGainLevel * 0.1f;
             stats.Difficulty = _tier;
             stats.Banished = _banished.Count > 0 ? string.Join(", ", _banished) : "";
-
-            int ultimateRank = _abilityRunner != null ? _abilityRunner.RankOf(AbilitySlot.Ultimate) : 0;
-            stats.UltimateRank = ultimateRank > 0 ? "RANK " + ultimateRank : "LV " + (_xp != null ? _xp.Level : 1);
-
-            string keystone = KeystoneName();
-            int stacks = KeystoneStacks();
-            stats.Keystone = stacks > 0 ? keystone + " x" + stacks : keystone;
-
-            stats.Summoners = _summonerRunner != null
-                ? SpellName(_summonerRunner.Spell1) + " / " + SpellName(_summonerRunner.Spell2)
-                : "";
 
             if (_drakeDirector != null)
             {
