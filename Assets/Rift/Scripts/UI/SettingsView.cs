@@ -119,18 +119,26 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("SettingsRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            _root.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+            var backdrop = _root.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_root.transform, "SetTitle", Spaced("SETTINGS"), 60, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_root.transform, "SetRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(660, 100));
+
+            Text title = MakeHeadingAt(_root.transform, "SetTitle", Spaced("SETTINGS"), 54, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
             AddGlow(title, Palette.Violet);
+
+            Image panel = MakeSliced(_root.transform, "SettingsPanel", "panel_dark", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(1000, 600));
 
             _rowsRoot = MakeRect("SettingRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
             MakeTextAt(_root.transform, "SetHint", "LEFT/RIGHT ADJUST    CLICK TO CHANGE    ESC BACK", 20,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -345), new Vector2(1100, 30));
+                new Vector2(0, -360), new Vector2(1100, 30));
 
             EnsureRows(GameSettings.Labels.Length + ExtraLabels.Length);
         }
@@ -140,10 +148,10 @@ namespace RiftSurvivors.UI
             while (_rows.Count < count)
             {
                 int i = _rows.Count;
-                Text row = MakeTextAt(_rowsRoot, "Set" + i, "", 28, Color.white, TextAnchor.MiddleCenter,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(0, 180 - i * 52), new Vector2(1100, 44));
-                int index = i;
-                MakeClickable(row, () => OnRowClicked(index));
+                Text row = MakeMenuRow(_rowsRoot, "Set" + i, "", 24, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 210 - i * 52), new Vector2(900, 46),
+                    "button_cyan", new Color(0.32f, 0.38f, 0.5f, 0.38f), Color.white,
+                    () => OnRowClicked(i));
                 _rows.Add(row);
             }
         }

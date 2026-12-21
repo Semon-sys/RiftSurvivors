@@ -10,13 +10,14 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Forge / recall shop: one row per <see cref="ForgeDatabase"/> recipe showing the result,
+    /// Forge / recall shop: one framed row per <see cref="ForgeDatabase"/> recipe showing the result,
     /// its components, the gold cost and whether it can be crafted right now.
     /// Plain C# view - it only builds uGUI under an existing root (no Canvas / EventSystem).
     /// </summary>
     public sealed class ForgeShopView
     {
         readonly List<Text> _rows = new List<Text>();
+        readonly List<RectTransform> _rowRoots = new List<RectTransform>();
 
         GameObject _root;
         Transform _rowsRoot;
@@ -48,29 +49,37 @@ namespace RiftSurvivors.UI
             background.sprite = Square();
             background.color = Palette.A(Palette.Bg, 0.92f);
 
-            RectTransform panel = MakePanel("ForgePanel", _root.transform, Palette.A(Palette.Panel, 0.75f));
-            Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0, -45), new Vector2(1020, 580));
+            Image panel = MakeSliced(_root.transform, "ForgePanel", "panel_wood", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -45), new Vector2(1020, 580));
 
-            Text title = MakeTextAt(_root.transform, "ForgeTitle", Spaced("FORGE"), 60, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_root.transform, "ForgeRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(600, 96));
+
+            Text title = MakeHeadingAt(_root.transform, "ForgeTitle", Spaced("FORGE"), 54, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 336), new Vector2(1200, 80));
             AddGlow(title, Palette.Cyan);
 
-            RectTransform rule = MakePanel("ForgeRule", _root.transform, Palette.A(Palette.Cyan, 0.55f));
-            Anchor(rule, new Vector2(0.5f, 0.5f), new Vector2(0, 288), new Vector2(900, 2));
+            Image goldChip = MakeSliced(_root.transform, "ForgeGoldChip", "panel_dark", Color.white);
+            Anchor(goldChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 258), new Vector2(300, 42));
+            MakeIcon(goldChip.transform, "Icon", "icon_gold", Palette.Amber,
+                new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(26, 26));
+            _gold = MakeText(goldChip.transform, "ForgeGold", "GOLD 0", 26, Palette.Amber,
+                TextAnchor.MiddleLeft, font);
+            RectTransform goldRt = (RectTransform)_gold.transform;
+            Stretch(goldRt);
+            goldRt.offsetMin = new Vector2(48, 0);
+            goldRt.offsetMax = new Vector2(-12, 0);
 
-            _gold = MakeTextAt(_root.transform, "ForgeGold", "GOLD 0", 28, Palette.Amber,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(600, 36));
-
-            _summary = MakeTextAt(_root.transform, "ForgeSummary", "", 22, Palette.A(Palette.Cyan, 0.8f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 228), new Vector2(800, 30));
+            _summary = MakeHeadingAt(_root.transform, "ForgeSummary", "", 22, Palette.A(Palette.Cyan, 0.9f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 220), new Vector2(800, 30));
 
             _rowsRoot = MakeRect("ForgeRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            Text hint = MakeTextAt(_root.transform, "ForgeHint", "B RECALL    CLICK A RECIPE TO CRAFT    ESC BACK", 20,
-                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -350), new Vector2(900, 30));
-            MakeClickable(hint, () => CloseRequested?.Invoke());
+            Text hint = MakeMenuRow(_root.transform, "ForgeHint", "B RECALL    CLICK A RECIPE TO CRAFT    ESC BACK",
+                20, _font, new Vector2(0.5f, 0.5f), new Vector2(0, -350), new Vector2(760, 44),
+                "button_cyan", new Color(0.42f, 0.5f, 0.66f, 0.7f), Color.white,
+                () => CloseRequested?.Invoke());
         }
 
         void EnsureRows(int count)
@@ -78,11 +87,14 @@ namespace RiftSurvivors.UI
             while (_rows.Count < count)
             {
                 int i = _rows.Count;
-                Text row = MakeTextAt(_rowsRoot, "ForgeRecipe" + i, "", 22, Color.white, TextAnchor.MiddleLeft,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(-470, 185 - i * 44), new Vector2(900, 40));
-                int index = i;
-                MakeClickable(row, () => RecipeClicked?.Invoke(index));
+                Text row = MakeMenuRow(_rowsRoot, "ForgeRecipe" + i, "", 20, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 178 - i * 44), new Vector2(940, 40),
+                    "panel_dark", Color.white, Color.white,
+                    () => RecipeClicked?.Invoke(i), TextAnchor.MiddleLeft, 52f);
+                MakeIcon(row.transform.parent, "Icon", "icon_weapon", Palette.A(Palette.Amber, 0.9f),
+                    new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(24, 24));
                 _rows.Add(row);
+                _rowRoots.Add((RectTransform)row.transform.parent);
             }
         }
 
@@ -103,12 +115,12 @@ namespace RiftSurvivors.UI
             {
                 if (i >= recipes.Count)
                 {
-                    _rows[i].gameObject.SetActive(false);
+                    _rowRoots[i].gameObject.SetActive(false);
                     continue;
                 }
 
                 ForgeRecipe recipe = recipes[i];
-                _rows[i].gameObject.SetActive(true);
+                _rowRoots[i].gameObject.SetActive(true);
 
                 bool craftable = ForgeRunner.CanCraft(recipe, gold, ownedItemIds);
                 if (craftable) ready++;

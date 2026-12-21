@@ -1,7 +1,8 @@
 using System.Collections.Generic;
+using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
 using UnityEngine;
-using Random = UnityEngine.Random;
+using UnityEngine.Rendering;
 
 namespace RiftSurvivors.Visuals
 {
@@ -15,12 +16,50 @@ namespace RiftSurvivors.Visuals
         Forest
     }
 
-    /// <summary>Builds the heightfield mesh, the forest, rocks and neon crystals from code. Rebuilds per biome.</summary>
+    /// <summary>
+    /// Builds the visible world from the current <see cref="GenerativeMapBuilder"/>:
+    /// a vertex-coloured, textured heightfield mesh with carved POI trails, bright
+    /// stylized daylight and Poisson-disc clustered props snapped to the terrain.
+    /// Rebuilds per biome and per run seed.
+    /// </summary>
     public sealed class TerrainBuilder : MonoBehaviour
     {
-        const int Resolution = 128;
+        const int Resolution = 160;
+        const float TextureTileSize = 7f;
+        const int PropClusterCount = 110;
+
+        struct TrailSegment
+        {
+            public Vector2 A;
+            public Vector2 B;
+        }
+
+        enum PropKind
+        {
+            Pine,
+            Cactus,
+            Rock,
+            Ruin,
+            Flower,
+            Crystal,
+            Brush,
+            DeadTree
+        }
 
         public BiomeId Biome { get; private set; } = BiomeId.VerdantRuins;
+
+        readonly List<TrailSegment> _trails = new List<TrailSegment>();
+        System.Random _rng;
+        Material _pineMaterial;
+        Material _rockMaterial;
+        Material _ruinMaterial;
+        Material _flowerMaterialA;
+        Material _flowerMaterialB;
+        Material _brushMaterial;
+        Material _cactusMaterial;
+        Material _crystalMaterialA;
+        Material _crystalMaterialB;
+        Material _deadWoodMaterial;
 
         public static TerrainBuilder Create(Transform parent)
         {
@@ -31,43 +70,193 @@ namespace RiftSurvivors.Visuals
             return builder;
         }
 
-        /// <summary>Rebuilds the world dressing in a biome (same heightfield).</summary>
+        /// <summary>Rebuilds the world dressing in a biome on the current map.</summary>
         public void SetBiome(BiomeId biome)
         {
             if (biome == BiomeId.Forest) biome = BiomeId.VerdantRuins; // contract alias
             if (biome == Biome && transform.childCount > 0) return;
             Biome = biome;
-            for (int i = transform.childCount - 1; i >= 0; i--)
-                Destroy(transform.GetChild(i).gameObject);
+            ClearChildren();
             Build();
+        }
+
+        /// <summary>Rebuilds the mesh and props after <see cref="TerrainField.Rebuild"/> changed the map.</summary>
+        public void RebuildFromField()
+        {
+            ClearChildren();
+            Build();
+        }
+
+        void ClearChildren()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                GameObject go = transform.GetChild(i).gameObject;
+                go.SetActive(false);
+                if (Application.isPlaying) Destroy(go);
+                else DestroyImmediate(go);
+            }
         }
 
         void Build()
         {
+            unchecked { _rng = new System.Random(TerrainField.CurrentSeed * 486187739 + (int)Biome * 7919); }
+            ResetMaterialCache();
+            BuildTrails();
             BuildTerrainMesh();
-            ScatterForest();
-            ScatterRocks();
-            ScatterCrystals();
-            if (Biome == BiomeId.Desert) ScatterCacti();
-            WorldDetail.Scatter(transform);
+            ScatterProps();
             ApplyAtmosphere();
+            ApplySunLight();
         }
 
-        Color GroundColor => Biome switch
+        /// <summary>Materials are tinted per biome, so a rebuild starts from fresh instances.</summary>
+        void ResetMaterialCache()
         {
-            BiomeId.CrystalCanyon => new Color(0.09f, 0.05f, 0.11f),
-            BiomeId.AshenWastes => new Color(0.10f, 0.05f, 0.05f),
-            BiomeId.Desert => new Color(0.62f, 0.46f, 0.20f),   // golden sand
-            _ => new Color(0.055f, 0.10f, 0.095f)
-        };
+            _pineMaterial = null;
+            _rockMaterial = null;
+            _ruinMaterial = null;
+            _flowerMaterialA = null;
+            _flowerMaterialB = null;
+            _brushMaterial = null;
+            _cactusMaterial = null;
+            _crystalMaterialA = null;
+            _crystalMaterialB = null;
+            _deadWoodMaterial = null;
+        }
 
-        Color RockColor => Biome switch
+        // --------------------------------------------------------------- biome
+
+        string GroundTexture
         {
-            BiomeId.CrystalCanyon => new Color(0.16f, 0.06f, 0.14f),
-            BiomeId.AshenWastes => new Color(0.12f, 0.10f, 0.10f),
-            BiomeId.Desert => new Color(0.55f, 0.32f, 0.15f),    // sandstone
-            _ => new Color(0.10f, 0.085f, 0.15f)
-        };
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return "tex_sand";
+                    case BiomeId.CrystalCanyon:
+                    case BiomeId.AshenWastes: return "tex_basalt";
+                    default: return "tex_grass";
+                }
+            }
+        }
+
+        string AccentTexture
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return "tex_sandstone";
+                    case BiomeId.CrystalCanyon: return "tex_crystal";
+                    default: return "tex_dirt_path";
+                }
+            }
+        }
+
+        Color GroundTint
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return new Color(1f, 0.93f, 0.72f);
+                    case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.92f);
+                    case BiomeId.AshenWastes: return new Color(0.82f, 0.68f, 0.62f);
+                    default: return new Color(0.80f, 1f, 0.78f);
+                }
+            }
+        }
+
+        Color AccentTint
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return new Color(1f, 0.72f, 0.48f);
+                    case BiomeId.CrystalCanyon: return new Color(0.92f, 0.55f, 1f);
+                    default: return new Color(0.95f, 0.70f, 0.42f);
+                }
+            }
+        }
+
+        Color CliffTint
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return new Color(0.98f, 0.78f, 0.55f);
+                    case BiomeId.CrystalCanyon: return new Color(0.70f, 0.58f, 0.95f);
+                    case BiomeId.AshenWastes: return new Color(0.78f, 0.58f, 0.55f);
+                    default: return new Color(0.62f, 0.72f, 0.72f);
+                }
+            }
+        }
+
+        // --------------------------------------------------------------- trails
+
+        void BuildTrails()
+        {
+            _trails.Clear();
+            IReadOnlyList<PoiPlacement> pois = TerrainField.Current.Pois;
+            PoiPlacement spawn = FindPoi(pois, "Spawn");
+            PoiPlacement boss = FindPoi(pois, "BossPortal");
+            PoiPlacement drake = FindPoi(pois, "DrakePit");
+            PoiPlacement rift = FindPoi(pois, "RiftPit");
+            PoiPlacement camp1 = FindPoi(pois, "JungleCamp1");
+            PoiPlacement camp2 = FindPoi(pois, "JungleCamp2");
+
+            var charges = new List<PoiPlacement>();
+            for (int i = 0; i < pois.Count; i++)
+                if (pois[i].Name.StartsWith("ChargeShrine")) charges.Add(pois[i]);
+
+            for (int i = 0; i < charges.Count; i++) AddTrail(spawn.Position, charges[i].Position);
+            if (charges.Count > 0) AddTrail(charges[0].Position, camp1.Position);
+            if (charges.Count > 1) AddTrail(charges[1].Position, camp2.Position);
+            if (charges.Count > 2) AddTrail(charges[2].Position, camp1.Position);
+            if (charges.Count > 3) AddTrail(charges[3].Position, camp2.Position);
+            AddTrail(camp1.Position, drake.Position);
+            AddTrail(camp2.Position, rift.Position);
+            AddTrail(drake.Position, boss.Position);
+            AddTrail(rift.Position, boss.Position);
+        }
+
+        void AddTrail(Vector2 a, Vector2 b)
+        {
+            _trails.Add(new TrailSegment { A = a, B = b });
+        }
+
+        static PoiPlacement FindPoi(IReadOnlyList<PoiPlacement> pois, string name)
+        {
+            for (int i = 0; i < pois.Count; i++)
+                if (pois[i].Name == name) return pois[i];
+            return default;
+        }
+
+        float TrailInfluence(float x, float z)
+        {
+            var point = new Vector2(x, z);
+            float best = 0f;
+            for (int i = 0; i < _trails.Count; i++)
+            {
+                float distance = DistanceToSegment(point, _trails[i].A, _trails[i].B);
+                float weight = 1f - Mathf.SmoothStep(2.2f, 3.8f, distance);
+                if (weight > best) best = weight;
+            }
+            return best;
+        }
+
+        static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float lengthSq = ab.sqrMagnitude;
+            if (lengthSq <= 0.0001f) return (point - a).magnitude;
+            float t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / lengthSq);
+            return (point - (a + ab * t)).magnitude;
+        }
+
+        // ---------------------------------------------------------------- mesh
 
         void BuildTerrainMesh()
         {
@@ -75,20 +264,54 @@ namespace RiftSurvivors.Visuals
             float size = TerrainField.WorldSize;
             float step = size / (res - 1);
             float half = size * 0.5f;
+            int count = res * res;
 
-            var vertices = new Vector3[res * res];
+            var heights = new float[count];
+            var vertices = new Vector3[count];
+            var normals = new Vector3[count];
+            var uvs = new Vector2[count];
+            var colors = new Color[count];
+            var trail = new float[count];
+
             for (int z = 0; z < res; z++)
             {
                 for (int x = 0; x < res; x++)
                 {
+                    int i = z * res + x;
                     float wx = -half + x * step;
                     float wz = -half + z * step;
-                    vertices[z * res + x] = new Vector3(wx, TerrainField.HeightAt(wx, wz), wz);
+                    float h = TerrainField.SampleHeight(wx, wz);
+                    heights[i] = h;
+                    vertices[i] = new Vector3(wx, h, wz);
+                    uvs[i] = new Vector2(wx / TextureTileSize, wz / TextureTileSize);
+                    trail[i] = TrailInfluence(wx, wz);
+                }
+            }
+
+            for (int z = 0; z < res; z++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    int i = z * res + x;
+                    float hl = heights[z * res + Mathf.Max(0, x - 1)];
+                    float hr = heights[z * res + Mathf.Min(res - 1, x + 1)];
+                    float hd = heights[Mathf.Max(0, z - 1) * res + x];
+                    float hu = heights[Mathf.Min(res - 1, z + 1) * res + x];
+                    normals[i] = new Vector3(hl - hr, 2f * step, hd - hu).normalized;
+
+                    float slope = 1f - normals[i].y;
+                    float elevation = Mathf.InverseLerp(2f, 18f, heights[i]);
+                    Color color = Color.Lerp(GroundTint, CliffTint, Mathf.SmoothStep(0f, 1f, slope * 2.4f));
+                    color = Color.Lerp(color, AccentTint, elevation * 0.4f);
+                    color = Color.Lerp(color, AccentTint * 0.9f, trail[i]);
+                    float shade = 0.92f + 0.08f * Mathf.PerlinNoise(vertices[i].x * 0.11f + 7.3f, vertices[i].z * 0.11f + 3.1f);
+                    colors[i] = new Color(color.r * shade, color.g * shade, color.b * shade, 1f);
                 }
             }
 
             var groundTris = new List<int>();
-            var rockTris = new List<int>();
+            var pathTris = new List<int>();
+            var cliffTris = new List<int>();
             for (int z = 0; z < res - 1; z++)
             {
                 for (int x = 0; x < res - 1; x++)
@@ -97,20 +320,29 @@ namespace RiftSurvivors.Visuals
                     int i1 = i0 + 1;
                     int i2 = i0 + res;
                     int i3 = i2 + 1;
-                    float avg = (vertices[i0].y + vertices[i1].y + vertices[i2].y + vertices[i3].y) * 0.25f;
-                    List<int> target = avg > 3.5f ? rockTris : groundTris;
+
+                    float slope = 1f - ((normals[i0].y + normals[i1].y + normals[i2].y + normals[i3].y) * 0.25f);
+                    float path = (trail[i0] + trail[i1] + trail[i2] + trail[i3]) * 0.25f;
+                    float height = (heights[i0] + heights[i1] + heights[i2] + heights[i3]) * 0.25f;
+
+                    List<int> target = path > 0.28f ? pathTris
+                        : (slope > 0.30f || height > 16f) ? cliffTris
+                        : groundTris;
                     target.Add(i0); target.Add(i2); target.Add(i1);
                     target.Add(i1); target.Add(i2); target.Add(i3);
                 }
             }
 
             var mesh = new Mesh { name = "Terrain" };
-            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.indexFormat = IndexFormat.UInt32;
             mesh.vertices = vertices;
-            mesh.subMeshCount = 2;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.colors = colors;
+            mesh.subMeshCount = 3;
             mesh.SetTriangles(groundTris, 0);
-            mesh.SetTriangles(rockTris, 1);
-            mesh.RecalculateNormals();
+            mesh.SetTriangles(pathTris, 1);
+            mesh.SetTriangles(cliffTris, 2);
             mesh.RecalculateBounds();
 
             var terrainGo = new GameObject("Terrain");
@@ -119,251 +351,414 @@ namespace RiftSurvivors.Visuals
             var renderer = terrainGo.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[]
             {
-                PrimitiveFactory.Material(GroundColor),
-                PrimitiveFactory.Material(RockColor)
+                TexturedMaterial(GroundTexture, GroundTint, 0.12f),
+                TexturedMaterial(AccentTexture, AccentTint, 0.10f),
+                TexturedMaterial("tex_cliff", CliffTint, 0.08f)
             };
             terrainGo.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
 
-        void ScatterForest()
+        Material TexturedMaterial(string textureName, Color tint, float smoothness)
         {
-            var root = new GameObject("Forest").transform;
-            root.SetParent(transform, false);
-
-            Color trunkColor;
-            Color leafColor;
-            Color topColor;
-            int count;
-            switch (Biome)
+            Material material = PrimitiveFactory.Material(tint);
+            Texture2D texture = ModelLibrary.LoadTexture(textureName);
+            if (texture != null)
             {
-                case BiomeId.CrystalCanyon:
-                    trunkColor = new Color(0.08f, 0.05f, 0.10f);
-                    leafColor = new Color(0.30f, 0.12f, 0.45f);
-                    topColor = new Color(0.55f, 0.25f, 0.75f);
-                    count = 70;
-                    break;
-                case BiomeId.AshenWastes:
-                    trunkColor = new Color(0.05f, 0.04f, 0.04f);
-                    leafColor = new Color(0.35f, 0.10f, 0.08f);
-                    topColor = new Color(0.60f, 0.20f, 0.12f);
-                    count = 40;
-                    break;
-                case BiomeId.Desert:
-                    trunkColor = new Color(0.32f, 0.21f, 0.10f);
-                    leafColor = new Color(0.32f, 0.38f, 0.12f);
-                    topColor = new Color(0.52f, 0.50f, 0.18f);
-                    count = 28; // sparse desert scrub
-                    break;
-                default:
-                    trunkColor = new Color(0.10f, 0.07f, 0.06f);
-                    leafColor = new Color(0.10f, 0.45f, 0.16f);
-                    topColor = new Color(0.24f, 0.65f, 0.20f);
-                    count = 160;
-                    break;
+                texture.filterMode = FilterMode.Point;
+                texture.wrapMode = TextureWrapMode.Repeat;
+                material.mainTexture = texture;
+                material.mainTextureScale = Vector2.one;
             }
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
+            return material;
+        }
 
-            var trunkMat = PrimitiveFactory.Material(trunkColor);
-            var leafMat = PrimitiveFactory.Material(leafColor, 0.35f);
-            var leafMat2 = PrimitiveFactory.Material(topColor, 0.55f);
+        // --------------------------------------------------------------- props
 
-            for (int i = 0; i < count; i++)
+        void ScatterProps()
+        {
+            Transform root = Group("Props");
+            float maxRadius = TerrainField.WorldSize * 0.46f;
+            List<Vector2> centers = PoissonDisc(PropClusterCount, 7.5f, maxRadius);
+            for (int i = 0; i < centers.Count; i++)
             {
-                float x = Random.Range(-52f, 52f);
-                float z = Random.Range(-52f, 52f);
-                float radial = Mathf.Sqrt(x * x + z * z);
-                if (radial < 9f) continue;
-                float h = TerrainField.HeightAt(x, z);
-                if (h > 7f) continue;
+                Vector2 center = centers[i];
+                if (InClearing(center.x, center.y, 2f)) continue;
+                if (TrailInfluence(center.x, center.y) > 0.2f) continue;
+                Vector3 normal = TerrainField.SampleNormal(center.x, center.y);
+                if (normal.y < 0.55f) continue;
 
-                float scale = Random.Range(0.7f, 1.5f);
-                var tree = new GameObject("Tree");
-                tree.transform.SetParent(root, false);
-                tree.transform.position = new Vector3(x, h, z);
-                tree.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-
-                GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                trunk.name = "Trunk";
-                trunk.transform.SetParent(tree.transform, false);
-                trunk.transform.localPosition = new Vector3(0f, 1.4f * scale, 0f);
-                trunk.transform.localScale = new Vector3(0.28f * scale, 1.4f * scale, 0.28f * scale);
-                trunk.layer = 2; // Ignore Raycast: still solid, but never blocks the camera
-                trunk.GetComponent<MeshRenderer>().material = trunkMat;
-
-                GameObject leaves = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                leaves.name = "Leaves";
-                leaves.transform.SetParent(tree.transform, false);
-                leaves.transform.localPosition = new Vector3(0f, 3.1f * scale, 0f);
-                leaves.transform.localScale = new Vector3(1.9f, 2.2f, 1.9f) * scale;
-                Destroy(leaves.GetComponent<Collider>());
-                leaves.GetComponent<MeshRenderer>().material = leafMat;
-
-                GameObject top = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                top.name = "Top";
-                top.transform.SetParent(tree.transform, false);
-                top.transform.localPosition = new Vector3(0f, 4.4f * scale, 0f);
-                top.transform.localScale = Vector3.one * 1.2f * scale;
-                Destroy(top.GetComponent<Collider>());
-                top.GetComponent<MeshRenderer>().material = leafMat2;
+                float height = TerrainField.SampleHeight(center.x, center.y);
+                PropKind kind = PickPropKind(height);
+                ScatterCluster(root, center, kind);
             }
         }
 
-        void ScatterRocks()
+        List<Vector2> PoissonDisc(int targetCount, float minDistance, float maxRadius)
         {
-            var root = new GameObject("Rocks").transform;
-            root.SetParent(transform, false);
-            Color rockColor = Biome switch
+            var points = new List<Vector2>();
+            float minSq = minDistance * minDistance;
+            int attempts = targetCount * 60;
+            while (points.Count < targetCount && attempts-- > 0)
             {
-                BiomeId.Desert => new Color(0.58f, 0.34f, 0.16f), // sandstone boulders
-                BiomeId.CrystalCanyon => new Color(0.22f, 0.10f, 0.30f),
-                BiomeId.AshenWastes => new Color(0.18f, 0.12f, 0.12f),
-                _ => new Color(0.16f, 0.14f, 0.20f)
-            };
-            var mat = PrimitiveFactory.Material(rockColor);
-            int count = Biome == BiomeId.AshenWastes ? 90 : Biome == BiomeId.Desert ? 55 : 70;
-            for (int i = 0; i < count; i++)
-            {
-                float x = Random.Range(-52f, 52f);
-                float z = Random.Range(-52f, 52f);
-                if (Mathf.Sqrt(x * x + z * z) < 12f) continue;
-                float h = TerrainField.HeightAt(x, z);
-                GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                rock.name = "Rock";
-                rock.transform.SetParent(root, false);
-                rock.transform.position = new Vector3(x, h + 0.2f, z);
-                rock.transform.rotation = Quaternion.Euler(Random.Range(-12f, 12f), Random.Range(0f, 360f), Random.Range(-12f, 12f));
-                float s = Random.Range(0.6f, 2.2f);
-                rock.transform.localScale = new Vector3(s * Random.Range(0.7f, 1.4f), s * Random.Range(0.5f, 1f), s * Random.Range(0.7f, 1.4f));
-                rock.layer = 2; // Ignore Raycast: still solid, but never blocks the camera
-                rock.GetComponent<MeshRenderer>().material = mat;
-            }
-        }
+                float angle = NextFloat() * Mathf.PI * 2f;
+                float radius = Mathf.Sqrt(NextFloat()) * maxRadius;
+                var candidate = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
 
-        void ScatterCrystals()
-        {
-            var root = new GameObject("Crystals").transform;
-            root.SetParent(transform, false);
-
-            Color first;
-            Color second;
-            int count;
-            switch (Biome)
-            {
-                case BiomeId.CrystalCanyon:
-                    first = new Color(1f, 0.2f, 0.8f);
-                    second = new Color(1f, 0.7f, 0.15f);
-                    count = 95;
-                    break;
-                case BiomeId.AshenWastes:
-                    first = new Color(1f, 0.25f, 0.2f);
-                    second = new Color(1f, 0.55f, 0.1f);
-                    count = 60;
-                    break;
-                case BiomeId.Desert:
-                    first = new Color(1f, 0.62f, 0.12f);
-                    second = new Color(0.20f, 0.85f, 0.95f);
-                    count = 22;
-                    break;
-                default:
-                    first = new Color(0.15f, 0.9f, 1f);
-                    second = new Color(1f, 0.2f, 0.8f);
-                    count = 40;
-                    break;
-            }
-
-            var matA = PrimitiveFactory.Material(first, 2.2f);
-            var matB = PrimitiveFactory.Material(second, 2.2f);
-            for (int i = 0; i < count; i++)
-            {
-                float angle = Random.Range(0f, Mathf.PI * 2f);
-                float radius = Random.Range(24f, 48f);
-                float x = Mathf.Cos(angle) * radius;
-                float z = Mathf.Sin(angle) * radius;
-                float h = TerrainField.HeightAt(x, z);
-                GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                crystal.name = "Crystal";
-                crystal.transform.SetParent(root, false);
-                crystal.transform.position = new Vector3(x, h + 1.2f, z);
-                crystal.transform.rotation = Quaternion.Euler(Random.Range(-18f, 18f), Random.Range(0f, 360f), Random.Range(-18f, 18f));
-                crystal.transform.localScale = new Vector3(Random.Range(0.25f, 0.6f), Random.Range(2f, 5f), Random.Range(0.25f, 0.6f));
-                Destroy(crystal.GetComponent<Collider>());
-                crystal.GetComponent<MeshRenderer>().material = Random.value > 0.5f ? matA : matB;
-            }
-        }
-
-        /// <summary>Desert-only cactus field: the generated prop_cactus model when present, primitives otherwise.</summary>
-        void ScatterCacti()
-        {
-            var root = new GameObject("Cacti").transform;
-            root.SetParent(transform, false);
-            var fallbackMat = PrimitiveFactory.Material(new Color(0.22f, 0.44f, 0.18f));
-            var tint = new Color(0.28f, 0.50f, 0.20f);
-
-            for (int i = 0; i < 90; i++)
-            {
-                float x = Random.Range(-52f, 52f);
-                float z = Random.Range(-52f, 52f);
-                if (Mathf.Sqrt(x * x + z * z) < 9f) continue;
-                float h = TerrainField.HeightAt(x, z);
-                if (h > 7f) continue;
-
-                float scale = Random.Range(0.7f, 1.7f);
-                GameObject cactus = ModelLibrary.Spawn("prop_cactus", root, new Vector3(x, h, z), scale, tint);
-                if (cactus != null)
+                bool accepted = true;
+                for (int i = 0; i < points.Count; i++)
                 {
-                    cactus.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-                    continue;
+                    if ((points[i] - candidate).sqrMagnitude < minSq) { accepted = false; break; }
                 }
-                SpawnPrimitiveCactus(root, new Vector3(x, h, z), scale, fallbackMat);
+                if (accepted) points.Add(candidate);
+            }
+            return points;
+        }
+
+        PropKind PickPropKind(float height)
+        {
+            float roll = NextFloat();
+            switch (Biome)
+            {
+                case BiomeId.Desert:
+                    if (height > 9f && roll < 0.5f) return PropKind.Rock;
+                    return roll < 0.42f ? PropKind.Cactus
+                        : roll < 0.62f ? PropKind.Rock
+                        : roll < 0.78f ? PropKind.Ruin
+                        : roll < 0.92f ? PropKind.Flower
+                        : PropKind.Crystal;
+                case BiomeId.CrystalCanyon:
+                    return roll < 0.32f ? PropKind.Crystal
+                        : roll < 0.58f ? PropKind.Rock
+                        : roll < 0.74f ? PropKind.Ruin
+                        : roll < 0.88f ? PropKind.Flower
+                        : PropKind.DeadTree;
+                case BiomeId.AshenWastes:
+                    return roll < 0.26f ? PropKind.DeadTree
+                        : roll < 0.52f ? PropKind.Rock
+                        : roll < 0.68f ? PropKind.Crystal
+                        : roll < 0.84f ? PropKind.Ruin
+                        : PropKind.Flower;
+                default:
+                    if (height > 12f && roll < 0.55f) return PropKind.Rock;
+                    return roll < 0.40f ? PropKind.Pine
+                        : roll < 0.55f ? PropKind.Rock
+                        : roll < 0.70f ? PropKind.Flower
+                        : roll < 0.84f ? PropKind.Ruin
+                        : PropKind.Brush;
             }
         }
 
-        void SpawnPrimitiveCactus(Transform parent, Vector3 position, float scale, Material material)
+        void ScatterCluster(Transform parent, Vector2 center, PropKind kind)
         {
-            var cactus = new GameObject("Cactus");
-            cactus.transform.SetParent(parent, false);
-            cactus.transform.position = position;
-            cactus.transform.localScale = Vector3.one * scale;
+            int members = 3 + _rng.Next(6);
+            for (int i = 0; i < members; i++)
+            {
+                float angle = NextFloat() * Mathf.PI * 2f;
+                float radius = Mathf.Sqrt(NextFloat()) * 2.7f;
+                float x = center.x + Mathf.Cos(angle) * radius;
+                float z = center.y + Mathf.Sin(angle) * radius;
+                if (InClearing(x, z, 0.8f)) continue;
+                if (TrailInfluence(x, z) > 0.35f) continue;
 
+                float height = TerrainField.SampleHeight(x, z);
+                var position = new Vector3(x, height, z);
+                SpawnProp(kind, parent, position);
+            }
+        }
+
+        bool InClearing(float x, float z, float margin)
+        {
+            IReadOnlyList<PoiPlacement> pois = TerrainField.Current.Pois;
+            for (int i = 0; i < pois.Count; i++)
+            {
+                PoiPlacement poi = pois[i];
+                float dx = x - poi.Position.x;
+                float dz = z - poi.Position.y;
+                float radius = poi.Radius + margin;
+                if (dx * dx + dz * dz < radius * radius) return true;
+            }
+            return false;
+        }
+
+        void SpawnProp(PropKind kind, Transform parent, Vector3 position)
+        {
+            float scale = 0.75f + NextFloat() * 0.7f;
+            float yaw = NextFloat() * 360f;
+            switch (kind)
+            {
+                case PropKind.Pine:
+                    if (ModelLibrary.Spawn("prop_pine_tree", parent, position, scale, new Color(0.24f, 0.62f, 0.32f)) != null) return;
+                    SpawnPrimitivePine(parent, position, scale);
+                    break;
+                case PropKind.Cactus:
+                    if (ModelLibrary.Spawn("prop_cactus", parent, position, scale, new Color(0.32f, 0.66f, 0.28f)) != null) return;
+                    SpawnPrimitivePine(parent, position, scale * 0.6f);
+                    break;
+                case PropKind.Rock:
+                    if (ModelLibrary.Spawn("prop_rock", parent, position, scale * 1.2f, RockColor()) != null) return;
+                    SpawnPrimitiveRock(parent, position, scale);
+                    break;
+                case PropKind.Ruin:
+                    SpawnRuin(parent, position, scale);
+                    break;
+                case PropKind.Flower:
+                    SpawnFlowers(parent, position);
+                    break;
+                case PropKind.Crystal:
+                    SpawnCrystal(parent, position, scale);
+                    break;
+                case PropKind.Brush:
+                    SpawnBrush(parent, position, scale);
+                    break;
+                default:
+                    SpawnDeadTree(parent, position, scale);
+                    break;
+            }
+        }
+
+        Color RockColor()
+        {
+            switch (Biome)
+            {
+                case BiomeId.Desert: return new Color(0.92f, 0.62f, 0.36f);
+                case BiomeId.CrystalCanyon: return new Color(0.58f, 0.46f, 0.82f);
+                case BiomeId.AshenWastes: return new Color(0.62f, 0.46f, 0.44f);
+                default: return new Color(0.52f, 0.58f, 0.62f);
+            }
+        }
+
+        Material PropMaterial(ref Material slot, Color color, float emission = 0f)
+        {
+            if (slot == null) slot = PrimitiveFactory.Material(color, emission);
+            return slot;
+        }
+
+        void SpawnPrimitivePine(Transform parent, Vector3 position, float scale)
+        {
+            var tree = new GameObject(Biome == BiomeId.Desert ? "Cactus" : "Pine");
+            tree.transform.SetParent(parent, false);
+            tree.transform.position = position;
+            tree.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
+
+            Material trunkMaterial = PropMaterial(ref _cactusMaterial, new Color(0.35f, 0.24f, 0.14f));
             GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             trunk.name = "Trunk";
-            trunk.transform.SetParent(cactus.transform, false);
-            trunk.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            trunk.transform.localScale = new Vector3(0.3f, 0.6f, 0.3f);
-            Destroy(trunk.GetComponent<Collider>());
-            trunk.GetComponent<MeshRenderer>().sharedMaterial = material;
+            trunk.transform.SetParent(tree.transform, false);
+            trunk.transform.localPosition = new Vector3(0f, 1.1f * scale, 0f);
+            trunk.transform.localScale = new Vector3(0.22f * scale, 1.1f * scale, 0.22f * scale);
+            trunk.layer = 2;
+            trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMaterial;
 
-            for (int side = -1; side <= 1; side += 2)
+            Material leafMaterial = PropMaterial(ref _pineMaterial, new Color(0.18f, 0.66f, 0.30f));
+            for (int tier = 0; tier < 3; tier++)
             {
-                GameObject arm = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                arm.name = "Arm";
-                arm.transform.SetParent(cactus.transform, false);
-                arm.transform.localPosition = new Vector3(0.25f * side, 0.55f, 0f);
-                arm.transform.localRotation = Quaternion.Euler(0f, 0f, -30f * side);
-                arm.transform.localScale = new Vector3(0.16f, 0.28f, 0.16f);
-                Destroy(arm.GetComponent<Collider>());
-                arm.GetComponent<MeshRenderer>().sharedMaterial = material;
+                GameObject crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                crown.name = "Crown";
+                crown.transform.SetParent(tree.transform, false);
+                crown.transform.localPosition = new Vector3(0f, (1.9f + tier * 0.7f) * scale, 0f);
+                crown.transform.localScale = new Vector3((1.5f - tier * 0.34f) * scale, 1.1f * scale, (1.5f - tier * 0.34f) * scale);
+                Destroy(crown.GetComponent<Collider>());
+                crown.GetComponent<MeshRenderer>().sharedMaterial = leafMaterial;
             }
         }
 
-        /// <summary>Warm desert fog/ambient, or the bootstrap defaults for every other biome.</summary>
+        void SpawnPrimitiveRock(Transform parent, Vector3 position, float scale)
+        {
+            GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rock.name = "Rock";
+            rock.transform.SetParent(parent, false);
+            rock.transform.position = position + Vector3.up * (0.25f * scale);
+            rock.transform.rotation = Quaternion.Euler(NextFloat() * 18f - 9f, NextFloat() * 360f, NextFloat() * 18f - 9f);
+            rock.transform.localScale = new Vector3(scale * 1.1f, scale * 0.72f, scale);
+            rock.layer = 2;
+            rock.GetComponent<MeshRenderer>().sharedMaterial = PropMaterial(ref _rockMaterial, RockColor());
+        }
+
+        void SpawnRuin(Transform parent, Vector3 position, float scale)
+        {
+            Material stone = PropMaterial(ref _ruinMaterial, new Color(0.64f, 0.62f, 0.56f));
+            int pieces = 2 + _rng.Next(3);
+            var ruin = new GameObject("Ruin");
+            ruin.transform.SetParent(parent, false);
+            ruin.transform.position = position;
+            ruin.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
+
+            float y = 0f;
+            for (int i = 0; i < pieces; i++)
+            {
+                float height = (0.5f + NextFloat() * 0.9f) * scale;
+                GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                piece.name = "Pillar";
+                piece.transform.SetParent(ruin.transform, false);
+                piece.transform.localPosition = new Vector3(NextFloat() * 0.3f - 0.15f, y + height * 0.5f, NextFloat() * 0.3f - 0.15f);
+                piece.transform.localRotation = Quaternion.Euler(NextFloat() * 20f - 10f, NextFloat() * 360f, NextFloat() * 20f - 10f);
+                piece.transform.localScale = new Vector3(0.4f * scale, height * 0.5f, 0.4f * scale);
+                piece.layer = 2;
+                piece.GetComponent<MeshRenderer>().sharedMaterial = stone;
+                y += height * 0.8f;
+            }
+        }
+
+        void SpawnFlowers(Transform parent, Vector3 position)
+        {
+            Material first = PropMaterial(ref _flowerMaterialA, new Color(1f, 0.28f, 0.62f), 0.6f);
+            Material second = PropMaterial(ref _flowerMaterialB, new Color(1f, 0.82f, 0.22f), 0.6f);
+            int count = 3 + _rng.Next(5);
+            for (int i = 0; i < count; i++)
+            {
+                float x = position.x + NextFloat() * 1.6f - 0.8f;
+                float z = position.z + NextFloat() * 1.6f - 0.8f;
+                float h = TerrainField.SampleHeight(x, z);
+                GameObject flower = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                flower.name = "Flower";
+                flower.transform.SetParent(parent, false);
+                flower.transform.position = new Vector3(x, h + 0.12f, z);
+                flower.transform.localScale = Vector3.one * (0.08f + NextFloat() * 0.08f);
+                Destroy(flower.GetComponent<Collider>());
+                flower.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
+            }
+        }
+
+        void SpawnCrystal(Transform parent, Vector3 position, float scale)
+        {
+            Material first = PropMaterial(ref _crystalMaterialA, new Color(0.45f, 0.92f, 1f), 2.2f);
+            Material second = PropMaterial(ref _crystalMaterialB, new Color(1f, 0.32f, 0.85f), 2.2f);
+            int count = 2 + _rng.Next(4);
+            for (int i = 0; i < count; i++)
+            {
+                float x = position.x + NextFloat() * 1.4f - 0.7f;
+                float z = position.z + NextFloat() * 1.4f - 0.7f;
+                float h = TerrainField.SampleHeight(x, z);
+                GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                crystal.name = "Crystal";
+                crystal.transform.SetParent(parent, false);
+                crystal.transform.position = new Vector3(x, h + 0.7f * scale, z);
+                crystal.transform.rotation = Quaternion.Euler(NextFloat() * 24f - 12f, NextFloat() * 360f, NextFloat() * 24f - 12f);
+                crystal.transform.localScale = new Vector3(0.22f * scale, (1.2f + NextFloat() * 1.6f) * scale, 0.22f * scale);
+                Destroy(crystal.GetComponent<Collider>());
+                crystal.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
+            }
+        }
+
+        void SpawnBrush(Transform parent, Vector3 position, float scale)
+        {
+            Material leaves = PropMaterial(ref _brushMaterial, new Color(0.10f, 0.44f, 0.24f));
+            var brush = new GameObject("StealthBrushCluster");
+            brush.transform.SetParent(parent, false);
+            brush.transform.position = position;
+            brush.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject blob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                blob.name = "Leaf";
+                blob.transform.SetParent(brush.transform, false);
+                blob.transform.localPosition = new Vector3(NextFloat() * 0.9f - 0.45f, 0.35f + i * 0.25f, NextFloat() * 0.9f - 0.45f);
+                blob.transform.localScale = new Vector3(1.1f - i * 0.2f, 0.65f, 1.1f - i * 0.2f) * scale;
+                Destroy(blob.GetComponent<Collider>());
+                blob.GetComponent<MeshRenderer>().sharedMaterial = leaves;
+            }
+        }
+
+        void SpawnDeadTree(Transform parent, Vector3 position, float scale)
+        {
+            Material bark = PropMaterial(ref _deadWoodMaterial, new Color(0.38f, 0.28f, 0.22f));
+            var tree = new GameObject("DeadTree");
+            tree.transform.SetParent(parent, false);
+            tree.transform.position = position;
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject segment = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                segment.name = "Bark";
+                segment.transform.SetParent(tree.transform, false);
+                segment.transform.localPosition = new Vector3(0f, (0.5f + i * 0.8f) * scale, 0f);
+                segment.transform.localRotation = Quaternion.Euler(NextFloat() * 16f - 8f, NextFloat() * 360f, NextFloat() * 16f - 8f);
+                segment.transform.localScale = new Vector3(0.4f - i * 0.1f, 0.5f * scale, 0.4f - i * 0.1f);
+                segment.layer = 2;
+                segment.GetComponent<MeshRenderer>().sharedMaterial = bark;
+            }
+        }
+
+        Transform Group(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            return go.transform;
+        }
+
+        float NextFloat()
+        {
+            return (float)_rng.NextDouble();
+        }
+
+        // ---------------------------------------------------------- atmosphere
+
         void ApplyAtmosphere()
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            if (Biome == BiomeId.Desert)
+            RenderSettings.ambientMode = AmbientMode.Flat;
+
+            Color fog;
+            Color ambient;
+            float start;
+            float end;
+            switch (Biome)
             {
-                RenderSettings.fogColor = new Color(0.64f, 0.47f, 0.24f);
-                RenderSettings.fogStartDistance = 18f;
-                RenderSettings.fogEndDistance = 72f;
-                RenderSettings.ambientLight = new Color(0.55f, 0.45f, 0.30f);
+                case BiomeId.Desert:
+                    fog = new Color(0.92f, 0.72f, 0.42f);
+                    ambient = new Color(0.72f, 0.58f, 0.40f);
+                    start = 48f;
+                    end = 150f;
+                    break;
+                case BiomeId.CrystalCanyon:
+                    fog = new Color(0.42f, 0.30f, 0.62f);
+                    ambient = new Color(0.42f, 0.34f, 0.60f);
+                    start = 52f;
+                    end = 160f;
+                    break;
+                case BiomeId.AshenWastes:
+                    fog = new Color(0.52f, 0.34f, 0.30f);
+                    ambient = new Color(0.50f, 0.36f, 0.34f);
+                    start = 50f;
+                    end = 155f;
+                    break;
+                default:
+                    fog = new Color(0.62f, 0.80f, 0.68f);
+                    ambient = new Color(0.55f, 0.66f, 0.58f);
+                    start = 55f;
+                    end = 170f;
+                    break;
             }
-            else
+
+            RenderSettings.fogColor = fog;
+            RenderSettings.fogStartDistance = start;
+            RenderSettings.fogEndDistance = end;
+            RenderSettings.ambientLight = ambient;
+        }
+
+        void ApplySunLight()
+        {
+            Light sun = RenderSettings.sun;
+            if (sun == null)
             {
-                RenderSettings.fogColor = Palette.Bg;
-                RenderSettings.fogStartDistance = 32f;
-                RenderSettings.fogEndDistance = 95f;
-                RenderSettings.ambientLight = new Color(0.30f, 0.34f, 0.48f);
+                Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Exclude);
+                for (int i = 0; i < lights.Length; i++)
+                {
+                    if (lights[i].type == LightType.Directional) { sun = lights[i]; break; }
+                }
             }
+            if (sun == null) return;
+
+            RenderSettings.sun = sun;
+            sun.color = Biome == BiomeId.Desert ? new Color(1f, 0.88f, 0.62f)
+                : Biome == BiomeId.CrystalCanyon ? new Color(0.88f, 0.86f, 1f)
+                : Biome == BiomeId.AshenWastes ? new Color(1f, 0.76f, 0.60f)
+                : new Color(1f, 0.96f, 0.82f);
+            sun.intensity = 1.35f;
+            sun.shadowStrength = 0.82f;
+            sun.transform.rotation = Quaternion.Euler(52f, -38f, 0f);
         }
     }
 }

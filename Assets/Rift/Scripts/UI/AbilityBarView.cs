@@ -19,6 +19,7 @@ namespace RiftSurvivors.UI
             public Color Accent;
             public Image Frame;
             public Image Glow;
+            public Image Icon;
             public Image Sweep;
             public Text Glyph;
             public Text Cooldown;
@@ -108,6 +109,16 @@ namespace RiftSurvivors.UI
 
             slot.Glyph = MakeText(box, "Glyph", "", 32, Palette.A(accent, 0.28f), TextAnchor.MiddleCenter, _font);
             Stretch((RectTransform)slot.Glyph.transform);
+            // The icon replaces the letter glyph; the text stays for callers that still feed it.
+            slot.Glyph.gameObject.SetActive(false);
+
+            RectTransform iconRt = MakeRect("Icon", box);
+            Anchor(iconRt, new Vector2(0.5f, 0.5f), new Vector2(0, 2f), new Vector2(42f, 42f));
+            slot.Icon = iconRt.gameObject.AddComponent<Image>();
+            slot.Icon.sprite = UiArt.Icon(IconForKey(key));
+            slot.Icon.preserveAspect = true;
+            slot.Icon.color = Palette.A(accent, 0.28f);
+            slot.Icon.raycastTarget = false;
 
             RectTransform sweep = MakeRect("Sweep", box);
             Stretch(sweep);
@@ -238,6 +249,7 @@ namespace RiftSurvivors.UI
                 : "";
             slot.Frame.color = cooling ? Palette.A(slot.Accent, 0.45f) : slot.Accent;
             slot.Glyph.color = Palette.A(slot.Accent, cooling ? 0.18f : 0.28f);
+            if (slot.Icon != null) slot.Icon.color = new Color(1f, 1f, 1f, cooling ? 0.32f : 1f);
 
             if (!ultimate) return;
 
@@ -257,10 +269,20 @@ namespace RiftSurvivors.UI
             slot.Name.text = Shorten(name, NameMax);
             slot.Glyph.text = bound ? char.ToUpperInvariant(name[0]).ToString() : "";
             slot.Glyph.color = Palette.A(slot.Accent, bound ? 0.28f : 0.12f);
+            if (slot.Icon != null) slot.Icon.color = new Color(1f, 1f, 1f, bound ? 1f : 0.35f);
             slot.Sweep.fillAmount = 0f;
             slot.Cooldown.text = "";
             slot.Frame.color = bound ? slot.Accent : Palette.A(slot.Accent, 0.35f);
         }
+
+        static string IconForKey(string key) => key switch
+        {
+            "RMB" => "icon_ability_rmb",
+            "R" => "icon_ability_r",
+            "F" => "icon_summoner_f",
+            "V" => "icon_summoner_v",
+            _ => "icon_ability_q"
+        };
 
         /// <summary>Optional per-frame pulse for the ultimate glow; safe to call every frame.</summary>
         public void Tick()

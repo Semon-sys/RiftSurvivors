@@ -31,16 +31,15 @@ namespace RiftSurvivors.UI
         public void Build(Transform hudRoot, Font font)
         {
             RectTransform frame = MakeRect("Minimap", hudRoot);
-            Anchor(frame, new Vector2(1, 1), new Vector2(-40, -96), new Vector2(228, 228));
+            Anchor(frame, new Vector2(1, 1), new Vector2(-40, -88), new Vector2(244, 244));
             frame.pivot = new Vector2(1, 1);
 
             Image frameBg = frame.gameObject.AddComponent<Image>();
-            frameBg.sprite = Square();
-            frameBg.color = new Color(0f, 0f, 0f, 0.55f);
+            ApplyArt(frameBg, "minimap_frame", Color.white);
             frameBg.raycastTarget = false;
 
             RectTransform inner = MakeRect("Map", frame);
-            Anchor(inner, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220, 220));
+            Anchor(inner, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(210, 210));
             _image = inner.gameObject.AddComponent<RawImage>();
             _image.raycastTarget = false;
 
@@ -57,13 +56,22 @@ namespace RiftSurvivors.UI
             _texture.SetPixels32(_pixels);
             _texture.Apply(false);
 
-            Text north = MakeText(frame, "Compass", "N", 16, Palette.A(Palette.Cyan, 0.85f),
+            Text north = MakeHeading(frame, "Compass", "N", 16, Palette.A(Palette.Cyan, 0.9f),
                 TextAnchor.MiddleCenter, font);
-            Anchor((RectTransform)north.transform, new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(24, 20));
+            Anchor((RectTransform)north.transform, new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(24, 20));
+
+            Text east = MakeText(frame, "CompassE", "E", 13, Palette.A(Palette.Cyan, 0.6f), TextAnchor.MiddleCenter, font);
+            Anchor((RectTransform)east.transform, new Vector2(1, 0.5f), new Vector2(-13, 0), new Vector2(20, 18));
+
+            Text south = MakeText(frame, "CompassS", "S", 13, Palette.A(Palette.Cyan, 0.6f), TextAnchor.MiddleCenter, font);
+            Anchor((RectTransform)south.transform, new Vector2(0.5f, 0), new Vector2(0, 13), new Vector2(20, 18));
+
+            Text west = MakeText(frame, "CompassW", "W", 13, Palette.A(Palette.Cyan, 0.6f), TextAnchor.MiddleCenter, font);
+            Anchor((RectTransform)west.transform, new Vector2(0, 0.5f), new Vector2(13, 0), new Vector2(20, 18));
 
             // Objective-count legend under the map; hidden until SetLegend is fed.
             _legend = MakeTextAt(frame, "Legend", "", 13, Palette.A(Palette.Cyan, 0.85f),
-                TextAnchor.UpperCenter, font, new Vector2(0.5f, 0f), new Vector2(0, -22), new Vector2(300, 34));
+                TextAnchor.UpperCenter, font, new Vector2(0.5f, 0f), new Vector2(0, -30), new Vector2(320, 40));
             _legend.horizontalOverflow = HorizontalWrapMode.Wrap;
             _legend.verticalOverflow = VerticalWrapMode.Overflow;
             _legend.gameObject.SetActive(false);

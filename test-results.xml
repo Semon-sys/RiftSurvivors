@@ -1,0 +1,1328 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="201" result="Failed(Child)" total="201" passed="200" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.5735077">
+  <test-suite type="TestSuite" id="1000" name="Rift Survivors" fullname="Rift Survivors" runstate="Runnable" testcasecount="201" result="Failed" site="Child" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.573508" total="201" passed="200" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1227" name="RiftSurvivors.Tests.EditMode.dll" fullname="C:/Users/PC/Projects/RiftSurvivors/Library/ScriptAssemblies/RiftSurvivors.Tests.EditMode.dll" runstate="Runnable" testcasecount="201" result="Failed" site="Child" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.565796" total="201" passed="200" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="14396" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1228" name="RiftSurvivors" fullname="RiftSurvivors" runstate="Runnable" testcasecount="201" result="Failed" site="Child" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.565493" total="201" passed="200" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1229" name="Tests" fullname="RiftSurvivors.Tests" runstate="Runnable" testcasecount="201" result="Failed" site="Child" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.565231" total="201" passed="200" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestFixture" id="1001" name="AssetAndAudioManifestTests" fullname="RiftSurvivors.Tests.AssetAndAudioManifestTests" classname="RiftSurvivors.Tests.AssetAndAudioManifestTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:23Z" duration="0.078007" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1003" name="BossMusicIsAValidAudioClip" fullname="RiftSurvivors.Tests.AssetAndAudioManifestTests.BossMusicIsAValidAudioClip" methodname="BossMusicIsAValidAudioClip" classname="RiftSurvivors.Tests.AssetAndAudioManifestTests" runstate="Runnable" seed="442194168" result="Passed" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:23Z" duration="0.026208" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1002" name="EveryManifestAssetLoadsFromResources" fullname="RiftSurvivors.Tests.AssetAndAudioManifestTests.EveryManifestAssetLoadsFromResources" methodname="EveryManifestAssetLoadsFromResources" classname="RiftSurvivors.Tests.AssetAndAudioManifestTests" runstate="Runnable" seed="378446074" result="Passed" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:23Z" duration="0.036822" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1004" name="BalanceTests" fullname="RiftSurvivors.Tests.BalanceTests" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.025436" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1015" name="DuplicateItemEffectsDiminish" fullname="RiftSurvivors.Tests.BalanceTests.DuplicateItemEffectsDiminish" methodname="DuplicateItemEffectsDiminish" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="848755106" result="Passed" start-time="2026-12-21 14:57:23Z" end-time="2026-12-21 14:57:24Z" duration="0.005624" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="EnemySpeedScalingIsCapped" fullname="RiftSurvivors.Tests.BalanceTests.EnemySpeedScalingIsCapped" methodname="EnemySpeedScalingIsCapped" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="768289985" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001005" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="IntegerItemEffectsCapAtTwo" fullname="RiftSurvivors.Tests.BalanceTests.IntegerItemEffectsCapAtTwo" methodname="IntegerItemEffectsCapAtTwo" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="332693656" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.007180" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1005" name="ItemOffersAreCapped" fullname="RiftSurvivors.Tests.BalanceTests.ItemOffersAreCapped" methodname="ItemOffersAreCapped" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1641325184" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000547" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1007" name="OfferPoolExhaustionReturnsFallback" fullname="RiftSurvivors.Tests.BalanceTests.OfferPoolExhaustionReturnsFallback" methodname="OfferPoolExhaustionReturnsFallback" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1007695432" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000393" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1013" name="ProgressiveChestIntervalEscalates" fullname="RiftSurvivors.Tests.BalanceTests.ProgressiveChestIntervalEscalates" methodname="ProgressiveChestIntervalEscalates" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1890055674" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001651" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="StatOffersAreCapped" fullname="RiftSurvivors.Tests.BalanceTests.StatOffersAreCapped" methodname="StatOffersAreCapped" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="337796760" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000367" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1014" name="TomeCostsFollowNonlinearCurve" fullname="RiftSurvivors.Tests.BalanceTests.TomeCostsFollowNonlinearCurve" methodname="TomeCostsFollowNonlinearCurve" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1550637722" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000695" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="WeaponLevelsScaleDamageUpAndCooldownDown" fullname="RiftSurvivors.Tests.BalanceTests.WeaponLevelsScaleDamageUpAndCooldownDown" methodname="WeaponLevelsScaleDamageUpAndCooldownDown" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1248259604" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000271" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1011" name="XpCurveBendsAfterLevelTen" fullname="RiftSurvivors.Tests.BalanceTests.XpCurveBendsAfterLevelTen" methodname="XpCurveBendsAfterLevelTen" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="1053167813" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000409" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1010" name="XpCurveIsSteep" fullname="RiftSurvivors.Tests.BalanceTests.XpCurveIsSteep" methodname="XpCurveIsSteep" classname="RiftSurvivors.Tests.BalanceTests" runstate="Runnable" seed="489726659" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000139" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1016" name="Cycle4ObjectiveTests" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" testcasecount="13" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.008993" total="13" passed="13" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1028" name="ChangingKeystoneRaisesStatsChanged" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ChangingKeystoneRaisesStatsChanged" methodname="ChangingKeystoneRaisesStatsChanged" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="784467861" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001848" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1021" name="ConsumeObjectiveCatchesUpOneObjectivePerCall" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ConsumeObjectiveCatchesUpOneObjectivePerCall" methodname="ConsumeObjectiveCatchesUpOneObjectivePerCall" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="2119075270" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000678" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1017" name="ConsumeObjectiveFiresEachObjectiveOnceAtItsScheduledTime" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ConsumeObjectiveFiresEachObjectiveOnceAtItsScheduledTime" methodname="ConsumeObjectiveFiresEachObjectiveOnceAtItsScheduledTime" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="1511441173" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000422" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1020" name="ConsumeObjectiveIgnoresNonFiniteTime" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ConsumeObjectiveIgnoresNonFiniteTime" methodname="ConsumeObjectiveIgnoresNonFiniteTime" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="2005956049" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000289" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1025" name="CreepCountForIsDeterministicAndClamped" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.CreepCountForIsDeterministicAndClamped" methodname="CreepCountForIsDeterministicAndClamped" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="1162052712" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000783" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1023" name="DrakeDirectorNeutralTintIsWhite" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.DrakeDirectorNeutralTintIsWhite" methodname="DrakeDirectorNeutralTintIsWhite" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="701778208" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000823" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1022" name="DrakeDirectorTintsAreDistinctPerDrakeType" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.DrakeDirectorTintsAreDistinctPerDrakeType" methodname="DrakeDirectorTintsAreDistinctPerDrakeType" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="1742440967" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000557" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1024" name="ElementalDrakeTintsAreDistinctPerDrakeType" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ElementalDrakeTintsAreDistinctPerDrakeType" methodname="ElementalDrakeTintsAreDistinctPerDrakeType" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="646345200" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000240" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1019" name="NextStageResetsTheObjectiveSchedule" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.NextStageResetsTheObjectiveSchedule" methodname="NextStageResetsTheObjectiveSchedule" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="767206814" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000317" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1018" name="ObjectivesSpawnedCountsEveryObjective" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.ObjectivesSpawnedCountsEveryObjective" methodname="ObjectivesSpawnedCountsEveryObjective" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="659956714" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000232" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1026" name="RiftPitConstantsAreSane" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.RiftPitConstantsAreSane" methodname="RiftPitConstantsAreSane" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="289479393" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000093" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1029" name="SetInvulnerableOnlyExtendsTheWindow" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.SetInvulnerableOnlyExtendsTheWindow" methodname="SetInvulnerableOnlyExtendsTheWindow" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="1425412288" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000733" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1027" name="StealthBrushDefaultsToFullTracking" fullname="RiftSurvivors.Tests.Cycle4ObjectiveTests.StealthBrushDefaultsToFullTracking" methodname="StealthBrushDefaultsToFullTracking" classname="RiftSurvivors.Tests.Cycle4ObjectiveTests" runstate="Runnable" seed="1946887862" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000328" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1030" name="Cycle5ForgeTests" fullname="RiftSurvivors.Tests.Cycle5ForgeTests" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" testcasecount="23" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.045304" total="23" passed="23" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1047" name="AnnounceQueuesBannerAndTickPlaysAndCompletesIt" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.AnnounceQueuesBannerAndTickPlaysAndCompletesIt" methodname="AnnounceQueuesBannerAndTickPlaysAndCompletesIt" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1069890450" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.028534" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1039" name="ApplyIgnoresNullAndNonIconicItems" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.ApplyIgnoresNullAndNonIconicItems" methodname="ApplyIgnoresNullAndNonIconicItems" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1738263779" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001670" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1038" name="ApplyToEmptyOrNullListLeavesStatsUnchanged" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.ApplyToEmptyOrNullListLeavesStatsUnchanged" methodname="ApplyToEmptyOrNullListLeavesStatsUnchanged" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1569425979" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000127" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1035" name="AvailableRecipesFiltersByGoldAndComponents" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.AvailableRecipesFiltersByGoldAndComponents" methodname="AvailableRecipesFiltersByGoldAndComponents" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="911561665" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002177" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1032" name="CanCraftRejectsNullRecipesAndInvalidIds" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.CanCraftRejectsNullRecipesAndInvalidIds" methodname="CanCraftRejectsNullRecipesAndInvalidIds" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1844066479" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000232" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1031" name="CanCraftRequiresEveryComponentAndEnoughGold" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.CanCraftRequiresEveryComponentAndEnoughGold" methodname="CanCraftRequiresEveryComponentAndEnoughGold" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1697923528" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000212" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1052" name="DrakesCollectedSurvivesJsonRoundTrip" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.DrakesCollectedSurvivesJsonRoundTrip" methodname="DrakesCollectedSurvivesJsonRoundTrip" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1051141683" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000795" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1036" name="DuplicateComponentIdRequiresTwoCopies" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.DuplicateComponentIdRequiresTwoCopies" methodname="DuplicateComponentIdRequiresTwoCopies" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="2009073145" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000478" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1048" name="EmptyTitleIsIgnored" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.EmptyTitleIsIgnored" methodname="EmptyTitleIsIgnored" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1735995287" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001250" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1040" name="ExecutionerRaisesCritChance" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.ExecutionerRaisesCritChance" methodname="ExecutionerRaisesCritChance" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1711872234" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000225" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="FreezeMultipliesProjectileSpeed" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.FreezeMultipliesProjectileSpeed" methodname="FreezeMultipliesProjectileSpeed" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="2102362257" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000122" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1051" name="FreshMetaDataHasANonNullDrakesCollectedList" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.FreshMetaDataHasANonNullDrakesCollectedList" methodname="FreshMetaDataHasANonNullDrakesCollectedList" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="306904335" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000183" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1045" name="GreedMultipliesSilverGain" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.GreedMultipliesSilverGain" methodname="GreedMultipliesSilverGain" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="178298426" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000122" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1053" name="LegacyJsonWithoutDrakesFieldRepairsToAnEmptyList" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.LegacyJsonWithoutDrakesFieldRepairsToAnEmptyList" methodname="LegacyJsonWithoutDrakesFieldRepairsToAnEmptyList" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1097451669" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000813" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1043" name="OverclockMultipliesFireRate" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.OverclockMultipliesFireRate" methodname="OverclockMultipliesFireRate" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1487072492" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000122" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1037" name="PassiveForMapsExactlyTheSixIconicItems" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.PassiveForMapsExactlyTheSixIconicItems" methodname="PassiveForMapsExactlyTheSixIconicItems" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1570529644" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000683" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1050" name="QueueIsCappedAtEight" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.QueueIsCappedAtEight" methodname="QueueIsCappedAtEight" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="888452277" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001455" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1049" name="QueuePlaysInFifoOrder" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.QueuePlaysInFifoOrder" methodname="QueuePlaysInFifoOrder" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="231280880" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000955" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1041" name="ThornsRaisesThorns" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.ThornsRaisesThorns" methodname="ThornsRaisesThorns" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="353124902" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000140" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1033" name="TryCraftConsumesComponentsAddsResultAndSubtractsGold" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.TryCraftConsumesComponentsAddsResultAndSubtractsGold" methodname="TryCraftConsumesComponentsAddsResultAndSubtractsGold" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="712785482" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001052" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1034" name="TryCraftLeavesGoldAndInventoryUntouchedWhenNotCraftable" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.TryCraftLeavesGoldAndInventoryUntouchedWhenNotCraftable" methodname="TryCraftLeavesGoldAndInventoryUntouchedWhenNotCraftable" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1162589197" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000384" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="TwoIconicCopiesStackTwice" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.TwoIconicCopiesStackTwice" methodname="TwoIconicCopiesStackTwice" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1975004467" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000294" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1042" name="VampiricRaisesLifesteal" fullname="RiftSurvivors.Tests.Cycle5ForgeTests.VampiricRaisesLifesteal" methodname="VampiricRaisesLifesteal" classname="RiftSurvivors.Tests.Cycle5ForgeTests" runstate="Runnable" seed="1749567341" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000103" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1054" name="Cycle6CleanupTests" fullname="RiftSurvivors.Tests.Cycle6CleanupTests" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.007606" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1058" name="AnnouncerQueueHandlesManyTriggers" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.AnnouncerQueueHandlesManyTriggers" methodname="AnnouncerQueueHandlesManyTriggers" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="512539035" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001156" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1055" name="ForgeCraftThroughRunnerPreservesTomeBonuses" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.ForgeCraftThroughRunnerPreservesTomeBonuses" methodname="ForgeCraftThroughRunnerPreservesTomeBonuses" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="213703285" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001557" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1057" name="ForgeRunnerRejectsWhenMissingComponents" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.ForgeRunnerRejectsWhenMissingComponents" methodname="ForgeRunnerRejectsWhenMissingComponents" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="440650049" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000303" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1056" name="ForgeRunnerTryCraftSpendsGoldAndAddsResult" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.ForgeRunnerTryCraftSpendsGoldAndAddsResult" methodname="ForgeRunnerTryCraftSpendsGoldAndAddsResult" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="783110433" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000289" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1059" name="KeystoneStacksFeedAbilityBar" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.KeystoneStacksFeedAbilityBar" methodname="KeystoneStacksFeedAbilityBar" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="1617692679" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000488" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1060" name="MetaDrakesCollectedRepairsLegacyJson" fullname="RiftSurvivors.Tests.Cycle6CleanupTests.MetaDrakesCollectedRepairsLegacyJson" methodname="MetaDrakesCollectedRepairsLegacyJson" classname="RiftSurvivors.Tests.Cycle6CleanupTests" runstate="Runnable" seed="1350554090" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000434" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1061" name="EconomyAndInteractablesTests" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003267" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1068" name="BossCurseChangedEventReportsTheCounter" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.BossCurseChangedEventReportsTheCounter" methodname="BossCurseChangedEventReportsTheCounter" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="991376018" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000856" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1067" name="BossCurseCounterConsumeIsSafeWhenEmpty" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.BossCurseCounterConsumeIsSafeWhenEmpty" methodname="BossCurseCounterConsumeIsSafeWhenEmpty" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="1505295353" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000127" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1066" name="BossCurseCounterResetsToZero" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.BossCurseCounterResetsToZero" methodname="BossCurseCounterResetsToZero" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="760782881" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000098" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1064" name="ChestCostClampsNegativeIndicesToTheFloor" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.ChestCostClampsNegativeIndicesToTheFloor" methodname="ChestCostClampsNegativeIndicesToTheFloor" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="81609964" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000152" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1063" name="ChestCostEscalatesOnTheDirector" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.ChestCostEscalatesOnTheDirector" methodname="ChestCostEscalatesOnTheDirector" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="8394186" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000244" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1062" name="ChestThresholdGrowsEveryChest" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.ChestThresholdGrowsEveryChest" methodname="ChestThresholdGrowsEveryChest" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="1914728505" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000135" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1065" name="GreedShrinePaysGoldAndScalesByStage" fullname="RiftSurvivors.Tests.EconomyAndInteractablesTests.GreedShrinePaysGoldAndScalesByStage" methodname="GreedShrinePaysGoldAndScalesByStage" classname="RiftSurvivors.Tests.EconomyAndInteractablesTests" runstate="Runnable" seed="576652854" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000130" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1132" name="GameSettingsTests" fullname="RiftSurvivors.Tests.GameSettingsTests" classname="RiftSurvivors.Tests.GameSettingsTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002959" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1133" name="GameSettingsRoundTripPersistsAllFields" fullname="RiftSurvivors.Tests.GameSettingsTests.GameSettingsRoundTripPersistsAllFields" methodname="GameSettingsRoundTripPersistsAllFields" classname="RiftSurvivors.Tests.GameSettingsTests" runstate="Runnable" seed="96529768" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002546" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1069" name="GenerativeMapAndPolishTests" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" testcasecount="17" result="Failed" site="Child" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.292269" total="17" passed="16" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-case id="1085" name="AllAnnouncerPriorityTriggersQueueCleanly" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.AllAnnouncerPriorityTriggersQueueCleanly" methodname="AllAnnouncerPriorityTriggersQueueCleanly" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="490327229" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001231" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1086" name="AudioDirectorLegacyAliasesResolveToShippedClips" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.AudioDirectorLegacyAliasesResolveToShippedClips" methodname="AudioDirectorLegacyAliasesResolveToShippedClips" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1950100209" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000727" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1081" name="CustomWarriorModelLoadsAndIsBound" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.CustomWarriorModelLoadsAndIsBound" methodname="CustomWarriorModelLoadsAndIsBound" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1632351650" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002413" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1070" name="DifferentSeedsGenerateDifferentMaps" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.DifferentSeedsGenerateDifferentMaps" methodname="DifferentSeedsGenerateDifferentMaps" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1588421904" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.018789" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1084" name="ForgeResetAndTryCraftIntegration" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.ForgeResetAndTryCraftIntegration" methodname="ForgeResetAndTryCraftIntegration" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1284353664" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000591" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1080" name="HeightAtIsAnAliasOfSampleHeight" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.HeightAtIsAnAliasOfSampleHeight" methodname="HeightAtIsAnAliasOfSampleHeight" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1285295877" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001094" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1074" name="MapBuilderSeedAndWorldSizeDefaults" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.MapBuilderSeedAndWorldSizeDefaults" methodname="MapBuilderSeedAndWorldSizeDefaults" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1440054626" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000372" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1073" name="PlayableTerrainSlopesAreRideable" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.PlayableTerrainSlopesAreRideable" methodname="PlayableTerrainSlopesAreRideable" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="2104315717" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.235950" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1072" name="PoiClearingsAreFlatAndNavigable" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.PoiClearingsAreFlatAndNavigable" methodname="PoiClearingsAreFlatAndNavigable" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1639172749" result="Failed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.004360" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <failure>
+                <message><![CDATA[  spawn, six landmark POIs and four charge shrines
+  Expected: 11
+  But was:  10
+]]></message>
+                <stack-trace><![CDATA[at RiftSurvivors.Tests.GenerativeMapAndPolishTests.PoiClearingsAreFlatAndNavigable () [0x0000b] in C:\Users\PC\Projects\RiftSurvivors\Assets\Rift\Tests\EditMode\GenerativeMapAndPolishTests.cs:93
+]]></stack-trace>
+              </failure>
+            </test-case>
+            <test-case id="1077" name="PoisContainTheRequiredNames" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.PoisContainTheRequiredNames" methodname="PoisContainTheRequiredNames" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="521728919" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000408" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1078" name="PoisDoNotOverlap" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.PoisDoNotOverlap" methodname="PoisDoNotOverlap" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1375198792" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000521" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1071" name="SameSeedIsDeterministic" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.SameSeedIsDeterministic" methodname="SameSeedIsDeterministic" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="2101875302" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.017054" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1076" name="SampleNormalFacesUpward" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.SampleNormalFacesUpward" methodname="SampleNormalFacesUpward" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1198629201" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002742" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1075" name="SampleNormalIsUnitLength" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.SampleNormalIsUnitLength" methodname="SampleNormalIsUnitLength" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1783011345" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002391" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1079" name="TerrainFieldCurrentSeedFollowsRebuild" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.TerrainFieldCurrentSeedFollowsRebuild" methodname="TerrainFieldCurrentSeedFollowsRebuild" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="788794590" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000627" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1082" name="UiArtAssetsLoadNonNull" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.UiArtAssetsLoadNonNull" methodname="UiArtAssetsLoadNonNull" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="1564680027" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000313" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1083" name="UiArtSliceBordersAreConfigured" fullname="RiftSurvivors.Tests.GenerativeMapAndPolishTests.UiArtSliceBordersAreConfigured" methodname="UiArtSliceBordersAreConfigured" classname="RiftSurvivors.Tests.GenerativeMapAndPolishTests" runstate="Runnable" seed="388951345" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000621" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1166" name="MetaProgressionTests" fullname="RiftSurvivors.Tests.MetaProgressionTests" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002647" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1167" name="AddAndSpendSilver" fullname="RiftSurvivors.Tests.MetaProgressionTests.AddAndSpendSilver" methodname="AddAndSpendSilver" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" seed="497441562" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000278" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1171" name="BuyTomeFailsWithoutSilver" fullname="RiftSurvivors.Tests.MetaProgressionTests.BuyTomeFailsWithoutSilver" methodname="BuyTomeFailsWithoutSilver" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" seed="1298763260" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000143" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1170" name="BuyTomeSpendsSilverAndRaisesLevelAndCost" fullname="RiftSurvivors.Tests.MetaProgressionTests.BuyTomeSpendsSilverAndRaisesLevelAndCost" methodname="BuyTomeSpendsSilverAndRaisesLevelAndCost" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" seed="269960451" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000201" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1169" name="CompleteQuestOnlySucceedsOnce" fullname="RiftSurvivors.Tests.MetaProgressionTests.CompleteQuestOnlySucceedsOnce" methodname="CompleteQuestOnlySucceedsOnce" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" seed="2122121068" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000268" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1168" name="SpendSilverFailsWhenPoor" fullname="RiftSurvivors.Tests.MetaProgressionTests.SpendSilverFailsWhenPoor" methodname="SpendSilverFailsWhenPoor" classname="RiftSurvivors.Tests.MetaProgressionTests" runstate="Runnable" seed="710893511" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000120" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1087" name="MobaSystemsTests" fullname="RiftSurvivors.Tests.MobaSystemsTests" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" testcasecount="26" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.023499" total="26" passed="26" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1111" name="AllTenCharactersMapToAKit" fullname="RiftSurvivors.Tests.MobaSystemsTests.AllTenCharactersMapToAKit" methodname="AllTenCharactersMapToAKit" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1417949413" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003353" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1088" name="BleedStacksAddAndRefreshDurationNeverShorteningIt" fullname="RiftSurvivors.Tests.MobaSystemsTests.BleedStacksAddAndRefreshDurationNeverShorteningIt" methodname="BleedStacksAddAndRefreshDurationNeverShorteningIt" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="807664882" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000419" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1090" name="BleedStopsAtExpiry" fullname="RiftSurvivors.Tests.MobaSystemsTests.BleedStopsAtExpiry" methodname="BleedStopsAtExpiry" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="755137579" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000250" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1103" name="BlinkDestinationClampsToTheArenaRadius" fullname="RiftSurvivors.Tests.MobaSystemsTests.BlinkDestinationClampsToTheArenaRadius" methodname="BlinkDestinationClampsToTheArenaRadius" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1802412937" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000621" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1104" name="BlinkDestinationKeepsXzDirectionAndFollowsTerrainDelta" fullname="RiftSurvivors.Tests.MobaSystemsTests.BlinkDestinationKeepsXzDirectionAndFollowsTerrainDelta" methodname="BlinkDestinationKeepsXzDirectionAndFollowsTerrainDelta" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="427810646" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000406" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1102" name="CastPutsTheSlotOnCooldownAndTickRestoresIt" fullname="RiftSurvivors.Tests.MobaSystemsTests.CastPutsTheSlotOnCooldownAndTickRestoresIt" methodname="CastPutsTheSlotOnCooldownAndTickRestoresIt" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1204892780" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002219" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1089" name="ConsumeBleedTicksDealsStacksTimesHalfEveryHalfSecond" fullname="RiftSurvivors.Tests.MobaSystemsTests.ConsumeBleedTicksDealsStacksTimesHalfEveryHalfSecond" methodname="ConsumeBleedTicksDealsStacksTimesHalfEveryHalfSecond" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="485987087" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000223" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1101" name="CooldownOfRespectsAbilityHaste" fullname="RiftSurvivors.Tests.MobaSystemsTests.CooldownOfRespectsAbilityHaste" methodname="CooldownOfRespectsAbilityHaste" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="153576130" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000602" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1099" name="DamageAtRankGrowsLinearlyWithRank" fullname="RiftSurvivors.Tests.MobaSystemsTests.DamageAtRankGrowsLinearlyWithRank" methodname="DamageAtRankGrowsLinearlyWithRank" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="2097267979" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000174" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1097" name="EffectiveCooldownRespectsHasteAndClampsNegative" fullname="RiftSurvivors.Tests.MobaSystemsTests.EffectiveCooldownRespectsHasteAndClampsNegative" methodname="EffectiveCooldownRespectsHasteAndClampsNegative" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="130124273" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000136" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1095" name="EnfeebleDropsOutgoingDamageToThreeQuartersUntilItExpires" fullname="RiftSurvivors.Tests.MobaSystemsTests.EnfeebleDropsOutgoingDamageToThreeQuartersUntilItExpires" methodname="EnfeebleDropsOutgoingDamageToThreeQuartersUntilItExpires" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1938853207" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000220" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1113" name="EveryKitHasThreeAbilitiesWithPositiveNumbers" fullname="RiftSurvivors.Tests.MobaSystemsTests.EveryKitHasThreeAbilitiesWithPositiveNumbers" methodname="EveryKitHasThreeAbilitiesWithPositiveNumbers" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1371681721" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000658" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1112" name="FourDistinctKitsExistAndGetRoundTrips" fullname="RiftSurvivors.Tests.MobaSystemsTests.FourDistinctKitsExistAndGetRoundTrips" methodname="FourDistinctKitsExistAndGetRoundTrips" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="2000170422" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000578" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1096" name="LumenMarkConsumesExactlyOnce" fullname="RiftSurvivors.Tests.MobaSystemsTests.LumenMarkConsumesExactlyOnce" methodname="LumenMarkConsumesExactlyOnce" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1324453697" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000238" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1093" name="RootAirborneSlowAndEnfeebleDecayWithTick" fullname="RiftSurvivors.Tests.MobaSystemsTests.RootAirborneSlowAndEnfeebleDecayWithTick" methodname="RootAirborneSlowAndEnfeebleDecayWithTick" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="2086997769" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000294" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1092" name="ScorchDealsDamageOnTicksUntilExpiry" fullname="RiftSurvivors.Tests.MobaSystemsTests.ScorchDealsDamageOnTicksUntilExpiry" methodname="ScorchDealsDamageOnTicksUntilExpiry" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1705927708" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000275" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1091" name="ScorchReapplyKeepsTheStrongerTickAndLongerDuration" fullname="RiftSurvivors.Tests.MobaSystemsTests.ScorchReapplyKeepsTheStrongerTickAndLongerDuration" methodname="ScorchReapplyKeepsTheStrongerTickAndLongerDuration" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1963964601" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000222" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1100" name="SetLevelGatesTheUltimate" fullname="RiftSurvivors.Tests.MobaSystemsTests.SetLevelGatesTheUltimate" methodname="SetLevelGatesTheUltimate" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="420747610" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000619" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1094" name="SlowMultiplierReflectsSlowFactorAndStrongestSlowWins" fullname="RiftSurvivors.Tests.MobaSystemsTests.SlowMultiplierReflectsSlowFactorAndStrongestSlowWins" methodname="SlowMultiplierReflectsSlowFactorAndStrongestSlowWins" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="249692575" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000188" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1106" name="SoulHarvestMultiplierCapsAtTenStacks" fullname="RiftSurvivors.Tests.MobaSystemsTests.SoulHarvestMultiplierCapsAtTenStacks" methodname="SoulHarvestMultiplierCapsAtTenStacks" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="653271888" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000368" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1108" name="StormRollIsDeterministicWithASeededRandom" fullname="RiftSurvivors.Tests.MobaSystemsTests.StormRollIsDeterministicWithASeededRandom" methodname="StormRollIsDeterministicWithASeededRandom" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="473663442" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001019" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1105" name="SummonerCooldownRoundTripsAfterTryCast" fullname="RiftSurvivors.Tests.MobaSystemsTests.SummonerCooldownRoundTripsAfterTryCast" methodname="SummonerCooldownRoundTripsAfterTryCast" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="659517553" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002462" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1107" name="TempoSurgeNeedsFiveHitsForABurst" fullname="RiftSurvivors.Tests.MobaSystemsTests.TempoSurgeNeedsFiveHitsForABurst" methodname="TempoSurgeNeedsFiveHitsForABurst" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="2079680365" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000272" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1098" name="UltimateRankUnlocksAtSixElevenSixteen" fullname="RiftSurvivors.Tests.MobaSystemsTests.UltimateRankUnlocksAtSixElevenSixteen" methodname="UltimateRankUnlocksAtSixElevenSixteen" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="602142950" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000265" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1110" name="VanguardShredAddsSixPercentPerStackUpToFive" fullname="RiftSurvivors.Tests.MobaSystemsTests.VanguardShredAddsSixPercentPerStackUpToFive" methodname="VanguardShredAddsSixPercentPerStackUpToFive" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="1106895945" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000463" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1109" name="WindrunnerMultiplierOnlyAppliesWhileActive" fullname="RiftSurvivors.Tests.MobaSystemsTests.WindrunnerMultiplierOnlyAppliesWhileActive" methodname="WindrunnerMultiplierOnlyAppliesWhileActive" classname="RiftSurvivors.Tests.MobaSystemsTests" runstate="Runnable" seed="982348709" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000165" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1114" name="MovementAndCameraTests" fullname="RiftSurvivors.Tests.MovementAndCameraTests" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.006914" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1118" name="CloneDoesNotShareStateWithTheOriginal" fullname="RiftSurvivors.Tests.MovementAndCameraTests.CloneDoesNotShareStateWithTheOriginal" methodname="CloneDoesNotShareStateWithTheOriginal" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="432111002" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000175" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1117" name="MovementUpgradesScaleFromDefaults" fullname="RiftSurvivors.Tests.MovementAndCameraTests.MovementUpgradesScaleFromDefaults" methodname="MovementUpgradesScaleFromDefaults" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="303364327" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000483" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1115" name="PlayerStatsDefaultsMatchTheTuningSheet" fullname="RiftSurvivors.Tests.MovementAndCameraTests.PlayerStatsDefaultsMatchTheTuningSheet" methodname="PlayerStatsDefaultsMatchTheTuningSheet" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="698951704" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000256" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1116" name="ShotIntervalTracksFireRate" fullname="RiftSurvivors.Tests.MovementAndCameraTests.ShotIntervalTracksFireRate" methodname="ShotIntervalTracksFireRate" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="1685115189" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000200" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1120" name="ThirdPersonCameraLookAndFollowDefaultsAreSane" fullname="RiftSurvivors.Tests.MovementAndCameraTests.ThirdPersonCameraLookAndFollowDefaultsAreSane" methodname="ThirdPersonCameraLookAndFollowDefaultsAreSane" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="1460226931" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000436" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1119" name="ThirdPersonCameraZoomBoundsAreSixToEighteen" fullname="RiftSurvivors.Tests.MovementAndCameraTests.ThirdPersonCameraZoomBoundsAreSixToEighteen" methodname="ThirdPersonCameraZoomBoundsAreSixToEighteen" classname="RiftSurvivors.Tests.MovementAndCameraTests" runstate="Runnable" seed="1565618690" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000250" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1176" name="OfferSystemTests" fullname="RiftSurvivors.Tests.OfferSystemTests" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003734" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1179" name="BanishedIdsNeverAppear" fullname="RiftSurvivors.Tests.OfferSystemTests.BanishedIdsNeverAppear" methodname="BanishedIdsNeverAppear" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" seed="440232022" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000542" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1178" name="NoNewWeaponOfferWhenWeaponSlotsFull" fullname="RiftSurvivors.Tests.OfferSystemTests.NoNewWeaponOfferWhenWeaponSlotsFull" methodname="NoNewWeaponOfferWhenWeaponSlotsFull" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" seed="1912838254" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000938" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1177" name="RollReturnsThreeDistinctIds" fullname="RiftSurvivors.Tests.OfferSystemTests.RollReturnsThreeDistinctIds" methodname="RollReturnsThreeDistinctIds" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" seed="529538461" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000289" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1181" name="WeaponLevelOfferAppearsBelowMaxLevel" fullname="RiftSurvivors.Tests.OfferSystemTests.WeaponLevelOfferAppearsBelowMaxLevel" methodname="WeaponLevelOfferAppearsBelowMaxLevel" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" seed="1445408265" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000403" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1180" name="WeaponLevelOffersRespectMaxLevel" fullname="RiftSurvivors.Tests.OfferSystemTests.WeaponLevelOffersRespectMaxLevel" methodname="WeaponLevelOffersRespectMaxLevel" classname="RiftSurvivors.Tests.OfferSystemTests" runstate="Runnable" seed="1142970588" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000359" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1121" name="Pass3RegressionTests" fullname="RiftSurvivors.Tests.Pass3RegressionTests" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.012561" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1123" name="AllFifteenWeaponBehaviorsHaveDedicatedHandlers" fullname="RiftSurvivors.Tests.Pass3RegressionTests.AllFifteenWeaponBehaviorsHaveDedicatedHandlers" methodname="AllFifteenWeaponBehaviorsHaveDedicatedHandlers" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="675986676" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002778" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1127" name="BossCopyQueueDrainsAndResetsForTheNextFight" fullname="RiftSurvivors.Tests.Pass3RegressionTests.BossCopyQueueDrainsAndResetsForTheNextFight" methodname="BossCopyQueueDrainsAndResetsForTheNextFight" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="562092944" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000498" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1126" name="ChestCostCurveKeepsEscalatingDeepIntoARun" fullname="RiftSurvivors.Tests.Pass3RegressionTests.ChestCostCurveKeepsEscalatingDeepIntoARun" methodname="ChestCostCurveKeepsEscalatingDeepIntoARun" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="2062678320" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000383" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1130" name="FallbackOffersAlternateHealAndSilver" fullname="RiftSurvivors.Tests.Pass3RegressionTests.FallbackOffersAlternateHealAndSilver" methodname="FallbackOffersAlternateHealAndSilver" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="2080454806" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000345" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1128" name="FinalStageClearFeedsStageQuestProgress" fullname="RiftSurvivors.Tests.Pass3RegressionTests.FinalStageClearFeedsStageQuestProgress" methodname="FinalStageClearFeedsStageQuestProgress" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="1357944289" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003439" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1125" name="MultiWeaponTomeScalingMath" fullname="RiftSurvivors.Tests.Pass3RegressionTests.MultiWeaponTomeScalingMath" methodname="MultiWeaponTomeScalingMath" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="607209019" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000218" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1124" name="NextStageAdvancePreservesFullLoadout" fullname="RiftSurvivors.Tests.Pass3RegressionTests.NextStageAdvancePreservesFullLoadout" methodname="NextStageAdvancePreservesFullLoadout" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="1658017153" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.002275" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1129" name="QuestRewardUnlocksCharacterAndSurvivesReload" fullname="RiftSurvivors.Tests.Pass3RegressionTests.QuestRewardUnlocksCharacterAndSurvivesReload" methodname="QuestRewardUnlocksCharacterAndSurvivesReload" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="1199081304" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000801" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1122" name="StatueAndDuplicatorPreserveTomeBonuses" fullname="RiftSurvivors.Tests.Pass3RegressionTests.StatueAndDuplicatorPreserveTomeBonuses" methodname="StatueAndDuplicatorPreserveTomeBonuses" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="1950906795" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000480" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1131" name="VictoryOutcomeUsesItsOwnTerminalState" fullname="RiftSurvivors.Tests.Pass3RegressionTests.VictoryOutcomeUsesItsOwnTerminalState" methodname="VictoryOutcomeUsesItsOwnTerminalState" classname="RiftSurvivors.Tests.Pass3RegressionTests" runstate="Runnable" seed="496598916" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000164" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1134" name="PixelStageTests" fullname="RiftSurvivors.Tests.PixelStageTests" classname="RiftSurvivors.Tests.PixelStageTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.008973" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1135" name="PixelStageSetLevelReleasesPreviousRenderTexture" fullname="RiftSurvivors.Tests.PixelStageTests.PixelStageSetLevelReleasesPreviousRenderTexture" methodname="PixelStageSetLevelReleasesPreviousRenderTexture" classname="RiftSurvivors.Tests.PixelStageTests" runstate="Runnable" seed="2121647937" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.007924" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1136" name="QuestAndUnlockTests" fullname="RiftSurvivors.Tests.QuestAndUnlockTests" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.006875" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1138" name="CompletingAQuestQueuesItsRewardOnce" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.CompletingAQuestQueuesItsRewardOnce" methodname="CompletingAQuestQueuesItsRewardOnce" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="1041995493" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000542" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1139" name="EventQuestsOnlyAdvanceFromTheirHook" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.EventQuestsOnlyAdvanceFromTheirHook" methodname="EventQuestsOnlyAdvanceFromTheirHook" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="1941404377" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000257" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1137" name="KillProgressAccumulatesAcrossTwoRuns" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.KillProgressAccumulatesAcrossTwoRuns" methodname="KillProgressAccumulatesAcrossTwoRuns" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="1200204832" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000264" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1144" name="LegacyCompletedQuestReadsAsAtLeastItsTarget" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.LegacyCompletedQuestReadsAsAtLeastItsTarget" methodname="LegacyCompletedQuestReadsAsAtLeastItsTarget" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="514602988" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000108" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1140" name="LevelAndStageHooksUseDeltas" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.LevelAndStageHooksUseDeltas" methodname="LevelAndStageHooksUseDeltas" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="56170562" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000194" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1143" name="MetaDataRoundTripsThroughATemporaryFile" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.MetaDataRoundTripsThroughATemporaryFile" methodname="MetaDataRoundTripsThroughATemporaryFile" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="200574604" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003102" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1142" name="MetaSavePathLivesUnderPersistentData" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.MetaSavePathLivesUnderPersistentData" methodname="MetaSavePathLivesUnderPersistentData" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="1353783480" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000704" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1141" name="OvertimeSecondsCarryFractions" fullname="RiftSurvivors.Tests.QuestAndUnlockTests.OvertimeSecondsCarryFractions" methodname="OvertimeSecondsCarryFractions" classname="RiftSurvivors.Tests.QuestAndUnlockTests" runstate="Runnable" seed="1701685863" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000225" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1172" name="QuestSystemTests" fullname="RiftSurvivors.Tests.QuestSystemTests" classname="RiftSurvivors.Tests.QuestSystemTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001473" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1174" name="EvaluateCompletesQuestAndReturnsItOnce" fullname="RiftSurvivors.Tests.QuestSystemTests.EvaluateCompletesQuestAndReturnsItOnce" methodname="EvaluateCompletesQuestAndReturnsItOnce" classname="RiftSurvivors.Tests.QuestSystemTests" runstate="Runnable" seed="606342667" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000587" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1175" name="EvaluateReturnsEveryNewlyCompletedQuest" fullname="RiftSurvivors.Tests.QuestSystemTests.EvaluateReturnsEveryNewlyCompletedQuest" methodname="EvaluateReturnsEveryNewlyCompletedQuest" classname="RiftSurvivors.Tests.QuestSystemTests" runstate="Runnable" seed="2001565466" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000140" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1173" name="ProgressMapsEachMetric" fullname="RiftSurvivors.Tests.QuestSystemTests.ProgressMapsEachMetric" methodname="ProgressMapsEachMetric" classname="RiftSurvivors.Tests.QuestSystemTests" runstate="Runnable" seed="128432039" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000195" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1162" name="RunStateTests" fullname="RiftSurvivors.Tests.RunStateTests" classname="RiftSurvivors.Tests.RunStateTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001185" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1165" name="CountersAccumulateAndNegativeSilverIsIgnored" fullname="RiftSurvivors.Tests.RunStateTests.CountersAccumulateAndNegativeSilverIsIgnored" methodname="CountersAccumulateAndNegativeSilverIsIgnored" classname="RiftSurvivors.Tests.RunStateTests" runstate="Runnable" seed="1461193196" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000281" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1164" name="DifferentSeedsProduceDifferentSequences" fullname="RiftSurvivors.Tests.RunStateTests.DifferentSeedsProduceDifferentSequences" methodname="DifferentSeedsProduceDifferentSequences" classname="RiftSurvivors.Tests.RunStateTests" runstate="Runnable" seed="694891705" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000165" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1163" name="SameSeedProducesSameSequence" fullname="RiftSurvivors.Tests.RunStateTests.SameSeedProducesSameSequence" methodname="SameSeedProducesSameSequence" classname="RiftSurvivors.Tests.RunStateTests" runstate="Runnable" seed="1131272703" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000243" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1145" name="StageTimelineTests" fullname="RiftSurvivors.Tests.StageTimelineTests" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003234" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1149" name="ClockNeverRewinds" fullname="RiftSurvivors.Tests.StageTimelineTests.ClockNeverRewinds" methodname="ClockNeverRewinds" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="1048753576" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000384" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1147" name="EventsFireOnceEachAtTheirScheduledTime" fullname="RiftSurvivors.Tests.StageTimelineTests.EventsFireOnceEachAtTheirScheduledTime" methodname="EventsFireOnceEachAtTheirScheduledTime" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="281752636" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000279" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1152" name="IsFinalStageMatchesTheTier" fullname="RiftSurvivors.Tests.StageTimelineTests.IsFinalStageMatchesTheTier" methodname="IsFinalStageMatchesTheTier" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="1208194869" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000268" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1155" name="NextStageClearsOvertime" fullname="RiftSurvivors.Tests.StageTimelineTests.NextStageClearsOvertime" methodname="NextStageClearsOvertime" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="157046804" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000132" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1154" name="NextStageIsANoOpOnTheFinalStage" fullname="RiftSurvivors.Tests.StageTimelineTests.NextStageIsANoOpOnTheFinalStage" methodname="NextStageIsANoOpOnTheFinalStage" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="161963242" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000185" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1153" name="NextStageRestartsTheScheduleFromTheCurrentClock" fullname="RiftSurvivors.Tests.StageTimelineTests.NextStageRestartsTheScheduleFromTheCurrentClock" methodname="NextStageRestartsTheScheduleFromTheCurrentClock" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="1681778156" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000273" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1150" name="NonFiniteTimeIsIgnored" fullname="RiftSurvivors.Tests.StageTimelineTests.NonFiniteTimeIsIgnored" methodname="NonFiniteTimeIsIgnored" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="266419326" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000130" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1146" name="StageLengthIsTenMinutes" fullname="RiftSurvivors.Tests.StageTimelineTests.StageLengthIsTenMinutes" methodname="StageLengthIsTenMinutes" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="518076574" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000113" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1151" name="TierIsClampedToOneThroughThree" fullname="RiftSurvivors.Tests.StageTimelineTests.TierIsClampedToOneThroughThree" methodname="TierIsClampedToOneThroughThree" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="2100005933" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000167" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1148" name="TimeToNextEventCountsDownWithinTheStage" fullname="RiftSurvivors.Tests.StageTimelineTests.TimeToNextEventCountsDownWithinTheStage" methodname="TimeToNextEventCountsDownWithinTheStage" classname="RiftSurvivors.Tests.StageTimelineTests" runstate="Runnable" seed="371354447" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000143" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1156" name="StatPipelineTests" fullname="RiftSurvivors.Tests.StatPipelineTests" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001691" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1157" name="CharacterModifiersApply" fullname="RiftSurvivors.Tests.StatPipelineTests.CharacterModifiersApply" methodname="CharacterModifiersApply" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" seed="1307492394" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000152" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1161" name="ComputeDoesNotMutateInputStats" fullname="RiftSurvivors.Tests.StatPipelineTests.ComputeDoesNotMutateInputStats" methodname="ComputeDoesNotMutateInputStats" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" seed="1270240022" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000326" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1158" name="ItemEffectsStackMultiplicatively" fullname="RiftSurvivors.Tests.StatPipelineTests.ItemEffectsStackMultiplicatively" methodname="ItemEffectsStackMultiplicatively" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" seed="565993684" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000222" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1159" name="MaxHpStaysAtLeastOne" fullname="RiftSurvivors.Tests.StatPipelineTests.MaxHpStaysAtLeastOne" methodname="MaxHpStaysAtLeastOne" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" seed="2142176037" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000127" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1160" name="TomeBonusesApply" fullname="RiftSurvivors.Tests.StatPipelineTests.TomeBonusesApply" methodname="TomeBonusesApply" classname="RiftSurvivors.Tests.StatPipelineTests" runstate="Runnable" seed="1200663081" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000132" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1182" name="TerrainFieldTests" fullname="RiftSurvivors.Tests.TerrainFieldTests" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.008230" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1183" name="CenterIsFlat" fullname="RiftSurvivors.Tests.TerrainFieldTests.CenterIsFlat" methodname="CenterIsFlat" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" seed="1649197987" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000130" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1185" name="IsDeterministic" fullname="RiftSurvivors.Tests.TerrainFieldTests.IsDeterministic" methodname="IsDeterministic" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" seed="1704451830" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000437" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1186" name="IsFiniteEverywhere" fullname="RiftSurvivors.Tests.TerrainFieldTests.IsFiniteEverywhere" methodname="IsFiniteEverywhere" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" seed="1298574030" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.006184" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1184" name="MountainsRiseTowardsTheEdge" fullname="RiftSurvivors.Tests.TerrainFieldTests.MountainsRiseTowardsTheEdge" methodname="MountainsRiseTowardsTheEdge" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" seed="366124990" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000529" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1187" name="SnapKeepsXZAndSetsY" fullname="RiftSurvivors.Tests.TerrainFieldTests.SnapKeepsXZAndSetsY" methodname="SnapKeepsXZAndSetsY" classname="RiftSurvivors.Tests.TerrainFieldTests" runstate="Runnable" seed="989444675" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000234" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1188" name="TomeAndOfferTests" fullname="RiftSurvivors.Tests.TomeAndOfferTests" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.005254" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1189" name="ATomeCanBeOfferedFromAnEmptyContext" fullname="RiftSurvivors.Tests.TomeAndOfferTests.ATomeCanBeOfferedFromAnEmptyContext" methodname="ATomeCanBeOfferedFromAnEmptyContext" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="37932299" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000400" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1192" name="BanishedTomeNeverAppears" fullname="RiftSurvivors.Tests.TomeAndOfferTests.BanishedTomeNeverAppears" methodname="BanishedTomeNeverAppears" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="896487594" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000667" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1193" name="CappedPoolStillReturnsNonEmptyFallbacks" fullname="RiftSurvivors.Tests.TomeAndOfferTests.CappedPoolStillReturnsNonEmptyFallbacks" methodname="CappedPoolStillReturnsNonEmptyFallbacks" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="1076387840" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000678" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1191" name="MaxLevelTomeStopsOfferingItsNextLevel" fullname="RiftSurvivors.Tests.TomeAndOfferTests.MaxLevelTomeStopsOfferingItsNextLevel" methodname="MaxLevelTomeStopsOfferingItsNextLevel" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="1926595798" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000489" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1190" name="NewTomesStopWhenTomeSlotsAreFull" fullname="RiftSurvivors.Tests.TomeAndOfferTests.NewTomesStopWhenTomeSlotsAreFull" methodname="NewTomesStopWhenTomeSlotsAreFull" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="1962830866" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001179" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1194" name="SkipReturnsTheFallbackRewards" fullname="RiftSurvivors.Tests.TomeAndOfferTests.SkipReturnsTheFallbackRewards" methodname="SkipReturnsTheFallbackRewards" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="1462581667" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000229" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1196" name="TomeApplyScalesTheRequestedStat" fullname="RiftSurvivors.Tests.TomeAndOfferTests.TomeApplyScalesTheRequestedStat" methodname="TomeApplyScalesTheRequestedStat" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="934158938" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000214" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1195" name="TomeDatabaseHasUniqueIdsAndFiveLevels" fullname="RiftSurvivors.Tests.TomeAndOfferTests.TomeDatabaseHasUniqueIdsAndFiveLevels" methodname="TomeDatabaseHasUniqueIdsAndFiveLevels" classname="RiftSurvivors.Tests.TomeAndOfferTests" runstate="Runnable" seed="591288862" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000340" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1197" name="UpgradePoolTests" fullname="RiftSurvivors.Tests.UpgradePoolTests" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001738" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1198" name="DefaultPoolHasUniqueIds" fullname="RiftSurvivors.Tests.UpgradePoolTests.DefaultPoolHasUniqueIds" methodname="DefaultPoolHasUniqueIds" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" seed="603265759" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000233" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1202" name="PlayerStatsApplyMutates" fullname="RiftSurvivors.Tests.UpgradePoolTests.PlayerStatsApplyMutates" methodname="PlayerStatsApplyMutates" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" seed="1327717582" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000153" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1201" name="RollDeterministicForSeed" fullname="RiftSurvivors.Tests.UpgradePoolTests.RollDeterministicForSeed" methodname="RollDeterministicForSeed" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" seed="1010202889" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000172" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1199" name="RollReturnsRequestedCountDistinct" fullname="RiftSurvivors.Tests.UpgradePoolTests.RollReturnsRequestedCountDistinct" methodname="RollReturnsRequestedCountDistinct" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" seed="166632256" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000252" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1200" name="RollSkipsExcluded" fullname="RiftSurvivors.Tests.UpgradePoolTests.RollSkipsExcluded" methodname="RollSkipsExcluded" classname="RiftSurvivors.Tests.UpgradePoolTests" runstate="Runnable" seed="1714230138" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000241" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1203" name="WaveDirectorTests" fullname="RiftSurvivors.Tests.WaveDirectorTests" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.003847" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1209" name="BossMilestoneFiresEveryMinute" fullname="RiftSurvivors.Tests.WaveDirectorTests.BossMilestoneFiresEveryMinute" methodname="BossMilestoneFiresEveryMinute" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="712196748" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000430" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1207" name="EarlyPoolOnlySpawnsChasers" fullname="RiftSurvivors.Tests.WaveDirectorTests.EarlyPoolOnlySpawnsChasers" methodname="EarlyPoolOnlySpawnsChasers" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="439483792" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000225" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1208" name="LatePoolUnlocksMoreKinds" fullname="RiftSurvivors.Tests.WaveDirectorTests.LatePoolUnlocksMoreKinds" methodname="LatePoolUnlocksMoreKinds" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="547043192" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000996" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1210" name="ResetReturnsToStart" fullname="RiftSurvivors.Tests.WaveDirectorTests.ResetReturnsToStart" methodname="ResetReturnsToStart" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="1641553019" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000261" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1205" name="SpawnRateIncreasesOverTime" fullname="RiftSurvivors.Tests.WaveDirectorTests.SpawnRateIncreasesOverTime" methodname="SpawnRateIncreasesOverTime" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="220525420" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000245" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1204" name="SpawnsImmediatelyThenAtInterval" fullname="RiftSurvivors.Tests.WaveDirectorTests.SpawnsImmediatelyThenAtInterval" methodname="SpawnsImmediatelyThenAtInterval" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="1418515968" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000545" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1206" name="WardenMilestonesFireOnceEach" fullname="RiftSurvivors.Tests.WaveDirectorTests.WardenMilestonesFireOnceEach" methodname="WardenMilestonesFireOnceEach" classname="RiftSurvivors.Tests.WaveDirectorTests" runstate="Runnable" seed="843852906" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000270" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1211" name="WeaponArchetypeTests" fullname="RiftSurvivors.Tests.WeaponArchetypeTests" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.004077" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1218" name="BehaviorDefaultsAreSeededFromTheBehavior" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.BehaviorDefaultsAreSeededFromTheBehavior" methodname="BehaviorDefaultsAreSeededFromTheBehavior" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1987959793" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000192" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1215" name="CooldownScalesDownWithLevelForEveryWeapon" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.CooldownScalesDownWithLevelForEveryWeapon" methodname="CooldownScalesDownWithLevelForEveryWeapon" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1465006419" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000349" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1214" name="DamageScalesUpWithLevelForEveryWeapon" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.DamageScalesUpWithLevelForEveryWeapon" methodname="DamageScalesUpWithLevelForEveryWeapon" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="703824194" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000336" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1219" name="DefaultBehaviorMapsEveryArchetype" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.DefaultBehaviorMapsEveryArchetype" methodname="DefaultBehaviorMapsEveryArchetype" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1622370199" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000280" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1212" name="EveryWeaponHasAUniqueIdAndADefinedBehavior" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.EveryWeaponHasAUniqueIdAndADefinedBehavior" methodname="EveryWeaponHasAUniqueIdAndADefinedBehavior" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1261234224" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000373" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1216" name="LevelsBelowOneClampToLevelOne" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.LevelsBelowOneClampToLevelOne" methodname="LevelsBelowOneClampToLevelOne" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1397234024" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000259" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1217" name="MaxLevelWeaponsAreNamedEvolved" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.MaxLevelWeaponsAreNamedEvolved" methodname="MaxLevelWeaponsAreNamedEvolved" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1469380201" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000448" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1213" name="TheNineNewWeaponsAreNotAllTheSameBehavior" fullname="RiftSurvivors.Tests.WeaponArchetypeTests.TheNineNewWeaponsAreNotAllTheSameBehavior" methodname="TheNineNewWeaponsAreNotAllTheSameBehavior" classname="RiftSurvivors.Tests.WeaponArchetypeTests" runstate="Runnable" seed="1699675628" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000775" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1220" name="XpSystemTests" fullname="RiftSurvivors.Tests.XpSystemTests" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.001552" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1222" name="AddBelowThresholdDoesNotLevel" fullname="RiftSurvivors.Tests.XpSystemTests.AddBelowThresholdDoesNotLevel" methodname="AddBelowThresholdDoesNotLevel" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="273150210" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000146" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1225" name="ConsumeLevelUpDecrements" fullname="RiftSurvivors.Tests.XpSystemTests.ConsumeLevelUpDecrements" methodname="ConsumeLevelUpDecrements" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="509114247" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000149" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1223" name="CrossingThresholdLevelsUpAndCarriesRemainder" fullname="RiftSurvivors.Tests.XpSystemTests.CrossingThresholdLevelsUpAndCarriesRemainder" methodname="CrossingThresholdLevelsUpAndCarriesRemainder" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="1934054208" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000139" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1224" name="LargeAddGrantsMultipleLevels" fullname="RiftSurvivors.Tests.XpSystemTests.LargeAddGrantsMultipleLevels" methodname="LargeAddGrantsMultipleLevels" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="1108253384" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000115" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1226" name="ProgressIsFraction" fullname="RiftSurvivors.Tests.XpSystemTests.ProgressIsFraction" methodname="ProgressIsFraction" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="1168225896" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000136" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1221" name="StartsAtLevelOne" fullname="RiftSurvivors.Tests.XpSystemTests.StartsAtLevelOne" methodname="StartsAtLevelOne" classname="RiftSurvivors.Tests.XpSystemTests" runstate="Runnable" seed="1502419220" result="Passed" start-time="2026-12-21 14:57:24Z" end-time="2026-12-21 14:57:24Z" duration="0.000119" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: C:/Users/PC/AppData/LocalLow/Rift/Rift Survivors\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

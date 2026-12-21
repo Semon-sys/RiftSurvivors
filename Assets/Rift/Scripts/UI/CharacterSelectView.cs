@@ -10,7 +10,7 @@ namespace RiftSurvivors.UI
 {
     /// <summary>
     /// Character picker: a dynamically built row per entry in <see cref="CharacterDatabase"/>,
-    /// a details panel, and the biome / tier selectors for the next run.
+    /// a framed details panel, and the biome / tier / keystone / summoner selectors for the next run.
     /// </summary>
     public sealed class CharacterSelectView
     {
@@ -27,6 +27,7 @@ namespace RiftSurvivors.UI
         };
 
         readonly List<Text> _rows = new List<Text>();
+        readonly List<RectTransform> _rowRoots = new List<RectTransform>();
         GameObject _root;
         Transform _rowsRoot;
         Font _font;
@@ -73,59 +74,82 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("CharactersRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            _root.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+            var backdrop = _root.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_root.transform, "CharTitle", Spaced("CHARACTERS"), 60, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 350), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_root.transform, "CharRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 352), new Vector2(760, 104));
+
+            Text title = MakeHeadingAt(_root.transform, "CharTitle", Spaced("CHARACTERS"), 54, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 358), new Vector2(1200, 80));
             AddGlow(title, Palette.Cyan);
 
             _count = MakeTextAt(_root.transform, "CharCount", "", 22, Palette.A(Palette.Cyan, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 298), new Vector2(600, 30));
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 276), new Vector2(600, 30));
 
             _rowsRoot = MakeRect("CharRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
-            _details = MakeTextAt(_root.transform, "CharDetails", "", 26, Color.white, TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, 130), new Vector2(620, 320));
+            // Left roster column sits in its own slab.
+            Image rosterPanel = MakeSliced(_root.transform, "RosterPanel", "panel_dark", Color.white);
+            Anchor(rosterPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-620, 45), new Vector2(470, 460));
+
+            // Right details slab.
+            Image detailsPanel = MakeSliced(_root.transform, "DetailsPanel", "panel_wood", Color.white);
+            Anchor(detailsPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(250, 140), new Vector2(720, 320));
+
+            _details = MakeTextAt(_root.transform, "CharDetails", "", 22, Color.white, TextAnchor.UpperLeft,
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, 145), new Vector2(640, 260));
+            _details.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // Champion kit block under the details: passive and Q / RMB / R names + short descriptions.
-            _kit = MakeTextAt(_root.transform, "CharKit", "", 18, Palette.A(Palette.Violet, 0.95f), TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, -118), new Vector2(620, 168));
+            Image kitPanel = MakeSliced(_root.transform, "KitPanel", "panel_dark", Color.white);
+            Anchor(kitPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(250, -92), new Vector2(720, 170));
 
-            _weapon = MakeTextAt(_root.transform, "CharWeapon", "", 28, Palette.Lime, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, -268), new Vector2(700, 40));
+            _kit = MakeTextAt(_root.transform, "CharKit", "", 17, Palette.A(Palette.Violet, 0.95f), TextAnchor.UpperLeft,
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -92), new Vector2(640, 140));
+            _kit.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            _weapon = MakeHeadingAt(_root.transform, "CharWeapon", "", 26, Palette.Lime, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(250, -198), new Vector2(700, 36));
 
             // Keystone and summoner selectors: click cycles, Tab focuses, left/right changes the focused one.
             // Number keys 1-6 pick a keystone directly; F / V cycle the two summoner slots.
-            _keystoneRow = MakeTextAt(_root.transform, "CharKeystone", "", 22, Palette.Lime, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(250, -208), new Vector2(620, 26));
-            MakeClickable(_keystoneRow, () => { _focus = 3; CycleKeystone(1); });
+            _keystoneRow = MakeMenuRow(_root.transform, "CharKeystone", "", 20, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -268), new Vector2(620, 38),
+                "panel_dark", new Color(0.9f, 0.95f, 1f, 0.9f), Palette.Lime,
+                () => { _focus = 3; CycleKeystone(1); });
 
-            _summonerFRow = MakeTextAt(_root.transform, "CharSummonerF", "", 20, Palette.Cyan, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(90, -234), new Vector2(320, 26));
-            MakeClickable(_summonerFRow, () => { _focus = 4; CycleSummonerF(1); });
+            _summonerFRow = MakeMenuRow(_root.transform, "CharSummonerF", "", 18, font,
+                new Vector2(0.5f, 0.5f), new Vector2(-160, -310), new Vector2(300, 34),
+                "button_cyan", new Color(0.42f, 0.5f, 0.66f, 0.72f), Palette.Cyan,
+                () => { _focus = 4; CycleSummonerF(1); });
 
-            _summonerVRow = MakeTextAt(_root.transform, "CharSummonerV", "", 20, Palette.Cyan, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(410, -234), new Vector2(320, 26));
-            MakeClickable(_summonerVRow, () => { _focus = 5; CycleSummonerV(1); });
+            _summonerVRow = MakeMenuRow(_root.transform, "CharSummonerV", "", 18, font,
+                new Vector2(0.5f, 0.5f), new Vector2(160, -310), new Vector2(300, 34),
+                "button_cyan", new Color(0.42f, 0.5f, 0.66f, 0.72f), Palette.Cyan,
+                () => { _focus = 5; CycleSummonerV(1); });
 
             // Biome and tier selectors: click cycles, Tab focuses, left/right changes the focused one.
-            _biomeRow = MakeTextAt(_root.transform, "CharBiome", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -306), new Vector2(760, 36));
-            MakeClickable(_biomeRow, () => { _focus = 1; CycleBiome(1); });
+            _biomeRow = MakeMenuRow(_root.transform, "CharBiome", "", 22, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -352), new Vector2(620, 38),
+                "button_cyan", new Color(0.55f, 0.66f, 0.82f, 0.9f), Color.white,
+                () => { _focus = 1; CycleBiome(1); });
 
-            _tierRow = MakeTextAt(_root.transform, "CharTier", "", 26, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -344), new Vector2(760, 36));
-            MakeClickable(_tierRow, () => { _focus = 2; CycleTier(1); });
+            _tierRow = MakeMenuRow(_root.transform, "CharTier", "", 22, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -396), new Vector2(620, 38),
+                "button_cyan", new Color(0.55f, 0.66f, 0.82f, 0.9f), Color.white,
+                () => { _focus = 2; CycleTier(1); });
 
             // One-line pre-game summary: character, starting weapon, biome, tier, keystone and summoners.
-            _loadout = MakeTextAt(_root.transform, "CharLoadout", "", 20, Palette.Amber, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -376), new Vector2(1500, 28));
+            _loadout = MakeTextAt(_root.transform, "CharLoadout", "", 18, Palette.Amber, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -440), new Vector2(1500, 26));
 
             MakeTextAt(_root.transform, "CharHint",
-                "UP/DOWN CHARACTER   LEFT/RIGHT WEAPON   TAB FOCUS   1-6 KEYSTONE   F/V SUMMONERS   ENTER CONFIRM   ESC BACK", 20,
+                "UP/DOWN CHARACTER   LEFT/RIGHT WEAPON   TAB FOCUS   1-6 KEYSTONE   F/V SUMMONERS   ENTER CONFIRM   ESC BACK", 17,
                 Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -406), new Vector2(1600, 30));
+                new Vector2(0, -478), new Vector2(1600, 26));
 
             EnsureRows(CharacterDatabase.All.Count);
             RenderSelectors();
@@ -136,11 +160,12 @@ namespace RiftSurvivors.UI
             while (_rows.Count < count)
             {
                 int i = _rows.Count;
-                Text row = MakeTextAt(_rowsRoot, "Char" + i, "", 30, Color.white, TextAnchor.MiddleLeft,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(-420, 250 - i * 52), new Vector2(360, 44));
-                int index = i;
-                MakeClickable(row, () => RowClicked?.Invoke(index));
+                Text row = MakeMenuRow(_rowsRoot, "Char" + i, "", 26, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(-620, 214 - i * 50), new Vector2(430, 42),
+                    "button_cyan", new Color(0.5f, 0.6f, 0.76f, 0.55f), Color.white,
+                    () => RowClicked?.Invoke(i), TextAnchor.MiddleLeft, 20f);
                 _rows.Add(row);
+                _rowRoots.Add((RectTransform)row.transform.parent);
             }
         }
 
@@ -158,7 +183,7 @@ namespace RiftSurvivors.UI
             for (int i = 0; i < _rows.Count; i++)
             {
                 CharacterDefinition c = i < count ? CharacterDatabase.All[i] : null;
-                _rows[i].gameObject.SetActive(c != null);
+                _rowRoots[i].gameObject.SetActive(c != null);
                 _rows[i].text = c != null ? (i + 1) + ".  " + c.Name : "";
             }
             Highlight(_rows, characterIndex);

@@ -8,7 +8,7 @@ using static RiftSurvivors.UI.UiFactory;
 
 namespace RiftSurvivors.UI
 {
-    /// <summary>Game over summary and pause overlay.</summary>
+    /// <summary>Game over summary and pause overlay, both framed with the chunky UI art.</summary>
     public sealed class PauseGameOverView
     {
         GameObject _gameOver;
@@ -28,32 +28,50 @@ namespace RiftSurvivors.UI
         {
             _gameOver = MakeRect("GameOverRoot", parent).gameObject;
             Stretch((RectTransform)_gameOver.transform);
-            _gameOver.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+            var backdrop = _gameOver.AddComponent<Image>();
+            backdrop.color = new Color(0.02f, 0.005f, 0.01f, 0.78f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_gameOver.transform, "GoTitle", Spaced("YOU DIED"), 90, Palette.Red,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1400, 120));
+            Image ribbon = MakeSliced(_gameOver.transform, "GoRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(860, 140));
+
+            Text title = MakeHeadingAt(_gameOver.transform, "GoTitle", Spaced("YOU DIED"), 84, Palette.Red,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 310), new Vector2(1400, 120));
             AddGlow(title, Palette.Magenta);
 
-            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 28, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1500, 320));
+            Image panel = MakeSliced(_gameOver.transform, "GoPanel", "panel_dark", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1100, 360));
 
-            _goHint = MakeTextAt(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 34, Palette.Cyan,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(900, 46));
+            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 26, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1000, 320));
+            AddDepth(_goStats, new Color(0f, 0f, 0f, 0.8f), false);
+
+            _goHint = MakeMenuRow(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 30, font,
+                new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(520, 58),
+                "button_gold", Color.white, Color.white, null);
         }
 
         void BuildPause(Transform parent, Font font)
         {
             _pause = MakeRect("PauseRoot", parent).gameObject;
             Stretch((RectTransform)_pause.transform);
-            _pause.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+            var backdrop = _pause.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_pause.transform, "PauseTitle", Spaced("PAUSED"), 90, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 60), new Vector2(1200, 120));
+            Image panel = MakeSliced(_pause.transform, "PausePanel", "panel_dark", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(720, 380));
+
+            Image ribbon = MakeSliced(_pause.transform, "PauseRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 92), new Vector2(580, 96));
+
+            Text title = MakeHeadingAt(_pause.transform, "PauseTitle", Spaced("PAUSED"), 60, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 98), new Vector2(1200, 100));
             AddGlow(title, Palette.Cyan);
 
-            _pauseHint = MakeTextAt(_pause.transform, "PauseHint", "ESC  RESUME        Q  QUIT TO MENU", 30,
-                Palette.Cyan, TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -50),
-                new Vector2(900, 40));
+            _pauseHint = MakeHeadingAt(_pause.transform, "PauseHint",
+                "ESC  RESUME        Q  QUIT TO MENU", 28, Palette.Cyan, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(900, 40));
         }
 
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,

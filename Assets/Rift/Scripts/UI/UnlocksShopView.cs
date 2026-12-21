@@ -60,6 +60,7 @@ namespace RiftSurvivors.UI
 
         readonly List<Text> _tomeRows = new List<Text>();
         readonly List<Text> _unlockRows = new List<Text>();
+        readonly List<RectTransform> _unlockRowRoots = new List<RectTransform>();
         readonly List<UnlockEntry> _catalog = new List<UnlockEntry>();
 
         GameObject _tomes;
@@ -90,21 +91,38 @@ namespace RiftSurvivors.UI
         {
             _tomes = MakeRect("TomesRoot", parent).gameObject;
             Stretch((RectTransform)_tomes.transform);
-            _tomes.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+            var backdrop = _tomes.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_tomes.transform, "TomeTitle", Spaced("SILVER TOME"), 60, Color.white,
-                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_tomes.transform, "TomeRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(720, 100));
+
+            Text title = MakeHeadingAt(_tomes.transform, "TomeTitle", Spaced("SILVER TOME"), 54, Color.white,
+                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
             AddGlow(title, Palette.Amber);
 
-            _tomeSilver = MakeTextAt(_tomes.transform, "TomeSilver", "SILVER 000", 28, new Color(0.8f, 0.9f, 1f),
-                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(600, 36));
+            Image silverChip = MakeSliced(_tomes.transform, "TomeSilverChip", "panel_dark", Color.white);
+            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 262), new Vector2(360, 44));
+            MakeIcon(silverChip.transform, "Icon", "icon_silver", new Color(0.82f, 0.90f, 1f),
+                new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
+            _tomeSilver = MakeText(silverChip.transform, "TomeSilver", "SILVER 000", 26, new Color(0.8f, 0.9f, 1f),
+                TextAnchor.MiddleLeft, _font);
+            RectTransform silverRt = (RectTransform)_tomeSilver.transform;
+            Stretch(silverRt);
+            silverRt.offsetMin = new Vector2(52, 0);
+            silverRt.offsetMax = new Vector2(-14, 0);
 
             for (int i = 0; i < 3; i++)
             {
-                Text option = MakeTextAt(_tomes.transform, "Tome" + i, "", 32, Color.white, TextAnchor.MiddleCenter,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(0, 150 - i * 70), new Vector2(1100, 50));
                 int index = i;
-                MakeClickable(option, () => TomeClicked?.Invoke(index));
+                Text option = MakeMenuRow(_tomes.transform, "Tome" + i, "", 28, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 150 - i * 86), new Vector2(1100, 66),
+                    "button_cyan", new Color(0.42f, 0.5f, 0.66f, 0.72f), Color.white,
+                    () => TomeClicked?.Invoke(index), TextAnchor.MiddleCenter, 80f);
+                Image icon = MakeIcon(option.transform.parent, "Icon", "icon_tome", Color.white,
+                    new Vector2(0, 0.5f), new Vector2(46, 0), new Vector2(34, 34));
+                icon.transform.SetSiblingIndex(0);
                 _tomeRows.Add(option);
             }
 
@@ -134,33 +152,48 @@ namespace RiftSurvivors.UI
         {
             _unlocks = MakeRect("UnlocksRoot", parent).gameObject;
             Stretch((RectTransform)_unlocks.transform);
-            _unlocks.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+            var backdrop = _unlocks.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_unlocks.transform, "UnlockTitle", Spaced("UNLOCKS"), 60, Color.white,
-                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_unlocks.transform, "UnlockRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(720, 100));
+
+            Text title = MakeHeadingAt(_unlocks.transform, "UnlockTitle", Spaced("UNLOCKS"), 54, Color.white,
+                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
             AddGlow(title, Palette.Amber);
 
-            _unlockSilver = MakeTextAt(_unlocks.transform, "UnlockSilver", "SILVER 000", 28,
-                new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, 262), new Vector2(600, 36));
+            Image silverChip = MakeSliced(_unlocks.transform, "UnlockSilverChip", "panel_dark", Color.white);
+            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 262), new Vector2(360, 44));
+            MakeIcon(silverChip.transform, "Icon", "icon_silver", new Color(0.82f, 0.90f, 1f),
+                new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
+            _unlockSilver = MakeText(silverChip.transform, "UnlockSilver", "SILVER 000", 26,
+                new Color(0.8f, 0.9f, 1f), TextAnchor.MiddleLeft, _font);
+            RectTransform silverRt = (RectTransform)_unlockSilver.transform;
+            Stretch(silverRt);
+            silverRt.offsetMin = new Vector2(52, 0);
+            silverRt.offsetMax = new Vector2(-14, 0);
 
             _unlockRowsRoot = MakeRect("UnlockRows", _unlocks.transform);
             Stretch((RectTransform)_unlockRowsRoot);
 
             // Owned collection sits in the right-hand column so the buyable list can grow freely.
+            Image collectionPanel = MakeSliced(_unlocks.transform, "CollectionPanel", "panel_wood", Color.white);
+            Anchor(collectionPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(470, -40), new Vector2(860, 420));
+
             _collectionWeapons = MakeTextAt(_unlocks.transform, "CollectionWeapons", "", 18,
                 Palette.A(Color.white, 0.8f), TextAnchor.UpperLeft, _font, new Vector2(0.5f, 0.5f),
-                new Vector2(470, 60), new Vector2(820, 200));
+                new Vector2(470, 78), new Vector2(800, 180));
             _collectionWeapons.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             _collectionTomes = MakeTextAt(_unlocks.transform, "CollectionTomes", "", 18,
                 Palette.A(Palette.Violet, 0.9f), TextAnchor.UpperLeft, _font, new Vector2(0.5f, 0.5f),
-                new Vector2(470, -140), new Vector2(820, 150));
+                new Vector2(470, -100), new Vector2(800, 140));
             _collectionTomes.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            _itemToggle = MakeTextAt(_unlocks.transform, "ItemToggle", "", 24, Palette.Lime,
-                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(470, -280),
-                new Vector2(820, 36));
+            _itemToggle = MakeTextAt(_unlocks.transform, "ItemToggle", "", 22, Palette.Lime,
+                TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(470, -214),
+                new Vector2(800, 34));
             MakeClickable(_itemToggle, ToggleItemDrops);
 
             MakeTextAt(_unlocks.transform, "UnlockHint", "CLICK TO BUY    ESC BACK", 20,
@@ -173,11 +206,12 @@ namespace RiftSurvivors.UI
             while (_unlockRows.Count < count)
             {
                 int i = _unlockRows.Count;
-                Text row = MakeTextAt(_unlockRowsRoot, "Unlock" + i, "", 22, Color.white, TextAnchor.MiddleLeft,
-                    _font, new Vector2(0.5f, 0.5f), new Vector2(-470, 200 - i * 44), new Vector2(880, 40));
-                int index = i;
-                MakeClickable(row, () => UnlockClicked?.Invoke(index));
+                Text row = MakeMenuRow(_unlockRowsRoot, "Unlock" + i, "", 20, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(-470, 200 - i * 44), new Vector2(880, 40),
+                    "panel_dark", Color.white, Color.white,
+                    () => UnlockClicked?.Invoke(i), TextAnchor.MiddleLeft, 18f);
                 _unlockRows.Add(row);
+                _unlockRowRoots.Add((RectTransform)row.transform.parent);
             }
         }
 
@@ -286,11 +320,11 @@ namespace RiftSurvivors.UI
             {
                 if (i >= _catalog.Count)
                 {
-                    _unlockRows[i].gameObject.SetActive(false);
+                    _unlockRowRoots[i].gameObject.SetActive(false);
                     continue;
                 }
-                _unlockRows[i].gameObject.SetActive(true);
-                ((RectTransform)_unlockRows[i].transform).anchoredPosition = new Vector2(-470, 200 - i * 44);
+                _unlockRowRoots[i].gameObject.SetActive(true);
+                _unlockRowRoots[i].anchoredPosition = new Vector2(-470, 200 - i * 44);
 
                 UnlockEntry entry = _catalog[i];
                 bool afford = meta.Data.Silver >= entry.Cost;

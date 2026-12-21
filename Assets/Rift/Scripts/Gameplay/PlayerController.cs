@@ -42,6 +42,8 @@ namespace RiftSurvivors.Gameplay
         Transform _model;
         Transform _camera;
         Animator _animator;
+        int _attackIndex;
+        bool _attackCombo;
         Vector3 _moveInput;
         bool _grounded;
         float _coyote;
@@ -58,6 +60,23 @@ namespace RiftSurvivors.Gameplay
         float _slideCooldown;
         Vector3 _slideDirection;
 
+        // ---- procedural model motion (used when the character has no animator)
+        Transform _modelVisual;
+        Vector3 _modelBaseScale = Vector3.one;
+        Vector3 _modelRestPosition;
+        Camera _cameraComponent;
+        ThirdPersonCamera _thirdPerson;
+        float _baseFov = 60f;
+        float _baseFovKick = -1f;
+        float _bobPhase;
+        float _hopStretch;
+        float _lean;
+        float _slideTilt;
+        float _attackTimer;
+        float _dustTimer;
+        float _lastModelYaw;
+        bool _wasGrounded = true;
+
         const float JumpSpeed = 9.4f;
         const float GravityLimit = -30f;
         const float CoyoteTime = 0.12f;
@@ -72,6 +91,10 @@ namespace RiftSurvivors.Gameplay
         const float SlideBoost = 1.4f;
         const float SlideFriction = 4f;
         const float SlideSlopeAcceleration = 0.5f;
+        const float AttackPunchSeconds = 0.32f;
+
+        /// <summary>True when there is a rigged character with a controller driving it.</summary>
+        bool HasAnimator => _animator != null && _animator.runtimeAnimatorController != null;
 
         public static PlayerController Create(GameDirector director, Vector3 position)
         {
@@ -86,6 +109,9 @@ namespace RiftSurvivors.Gameplay
         {
             _director = director;
             _camera = director.Camera.transform;
+            _cameraComponent = director.Camera;
+            _thirdPerson = director.Camera.GetComponent<ThirdPersonCamera>();
+            _baseFov = _cameraComponent != null ? _cameraComponent.fieldOfView : 60f;
             gameObject.layer = 2; // Ignore Raycast: keeps the camera collision off the player
             BaseStats = new PlayerStats();
             Character = CharacterDatabase.Get("knight");
@@ -107,20 +133,199 @@ namespace RiftSurvivors.Gameplay
             modelGo.transform.SetParent(transform, false);
             _model = modelGo.transform;
 
-            GameObject knightAsset = Resources.Load<GameObject>("Knight/Knight");
-            if (knightAsset != null)
+            // Prefer the imported custom warrior for the knight; fall back to the KayKit
+            // knight (rigged + animator) when the FBX has not been imported.
+            if (Character != null && Character.Id == "knight")
+                _modelVisual = SpawnWarriorModel(_model, Vector3.zero)?.transform;
+
+            if (_modelVisual == null)
             {
-                GameObject knight = Instantiate(knightAsset, _model, false);
-                knight.transform.localPosition = Vector3.zero;
-                knight.transform.localRotation = Quaternion.identity;
-                knight.transform.localScale = Vector3.one;
-                _animator = knight.GetComponent<Animator>();
-                if (_animator == null) _animator = knight.AddComponent<Animator>();
-                _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("KnightAnimator");
-                _animator.applyRootMotion = false;
+                GameObject knightAsset = Resources.Load<GameObject>("Knight/Knight");
+                if (knightAsset != null)
+                {
+                    GameObject knight = Instantiate(knightAsset, _model, false);
+                    knight.transform.localPosition = Vector3.zero;
+                    knight.transform.localRotation = Quaternion.identity;
+                    knight.transform.localScale = Vector3.one;
+                    _modelVisual = knight.transform;
+                    _animator = knight.GetComponent<Animator>();
+                    if (_animator == null) _animator = knight.AddComponent<Animator>();
+                    _animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("KnightAnimator");
+                    _animator.applyRootMotion = false;
+                }
+            }
+            if (_modelVisual != null && _animator == null)
+            {
+                _animator = _modelVisual.GetComponent<Animator>();
+                _attackCombo = _animator != null &&
+                    System.Array.Exists(_animator.parameters, p => p.name == "AttackIndex");
+            }
+            if (_modelVisual != null)
+            {
+                _modelBaseScale = _modelVisual.localScale;
+                _modelRestPosition = _modelVisual.localPosition;
+                _lastModelYaw = _model.eulerAngles.y;
             }
 
             HpChanged?.Invoke(Hp, Stats.MaxHp);
+        }
+
+        // ------------------------------------------------------ character model
+
+        /// <summary>Resources path of the imported low-poly warrior (FBX + texture set).</summary>
+        public const string WarriorResourcePath = "Art/Models/char_warrior_custom";
+
+        /// <summary>Normalized height of the custom warrior in metres.</summary>
+        public const float WarriorHeight = 1.8f;
+
+        static Material _warriorBodyMaterial;
+        static Material _warriorInkMaterial;
+
+        /// <summary>
+        /// Instantiates the custom warrior under <paramref name="parent"/> with its feet on the
+        /// parent origin and a normalized height. Assigns URP materials from the exported
+        /// BaseColor / Emission textures, attaches the WarriorAnimator, hides the collision proxy
+        /// and strips colliders. Returns null when the FBX has not been imported, so callers can
+        /// fall back to KayKit.
+        /// </summary>
+        public static GameObject SpawnWarriorModel(Transform parent, Vector3 localPosition,
+            float targetHeight = WarriorHeight)
+        {
+            GameObject prefab = Resources.Load<GameObject>(WarriorResourcePath);
+            if (prefab == null) return null;
+
+            GameObject instance = Instantiate(prefab, parent, false);
+            instance.name = "char_warrior_custom";
+            instance.transform.localPosition = localPosition;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            Collider[] colliders = instance.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++) UnityEngine.Object.Destroy(colliders[i]);
+
+            Transform[] children = instance.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < children.Length; i++) children[i].gameObject.layer = 2; // Ignore Raycast
+
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer.gameObject.name.IndexOf("_COL", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    renderer.enabled = false; // collision proxy: never visible
+                    continue;
+                }
+                Material[] materials = renderer.sharedMaterials;
+                bool ink = false;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    if (IsInkMaterial(materials[m]))
+                    {
+                        materials[m] = WarriorInkMaterial();
+                        ink = true;
+                    }
+                    else
+                    {
+                        materials[m] = WarriorBodyMaterial();
+                    }
+                }
+                renderer.sharedMaterials = materials;
+                if (ink) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            Animator animator = instance.GetComponent<Animator>();
+            if (animator == null) animator = instance.AddComponent<Animator>();
+            animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("WarriorAnimator");
+            animator.applyRootMotion = false;
+
+            Bounds bounds = MeasureBounds(instance, out bool hasBounds);
+            if (hasBounds && bounds.size.y > 0.001f)
+            {
+                instance.transform.localScale *= Mathf.Max(0.01f, targetHeight / bounds.size.y);
+                bounds = MeasureBounds(instance, out hasBounds);
+                if (hasBounds)
+                {
+                    Vector3 up = Vector3.up;
+                    float feet = bounds.min.y - (parent != null ? parent.position.y : 0f);
+                    instance.transform.localPosition -= up * feet;
+                }
+            }
+            return instance;
+        }
+
+        static Bounds MeasureBounds(GameObject root, out bool hasBounds)
+        {
+            Bounds bounds = default;
+            hasBounds = false;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (!renderer.enabled) continue;
+                if (!hasBounds)
+                {
+                    bounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            return bounds;
+        }
+
+        static bool IsInkMaterial(Material material)
+        {
+            return material != null && material.name.IndexOf("Ink", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static Material WarriorBodyMaterial()
+        {
+            if (_warriorBodyMaterial != null) return _warriorBodyMaterial;
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            _warriorBodyMaterial = new Material(shader) { name = "WarriorCustom_Body" };
+
+            Texture2D baseColor = Resources.Load<Texture2D>("Art/Models/char_warrior_custom_basecolor");
+            Texture2D emission = Resources.Load<Texture2D>("Art/Models/char_warrior_custom_emission");
+            if (baseColor != null)
+            {
+                baseColor.filterMode = FilterMode.Point;
+                _warriorBodyMaterial.mainTexture = baseColor;
+                if (_warriorBodyMaterial.HasProperty("_BaseMap"))
+                    _warriorBodyMaterial.SetTexture("_BaseMap", baseColor);
+            }
+            _warriorBodyMaterial.color = Color.white;
+            if (_warriorBodyMaterial.HasProperty("_BaseColor"))
+                _warriorBodyMaterial.SetColor("_BaseColor", Color.white);
+            if (_warriorBodyMaterial.HasProperty("_Smoothness"))
+                _warriorBodyMaterial.SetFloat("_Smoothness", 0.14f);
+
+            if (emission != null)
+            {
+                emission.filterMode = FilterMode.Point;
+                _warriorBodyMaterial.EnableKeyword("_EMISSION");
+                if (_warriorBodyMaterial.HasProperty("_EmissionMap"))
+                    _warriorBodyMaterial.SetTexture("_EmissionMap", emission);
+                if (_warriorBodyMaterial.HasProperty("_EmissionColor"))
+                    _warriorBodyMaterial.SetColor("_EmissionColor", Color.white * 1.1f);
+            }
+            return _warriorBodyMaterial;
+        }
+
+        static Material WarriorInkMaterial()
+        {
+            if (_warriorInkMaterial != null) return _warriorInkMaterial;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            _warriorInkMaterial = new Material(shader) { name = "WarriorCustom_Ink" };
+            Color ink = new Color(0.012f, 0.014f, 0.024f);
+            _warriorInkMaterial.color = ink;
+            if (_warriorInkMaterial.HasProperty("_BaseColor"))
+                _warriorInkMaterial.SetColor("_BaseColor", ink);
+            return _warriorInkMaterial;
         }
 
         // ------------------------------------------------------------ loadout
@@ -166,6 +371,24 @@ namespace RiftSurvivors.Gameplay
             RecomputeStats();
         }
 
+        /// <summary>
+        /// Replaces the item inventory with a crafted id list (ForgeRunner output: components
+        /// consumed, result appended) and recomputes the sheet once.
+        /// </summary>
+        public void ReplaceItems(IReadOnlyList<string> itemIds)
+        {
+            Items.Clear();
+            if (itemIds != null)
+            {
+                for (int i = 0; i < itemIds.Count; i++)
+                {
+                    ItemDefinition item = ItemDatabase.Get(itemIds[i]);
+                    if (item != null) Items.Add(item);
+                }
+            }
+            RecomputeStats();
+        }
+
         public void AddStatUpgrade(string id)
         {
             if (BaseStats.Apply(id)) RecomputeStats();
@@ -179,6 +402,18 @@ namespace RiftSurvivors.Gameplay
 
             float dt = Time.deltaTime;
             UpdateGrounded();
+
+            // Squash-and-stretch + foot dust on the airborne transitions.
+            if (_grounded && !_wasGrounded)
+            {
+                _hopStretch = -1f;
+                SpawnDust(transform.position, 8, 0.30f);
+            }
+            else if (!_grounded && _wasGrounded)
+            {
+                _hopStretch = 1f;
+            }
+            _wasGrounded = _grounded;
 
             Keyboard kb = Keyboard.current;
             Vector2 input = Vector2.zero;
@@ -249,12 +484,17 @@ namespace RiftSurvivors.Gameplay
                 Vector3 velocity = _rb.linearVelocity;
                 CurrentSpeed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
             }
+            UpdateFovRush(dt);
 
-            if (_animator != null)
+            if (HasAnimator)
             {
                 Vector3 v = _rb.linearVelocity;
                 _animator.SetFloat("Speed", new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(1f, Stats.MoveSpeed));
                 _animator.SetBool("Airborne", !_grounded);
+            }
+            else
+            {
+                AnimateModel(dt);
             }
 
             bool blink = _invuln > 0f && Mathf.Repeat(_invuln, 0.16f) < 0.08f;
@@ -264,6 +504,114 @@ namespace RiftSurvivors.Gameplay
             {
                 transform.position = new Vector3(0f, 5f, 0f);
                 _rb.linearVelocity = Vector3.zero;
+            }
+        }
+
+        // --------------------------------------------------- procedural motion
+
+        /// <summary>
+        /// Stand-in for a character animator: walk-hop bob, lean into turns, crouch-slide tilt,
+        /// jump stretch / land squash and an attack swing punch, all on the model transform.
+        /// Only runs when the loaded prefab has no animator (the custom warrior FBX is static).
+        /// </summary>
+        void AnimateModel(float dt)
+        {
+            if (_modelVisual == null || Stats == null) return;
+
+            float moveT = Mathf.Clamp01(CurrentSpeed / Mathf.Max(1f, Stats.MoveSpeed));
+            bool sliding = _slideTimer > 0f;
+            bool walking = _grounded && !sliding && moveT > 0.03f;
+
+            _bobPhase += dt * (walking ? 7f + CurrentSpeed * 1.3f : 2f);
+            float bobAmplitude = walking ? Mathf.Lerp(0.04f, 0.11f, moveT) : 0f;
+            float bob = Mathf.Abs(Mathf.Sin(_bobPhase)) * bobAmplitude;
+
+            float yaw = _model.eulerAngles.y;
+            float yawDelta = Mathf.DeltaAngle(_lastModelYaw, yaw);
+            _lastModelYaw = yaw;
+            float turnRate = dt > 0.0001f ? yawDelta / dt : 0f;
+            float leanTarget = Mathf.Clamp(-turnRate * 0.018f, -14f, 14f) * Mathf.Lerp(0.35f, 1f, moveT);
+            _lean = Mathf.Lerp(_lean, leanTarget, 1f - Mathf.Exp(-10f * dt));
+
+            _slideTilt = Mathf.MoveTowards(_slideTilt, sliding ? 30f : 0f, 190f * dt);
+            _hopStretch = Mathf.MoveTowards(_hopStretch, 0f, 7f * dt);
+
+            float verticalSpeed = _rb != null ? _rb.linearVelocity.y : 0f;
+            float airStretch = _grounded ? 0f : Mathf.Clamp(verticalSpeed * 0.014f, -0.12f, 0.16f);
+            float stretchY = 1f + airStretch + _hopStretch * 0.10f;
+            float stretchXz = 1f - airStretch * 0.55f - _hopStretch * 0.05f;
+
+            float attack = 0f;
+            if (_attackTimer > 0f)
+            {
+                _attackTimer = Mathf.Max(0f, _attackTimer - dt);
+                attack = Mathf.Sin((1f - _attackTimer / AttackPunchSeconds) * Mathf.PI);
+            }
+
+            float crouch = sliding ? -0.30f : 0f;
+            Vector3 position = _modelRestPosition + new Vector3(0f, bob + crouch, 0f);
+            Quaternion rotation = Quaternion.Euler(
+                _slideTilt - attack * 22f,
+                0f,
+                _lean + Mathf.Sin(_bobPhase) * 2f * (walking ? 1f : 0f));
+            Vector3 scale = new Vector3(
+                _modelBaseScale.x * stretchXz * (1f + attack * 0.12f),
+                _modelBaseScale.y * stretchY,
+                _modelBaseScale.z * stretchXz * (1f + attack * 0.12f));
+
+            float blend = 1f - Mathf.Exp(-16f * dt);
+            _modelVisual.localPosition = Vector3.Lerp(_modelVisual.localPosition, position, blend);
+            _modelVisual.localRotation = Quaternion.Slerp(_modelVisual.localRotation, rotation, blend);
+            _modelVisual.localScale = Vector3.Lerp(_modelVisual.localScale, scale, blend);
+
+            if (sliding)
+            {
+                _dustTimer -= dt;
+                if (_dustTimer <= 0f)
+                {
+                    _dustTimer = 0.07f;
+                    SpawnDust(transform.position, 2, 0.22f);
+                }
+            }
+        }
+
+        /// <summary>FOV rush above 1.25x base speed. ThirdPersonCamera owns the FOV lerp, so the
+        /// rush widens its kick instead of fighting it; without that camera the FOV is nudged here.</summary>
+        void UpdateFovRush(float dt)
+        {
+            if (Stats == null) return;
+            float ratio = CurrentSpeed / Mathf.Max(1f, Stats.MoveSpeed);
+            float rush = ratio > 1.25f ? Mathf.Clamp01((ratio - 1.25f) / 0.35f) : 0f;
+
+            if (_thirdPerson != null)
+            {
+                if (_baseFovKick < 0f) _baseFovKick = _thirdPerson.FovKick;
+                _thirdPerson.FovKick = _baseFovKick + rush * 6f;
+                return;
+            }
+            if (_cameraComponent == null) return;
+            float target = _baseFov + rush * 8f;
+            _cameraComponent.fieldOfView =
+                Mathf.Lerp(_cameraComponent.fieldOfView, target, 1f - Mathf.Exp(-6f * dt));
+        }
+
+        /// <summary>Small ground-aligned quads that drift, expand and vanish.</summary>
+        void SpawnDust(Vector3 position, int count, float size)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 offset = new Vector3(
+                    UnityEngine.Random.Range(-0.28f, 0.28f), 0.06f,
+                    UnityEngine.Random.Range(-0.28f, 0.28f));
+                GameObject puff = PrimitiveFactory.Quad(position + offset, Vector3.one * size,
+                    new Color(0.82f, 0.78f, 0.66f), 0f, transform.parent);
+                puff.transform.rotation = Quaternion.Euler(90f, UnityEngine.Random.Range(0f, 360f), 0f);
+                puff.AddComponent<DustPuff>().Init(
+                    new Vector3(
+                        UnityEngine.Random.Range(-0.7f, 0.7f),
+                        UnityEngine.Random.Range(0.15f, 0.5f),
+                        UnityEngine.Random.Range(-0.7f, 0.7f)),
+                    size);
             }
         }
 
@@ -365,6 +713,7 @@ namespace RiftSurvivors.Gameplay
             Vector3 boosted = horizontal * SlideBoost;
             _rb.linearVelocity = new Vector3(boosted.x, v.y, boosted.z);
             _director.PlayAudio("dash", 0.35f, 0.18f);
+            SpawnDust(transform.position, 6, 0.26f);
         }
 
         void UpdateGrounded()
@@ -383,6 +732,7 @@ namespace RiftSurvivors.Gameplay
             Vector3 v = _rb.linearVelocity;
             _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
             _director.PlayAudio("dash", 0.28f, 0.3f);
+            SpawnDust(transform.position, 5, 0.22f);
         }
 
         void AirJump()
@@ -392,6 +742,7 @@ namespace RiftSurvivors.Gameplay
             Vector3 v = _rb.linearVelocity;
             _rb.linearVelocity = new Vector3(v.x, JumpSpeed, v.z);
             _director.PlayAudio("dash", 0.22f, 0.35f);
+            SpawnDust(transform.position, 4, 0.2f);
         }
 
         void Dash(Vector3 direction)
@@ -410,7 +761,14 @@ namespace RiftSurvivors.Gameplay
 
         public void PlayAttack()
         {
-            if (_animator != null) _animator.SetTrigger("Attack");
+            _attackTimer = AttackPunchSeconds;
+            if (!HasAnimator) return;
+            if (_attackCombo)
+            {
+                _attackIndex = 1 - _attackIndex;
+                _animator.SetInteger("AttackIndex", _attackIndex);
+            }
+            _animator.SetTrigger("Attack");
         }
 
         /// <summary>Overrides velocity, e.g. from a jump pad.</summary>
@@ -434,7 +792,7 @@ namespace RiftSurvivors.Gameplay
             int final = Mathf.Max(1, amount - Stats.Armor);
             Hp = Mathf.Max(0, Hp - final);
             _invuln = 1.2f;
-            if (_animator != null) _animator.SetTrigger("Hit");
+            if (HasAnimator) _animator.SetTrigger("Hit");
 
             Vector3 push = transform.position - source;
             push.y = 0f;
@@ -448,7 +806,7 @@ namespace RiftSurvivors.Gameplay
             if (Hp <= 0)
             {
                 _dead = true;
-                if (_animator != null) _animator.SetBool("Dead", true);
+                if (HasAnimator) _animator.SetBool("Dead", true);
                 Died?.Invoke();
             }
         }
@@ -459,6 +817,31 @@ namespace RiftSurvivors.Gameplay
             int before = Hp;
             Hp = Mathf.Min(Stats.MaxHp, Hp + amount);
             if (Hp != before) HpChanged?.Invoke(Hp, Stats.MaxHp);
+        }
+    }
+
+    /// <summary>Tiny one-shot dust quad: drifts, expands and disappears.</summary>
+    internal sealed class DustPuff : MonoBehaviour
+    {
+        const float Lifetime = 0.42f;
+
+        Vector3 _drift;
+        Vector3 _baseScale;
+        float _age;
+
+        public void Init(Vector3 drift, float size)
+        {
+            _drift = drift;
+            _baseScale = Vector3.one * size;
+        }
+
+        void Update()
+        {
+            _age += Time.deltaTime;
+            float t = Mathf.Clamp01(_age / Lifetime);
+            transform.position += _drift * Time.deltaTime;
+            transform.localScale = _baseScale * Mathf.Sin(t * Mathf.PI) * (1f + t * 1.8f);
+            if (t >= 1f) Destroy(gameObject);
         }
     }
 }

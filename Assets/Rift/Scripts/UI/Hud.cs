@@ -179,6 +179,8 @@ namespace RiftSurvivors.UI
             _quests.SetVisible(screen == UiScreen.Quests);
             _settings.SetVisible(screen == UiScreen.Settings);
             _hudRoot.gameObject.SetActive(false);
+            _abilityBar?.SetVisible(false);
+            _announcer?.SetVisible(false);
             _tabStats.SetVisible(false);
             _offers.Hide();
             _pauseGameOver.HideAll();
@@ -217,6 +219,8 @@ namespace RiftSurvivors.UI
             _quests.SetVisible(false);
             _settings.SetVisible(false);
             _hudRoot.gameObject.SetActive(true);
+            _abilityBar?.SetVisible(true);
+            _announcer?.SetVisible(true);
             _tabStats.SetVisible(false);
             _offers.Hide();
             _pauseGameOver.HideAll();

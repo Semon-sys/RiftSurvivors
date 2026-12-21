@@ -124,6 +124,163 @@ namespace RiftSurvivors.UI
             return fillImage;
         }
 
+        // ---------------------------------------------------------- chunky art
+
+        /// <summary>Applies a generated UI texture to an image, slicing it when the texture has a border.</summary>
+        public static Image ApplyArt(Image image, string art, Color tint)
+        {
+            if (image == null) return null;
+            Sprite sprite = UiArt.Load(art);
+            image.sprite = sprite;
+            image.type = sprite != null && sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            image.color = tint;
+            return image;
+        }
+
+        /// <summary>Rect carrying a sliced piece of the generated UI art; not clickable.</summary>
+        public static Image MakeSliced(Transform parent, string name, string art, Color tint)
+        {
+            RectTransform rt = MakeRect(name, parent);
+            var image = rt.gameObject.AddComponent<Image>();
+            ApplyArt(image, art, tint);
+            image.raycastTarget = false;
+            return image;
+        }
+
+        /// <summary>32x32 icon image (preserves aspect); not clickable.</summary>
+        public static Image MakeIcon(Transform parent, string name, string art, Color tint,
+            Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            RectTransform rt = MakeRect(name, parent);
+            Anchor(rt, anchor, position, size);
+            var image = rt.gameObject.AddComponent<Image>();
+            image.sprite = UiArt.Icon(art);
+            image.color = tint;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        /// <summary>Adds an Outline and a soft drop Shadow so bold text stays readable on any slab.</summary>
+        public static void AddDepth(Text text, Color outline, bool shadow = true)
+        {
+            var outlineEffect = text.gameObject.AddComponent<Outline>();
+            outlineEffect.effectColor = outline;
+            outlineEffect.effectDistance = new Vector2(2f, -2f);
+            if (!shadow) return;
+            var shadowEffect = text.gameObject.AddComponent<Shadow>();
+            shadowEffect.effectColor = new Color(0f, 0f, 0f, 0.65f);
+            shadowEffect.effectDistance = new Vector2(4f, -4f);
+        }
+
+        /// <summary>Bold heading with outline + shadow.</summary>
+        public static Text MakeHeading(Transform parent, string name, string content, int size, Color color,
+            TextAnchor align, Font font)
+        {
+            Text text = MakeText(parent, name, content, size, color, align, font);
+            text.fontStyle = FontStyle.Bold;
+            AddDepth(text, new Color(0.02f, 0.01f, 0.05f, 0.95f));
+            return text;
+        }
+
+        /// <summary>Heading with an explicit anchor, position and size.</summary>
+        public static Text MakeHeadingAt(Transform parent, string name, string content, int size, Color color,
+            TextAnchor align, Font font, Vector2 anchor, Vector2 position, Vector2 rectSize)
+        {
+            Text text = MakeHeading(parent, name, content, size, color, align, font);
+            Anchor((RectTransform)text.transform, anchor, position, rectSize);
+            return text;
+        }
+
+        /// <summary>
+        /// Hover feedback for clickable rows, cards and buttons: the target pops to
+        /// <paramref name="scale"/> and the visual brightens, restoring on pointer exit.
+        /// </summary>
+        public static void AddHoverPop(RectTransform target, Graphic visual, float scale = 1.04f)
+        {
+            if (target == null) return;
+            Color saved = default;
+            Color hovered = default;
+            EventTrigger trigger = target.GetComponent<EventTrigger>();
+            if (trigger == null) trigger = target.gameObject.AddComponent<EventTrigger>();
+
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ =>
+            {
+                target.localScale = Vector3.one * scale;
+                if (visual == null) return;
+                saved = visual.color;
+                hovered = Brighten(saved);
+                visual.color = hovered;
+            });
+            trigger.triggers.Add(enter);
+
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener(_ =>
+            {
+                target.localScale = Vector3.one;
+                // Only restore when nothing else (e.g. a selection refresh) recolored it meanwhile.
+                if (visual != null && visual.color == hovered) visual.color = saved;
+            });
+            trigger.triggers.Add(exit);
+        }
+
+        /// <summary>
+        /// Clickable framed row: sliced background, padded label, click relay and hover pop.
+        /// Returns the label so callers can restyle it when their selection changes.
+        /// </summary>
+        public static Text MakeMenuRow(Transform parent, string name, string content, int size, Font font,
+            Vector2 anchor, Vector2 position, Vector2 rectSize, string art, Color tint, Color textColor,
+            System.Action onClick, TextAnchor align = TextAnchor.MiddleCenter, float padding = 26f)
+        {
+            RectTransform row = MakeRect(name, parent);
+            Anchor(row, anchor, position, rectSize);
+
+            var background = row.gameObject.AddComponent<Image>();
+            ApplyArt(background, art, tint);
+            background.raycastTarget = true;
+
+            if (onClick != null)
+            {
+                var relay = row.gameObject.AddComponent<UiClickRelay>();
+                relay.OnClick = onClick;
+            }
+            AddHoverPop(row, background);
+
+            Text label = MakeText(row, "Label", content, size, textColor, align, font);
+            RectTransform labelRect = (RectTransform)label.transform;
+            Stretch(labelRect);
+            labelRect.offsetMin = new Vector2(padding, 0f);
+            labelRect.offsetMax = new Vector2(-padding, 0f);
+            return label;
+        }
+
+        /// <summary>Framed progress bar backed by a generated bar texture; returns the fill image.</summary>
+        public static Image MakeArtBar(Transform parent, string name, string art, Vector2 anchor, Vector2 position,
+            Vector2 size, Color background)
+        {
+            RectTransform root = MakeRect(name, parent);
+            Anchor(root, anchor, position, size);
+
+            var back = root.gameObject.AddComponent<Image>();
+            back.sprite = Square();
+            back.color = background;
+            back.raycastTarget = false;
+
+            RectTransform fillRect = MakeRect("Fill", root);
+            Stretch(fillRect);
+            fillRect.offsetMin = new Vector2(2f, 2f);
+            fillRect.offsetMax = new Vector2(-2f, -2f);
+
+            var fill = fillRect.gameObject.AddComponent<Image>();
+            fill.sprite = UiArt.Load(art);
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillAmount = 1f;
+            fill.raycastTarget = false;
+            return fill;
+        }
+
         // ------------------------------------------------------------ pointer
 
         /// <summary>Makes a text clickable and adds hover brightening.</summary>

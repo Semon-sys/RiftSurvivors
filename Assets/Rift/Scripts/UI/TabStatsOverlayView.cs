@@ -15,6 +15,11 @@ namespace RiftSurvivors.UI
             "DAMAGE", "ATTACK SPEED", "CRIT", "LUCK", "SPEED", "ARMOR", "DIFFICULTY"
         };
 
+        static readonly string[] RowIcons =
+        {
+            "icon_weapon", "icon_ability_q", "icon_keystone", "icon_gold", "icon_summoner_f", "icon_summoner_v", "icon_boss"
+        };
+
         readonly Text[] _values = new Text[Labels.Length];
         static readonly string[] ExtraLabels = { "ULTIMATE", "KEYSTONE", "SUMMONERS", "DRAKES", "FORGE" };
         readonly Text[] _extras = new Text[ExtraLabels.Length];
@@ -28,43 +33,50 @@ namespace RiftSurvivors.UI
             _root = MakeRect("TabStats", parent).gameObject;
             Stretch((RectTransform)_root.transform);
 
-            RectTransform panel = MakePanel("Panel", _root.transform, new Color(0.01f, 0.02f, 0.06f, 0.90f));
-            Anchor(panel, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(470, 640));
+            Image panel = MakeSliced(_root.transform, "Panel", "panel_dark", Color.white);
+            Anchor(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(490, 660));
 
-            Text title = MakeTextAt(panel, "Title", Spaced("RUN STATS"), 30, Palette.Cyan,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(420, 40));
+            Text title = MakeHeadingAt(panel.transform, "Title", Spaced("RUN STATS"), 30, Palette.Cyan,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(420, 40));
             AddGlow(title, Palette.Cyan);
 
             for (int i = 0; i < Labels.Length; i++)
             {
                 float y = 206 - i * 42;
-                MakeTextAt(panel, "Label" + i, Labels[i], 24, Palette.A(Color.white, 0.65f),
-                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, y), new Vector2(260, 30));
-                _values[i] = MakeTextAt(panel, "Value" + i, "-", 24, Color.white,
-                    TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-40, y), new Vector2(200, 30));
+                MakeIcon(panel.transform, "Icon" + i, RowIcons[i], Palette.A(Palette.Cyan, 0.9f),
+                    new Vector2(0, 0.5f), new Vector2(36, y), new Vector2(24, 24));
+
+                Text label = MakeTextAt(panel.transform, "Label" + i, Labels[i], 22, Palette.A(Color.white, 0.65f),
+                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(58, y), new Vector2(260, 30));
+                label.rectTransform.pivot = new Vector2(0, 0.5f);
+
+                _values[i] = MakeTextAt(panel.transform, "Value" + i, "-", 22, Color.white,
+                    TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-30, y), new Vector2(220, 30));
+                _values[i].rectTransform.pivot = new Vector2(1, 0.5f);
             }
 
             // Loadout / objective lines: one per optional TabStatsData string, hidden while empty.
             for (int i = 0; i < ExtraLabels.Length; i++)
             {
-                _extras[i] = MakeTextAt(panel, "Extra" + i, "", 18, Palette.A(Color.white, 0.9f),
-                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(220, -78 - i * 24), new Vector2(400, 20));
+                _extras[i] = MakeTextAt(panel.transform, "Extra" + i, "", 17, Palette.A(Color.white, 0.9f),
+                    TextAnchor.MiddleLeft, font, new Vector2(0.5f, 0.5f), new Vector2(0, -72 - i * 24), new Vector2(430, 20));
                 _extras[i].gameObject.SetActive(false);
             }
 
-            MakeTextAt(panel, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.8f),
+            Text banishedLabel = MakeTextAt(panel.transform, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.8f),
                 TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(40, -200), new Vector2(260, 28));
+            banishedLabel.rectTransform.pivot = new Vector2(0, 0.5f);
 
-            _banished = MakeTextAt(panel, "Banished", "-", 20, Color.white, TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(400, 56));
+            _banished = MakeTextAt(panel.transform, "Banished", "-", 20, Color.white, TextAnchor.UpperLeft,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -244), new Vector2(410, 56));
             _banished.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            _footer = MakeTextAt(panel, "Footer", "", 18, Palette.A(Palette.Cyan, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -282), new Vector2(420, 26));
+            _footer = MakeTextAt(panel.transform, "Footer", "", 18, Palette.A(Palette.Cyan, 0.7f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -286), new Vector2(430, 26));
 
-            MakeTextAt(panel, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 18,
+            MakeTextAt(panel.transform, "Hint", "HOLD TAB TO VIEW    RELEASE TO CLOSE", 17,
                 Palette.A(Color.white, 0.55f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0),
-                new Vector2(0, 12), new Vector2(420, 22));
+                new Vector2(0, 12), new Vector2(430, 22));
 
             _root.SetActive(false);
         }

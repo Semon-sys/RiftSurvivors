@@ -8,9 +8,9 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Quest log: one row per quest from <see cref="QuestCatalog"/> (or the legacy
+    /// Quest log: one framed row per quest from <see cref="QuestCatalog"/> (or the legacy
     /// <see cref="QuestDatabase"/> when the catalog is empty) with its persisted progress,
-    /// a fill bar, the silver reward and an unlock badge.
+    /// a chunky fill bar, the silver reward and an unlock badge.
     /// </summary>
     public sealed class QuestsView
     {
@@ -44,20 +44,25 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("QuestsRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            _root.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
+            var backdrop = _root.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.72f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_root.transform, "QuestTitle", Spaced("QUESTS"), 60, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(1200, 80));
+            Image ribbon = MakeSliced(_root.transform, "QuestRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(660, 100));
+
+            Text title = MakeHeadingAt(_root.transform, "QuestTitle", Spaced("QUESTS"), 54, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 346), new Vector2(1200, 80));
             AddGlow(title, Palette.Lime);
 
-            _summary = MakeTextAt(_root.transform, "QuestSummary", "", 24, Palette.A(Palette.Lime, 0.8f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 264), new Vector2(800, 32));
+            _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 24, Palette.A(Palette.Lime, 0.9f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 272), new Vector2(800, 32));
 
             _rowsRoot = MakeRect("QuestRows", _root.transform);
             Stretch((RectTransform)_rowsRoot);
 
             MakeTextAt(_root.transform, "QuestHint", "ESC BACK", 20, Palette.A(Color.white, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(600, 30));
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -470), new Vector2(600, 30));
 
             EnsureRows(QuestCatalog.All.Count);
         }
@@ -69,34 +74,40 @@ namespace RiftSurvivors.UI
                 int i = _rows.Count;
                 var row = new QuestRow();
 
-                RectTransform rowRoot = MakeRect("Quest" + i, _rowsRoot);
                 int column = i / RowsPerColumn;
                 int line = i % RowsPerColumn;
                 float x = column == 0 ? -470f : 470f;
-                Anchor(rowRoot, new Vector2(0.5f, 0.5f), new Vector2(x, 200f - line * 44f), new Vector2(900f, 40f));
+
+                Text label = MakeMenuRow(_rowsRoot, "Quest" + i, "", 19, _font,
+                    new Vector2(0.5f, 0.5f), new Vector2(x, 200f - line * 44f), new Vector2(900f, 40f),
+                    "button_cyan", new Color(0.32f, 0.38f, 0.5f, 0.42f), Color.white, null,
+                    TextAnchor.MiddleLeft, 44f);
+
+                RectTransform rowRoot = (RectTransform)label.transform.parent;
                 row.Root = rowRoot.gameObject;
+                row.Label = label;
+
+                MakeIcon(rowRoot, "Icon", "icon_chest", Palette.A(Palette.Amber, 0.9f),
+                    new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(24, 24));
 
                 var barBgRt = MakeRect("BarBg", rowRoot);
                 Anchor(barBgRt, new Vector2(0.5f, 0f), new Vector2(0, 4f), new Vector2(860f, 8f));
                 var barBg = barBgRt.gameObject.AddComponent<Image>();
                 barBg.sprite = Square();
-                barBg.color = new Color(1f, 1f, 1f, 0.08f);
+                barBg.color = new Color(0f, 0f, 0f, 0.55f);
                 barBg.raycastTarget = false;
 
                 var fillRt = MakeRect("Fill", barBgRt);
                 Stretch(fillRt);
                 row.Fill = fillRt.gameObject.AddComponent<Image>();
-                row.Fill.sprite = Square();
-                row.Fill.color = Palette.Lime;
+                row.Fill.sprite = UiArt.Load("bar_xp");
                 row.Fill.type = Image.Type.Filled;
                 row.Fill.fillMethod = Image.FillMethod.Horizontal;
                 row.Fill.fillAmount = 0f;
                 row.Fill.raycastTarget = false;
 
-                row.Label = MakeTextAt(rowRoot, "Label", "", 20, Color.white, TextAnchor.MiddleLeft,
-                    _font, new Vector2(0.5f, 1f), new Vector2(0, -10f), new Vector2(860f, 24f));
-                row.Badge = MakeTextAt(rowRoot, "Badge", "", 18, Palette.Amber, TextAnchor.MiddleRight,
-                    _font, new Vector2(0.5f, 1f), new Vector2(0, -10f), new Vector2(860f, 24f));
+                row.Badge = MakeTextAt(rowRoot, "Badge", "", 17, Palette.Amber, TextAnchor.MiddleRight,
+                    _font, new Vector2(1f, 1f), new Vector2(-14, -10f), new Vector2(300f, 24f));
 
                 _rows.Add(row);
             }

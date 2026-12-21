@@ -6,12 +6,13 @@ using static RiftSurvivors.UI.UiFactory;
 
 namespace RiftSurvivors.UI
 {
-    /// <summary>Main menu: title, best/silver readouts, selected character and the six entries.</summary>
+    /// <summary>Main menu: title banner, best/silver chips, selected character and the six chunky entries.</summary>
     public sealed class MainMenuView
     {
         public static readonly string[] Labels = { "PLAY", "CHARACTERS", "UNLOCKS", "QUESTS", "SETTINGS", "QUIT" };
 
         readonly List<Text> _options = new List<Text>();
+        readonly List<Image> _optionBgs = new List<Image>();
         GameObject _root;
         Text _best;
         Text _silver;
@@ -27,37 +28,63 @@ namespace RiftSurvivors.UI
         {
             _root = MakeRect("MenuRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            _root.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
+            var backdrop = _root.AddComponent<Image>();
+            backdrop.color = new Color(0.008f, 0.010f, 0.028f, 0.66f);
+            backdrop.raycastTarget = false;
 
-            Text title = MakeTextAt(_root.transform, "Title", Spaced("RIFT SURVIVORS"), 84, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 340), new Vector2(1600, 110));
+            // Ribbon title.
+            Image ribbon = MakeSliced(_root.transform, "TitleRibbon", "banner", Color.white);
+            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 376), new Vector2(960, 150));
+
+            Text title = MakeHeadingAt(_root.transform, "Title", Spaced("RIFT SURVIVORS"), 82, Color.white,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 388), new Vector2(1600, 110));
             AddGlow(title, Palette.Magenta);
 
-            MakeTextAt(_root.transform, "Sub", Spaced("3D HORDE PROTOCOL"), 28, Palette.Cyan,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1200, 46));
+            MakeHeadingAt(_root.transform, "Sub", Spaced("3D HORDE PROTOCOL"), 28, Palette.Cyan,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 278), new Vector2(1200, 46));
 
-            _best = MakeTextAt(_root.transform, "MenuBest", "BEST KILLS 000", 26, Palette.Amber,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(-260, 190), new Vector2(500, 36));
-
-            _silver = MakeTextAt(_root.transform, "MenuSilver", "SILVER 000", 26, new Color(0.8f, 0.9f, 1f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(260, 190), new Vector2(500, 36));
+            // Best / silver chips.
+            _best = MakeChip(_root.transform, "MenuBest", "icon_boss", Palette.Amber,
+                new Vector2(-250, 214), new Vector2(380, 46), font);
+            _silver = MakeChip(_root.transform, "MenuSilver", "icon_silver", new Color(0.82f, 0.90f, 1f),
+                new Vector2(250, 214), new Vector2(380, 46), font);
 
             for (int i = 0; i < Labels.Length; i++)
             {
-                Text option = MakeTextAt(_root.transform, "Main" + i, Labels[i], 38, Color.white,
-                    TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 100 - i * 62),
-                    new Vector2(700, 52));
                 int index = i;
-                MakeClickable(option, () => OptionClicked?.Invoke(index));
+                Text option = MakeMenuRow(_root.transform, "Main" + i, Labels[i], 32, font,
+                    new Vector2(0.5f, 0.5f), new Vector2(0, 128 - i * 64), new Vector2(560, 54),
+                    "button_cyan", new Color(0.60f, 0.70f, 0.86f, 0.88f), Color.white,
+                    () => OptionClicked?.Invoke(index));
                 _options.Add(option);
+                _optionBgs.Add(option.transform.parent.GetComponent<Image>());
             }
 
-            _character = MakeTextAt(_root.transform, "MenuCharacter", "KNIGHT", 24, Palette.Magenta,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -310), new Vector2(800, 30));
+            _character = MakeTextAt(_root.transform, "MenuCharacter", "KNIGHT", 26, Palette.Magenta,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -276), new Vector2(900, 32));
+            AddDepth(_character, new Color(0.05f, 0.01f, 0.04f, 0.9f));
 
             _hint = MakeTextAt(_root.transform, "MenuHint", "ENTER SELECT    ARROWS NAVIGATE    MOUSE CLICK", 22,
                 Palette.A(Palette.Cyan, 0.75f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -360), new Vector2(1100, 30));
+                new Vector2(0, -336), new Vector2(1100, 30));
+
+            SetSelection(0);
+        }
+
+        /// <summary>Framed chip with a leading icon and a right-aligned-free readout.</summary>
+        Text MakeChip(Transform parent, string name, string icon, Color accent, Vector2 position, Vector2 size, Font font)
+        {
+            Image chip = MakeSliced(parent, name, "panel_dark", Color.white);
+            Anchor(chip.rectTransform, new Vector2(0.5f, 0.5f), position, size);
+
+            MakeIcon(chip.transform, "Icon", icon, accent, new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(32, 32));
+
+            Text text = MakeText(chip.transform, "Value", "", 24, Color.white, TextAnchor.MiddleLeft, font);
+            RectTransform rt = (RectTransform)text.transform;
+            Stretch(rt);
+            rt.offsetMin = new Vector2(50, 0);
+            rt.offsetMax = new Vector2(-16, 0);
+            return text;
         }
 
         public void SetVisible(bool visible) => _root.SetActive(visible);
@@ -69,7 +96,16 @@ namespace RiftSurvivors.UI
             _character.text = "CHARACTER: " + (characterName ?? "KNIGHT");
         }
 
-        public void SetSelection(int index) => Highlight(_options, index);
+        public void SetSelection(int index)
+        {
+            Highlight(_options, index);
+            for (int i = 0; i < _optionBgs.Count; i++)
+            {
+                bool selected = i == index;
+                ApplyArt(_optionBgs[i], selected ? "button_gold" : "button_cyan",
+                    selected ? Color.white : new Color(0.60f, 0.70f, 0.86f, 0.88f));
+            }
+        }
 
         public void Tick()
         {

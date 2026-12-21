@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Rift Survivors pixel-art texture generator.
 
-Deterministic, crisp pixel art (no anti-aliasing, no dithering, no blur) for the
-six textures in the asset manifest.  Uses Pillow when available and falls back
-to a pure-stdlib zlib PNG writer otherwise.
+Deterministic, crisp pixel art (no anti-aliasing, no dithering, no blur) with a
+vibrant, high-contrast palette.  Uses Pillow when available and falls back to a
+pure-stdlib zlib PNG writer otherwise.
 
-Output goes to Resources (runtime loading, "Art/Textures/<name>") and to the
-Art folder for the manifest.
+Every texture is written to Resources (runtime loading, "Art/Textures/<name>")
+and to the Art folder for the asset manifest.
 
 Usage:
     python Tools/AssetGen/generate_textures.py
@@ -35,8 +35,12 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 RES_TEXTURES = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Resources", "Art", "Textures")
 ART_TEXTURES = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Art", "Textures")
 
-REQUIRED = ["tex_grass", "tex_desert", "tex_stone", "tex_wood",
-            "tex_palette_atlas", "tex_portal_swirl"]
+REQUIRED = [
+    "tex_grass", "tex_dirt_path", "tex_cliff", "tex_sand",
+    "tex_sandstone", "tex_crystal", "tex_basalt",
+    "tex_desert", "tex_stone", "tex_wood",
+    "tex_palette_atlas", "tex_portal_swirl",
+]
 
 
 # ------------------------------------------------------------------- raster
@@ -45,6 +49,8 @@ class Canvas:
     """Tiny RGBA raster shared by the Pillow and fallback writers."""
 
     def __init__(self, width, height, fill=(0, 0, 0, 0)):
+        if len(fill) == 3:
+            fill = (fill[0], fill[1], fill[2], 255)
         self.width = width
         self.height = height
         self.data = bytearray(bytes(fill) * (width * height))
@@ -105,88 +111,232 @@ def write_png_fallback(width, height, rgba, path):
 
 
 # ------------------------------------------------------------------ palettes
+# Vibrant, high-contrast ramps (dark -> bright) instead of muddy gray-browns.
 
-GRASS = [(24, 52, 16), (31, 68, 21), (44, 94, 30), (58, 122, 38),
-         (79, 156, 48), (108, 194, 64)]
-DESERT = [(138, 101, 48), (168, 127, 63), (201, 164, 92), (224, 192, 122),
-          (242, 221, 160)]
-STONE = [(58, 62, 68), (69, 74, 80), (90, 95, 102), (110, 116, 124),
-         (127, 134, 142), (45, 48, 53)]
-WOOD = [(58, 36, 18), (74, 46, 22), (90, 56, 27), (107, 68, 34),
-        (125, 82, 42), (46, 28, 14)]
+GRASS = [(22, 84, 36), (32, 112, 44), (48, 146, 52), (72, 180, 62),
+         (112, 214, 78), (168, 244, 106)]
+DIRT = [(92, 46, 22), (126, 68, 30), (164, 98, 40), (200, 132, 56),
+        (228, 170, 84), (248, 206, 128)]
+CLIFF = [(44, 56, 76), (62, 78, 102), (86, 106, 132), (116, 140, 168),
+         (154, 180, 204), (204, 224, 238)]
+SAND = [(188, 128, 40), (216, 160, 58), (238, 190, 88), (250, 218, 124),
+        (255, 240, 172)]
+SANDSTONE = [(138, 52, 30), (178, 74, 36), (212, 104, 46), (236, 140, 70),
+             (252, 184, 108)]
+CRYSTAL = [(52, 12, 96), (88, 24, 156), (132, 44, 214), (190, 72, 255),
+           (255, 88, 212), (104, 244, 255)]
+BASALT = [(16, 16, 24), (26, 26, 36), (40, 40, 54), (58, 58, 76),
+          (255, 92, 36), (255, 160, 48)]
+WOOD = [(70, 34, 12), (98, 52, 18), (128, 70, 24), (158, 94, 34),
+        (190, 122, 48), (222, 158, 72)]
 
 
 # ---------------------------------------------------------------- textures
 
 def tex_grass():
-    """Mottled turf with blocky blades and dark patches."""
+    """Vivid emerald turf with blocky blades, clumps and tiny flowers."""
     rng = random.Random(7)
     c = Canvas(64, 64)
     for y in range(0, 64, 2):
         for x in range(0, 64, 2):
-            c.rect(x, y, 2, 2, rng.choice(GRASS[:3]))
-    for _ in range(110):                              # blades
+            c.rect(x, y, 2, 2, rng.choice(GRASS[:4]))
+    for _ in range(130):                             # blades
         x, y = rng.randrange(64), rng.randrange(64)
-        color = rng.choice(GRASS[2:5])
+        color = rng.choice(GRASS[3:6])
         for k in range(rng.choice([1, 2, 2, 3, 4])):
             c.set_wrap(x, y - k, color)
-    for _ in range(20):                               # dark patches
+    for _ in range(22):                              # dark clumps
         c.rect_wrap(rng.randrange(64), rng.randrange(64), rng.choice([2, 3]), 2, GRASS[0])
-    for _ in range(10):                               # highlight tufts
+    for _ in range(14):                              # bright tufts
         c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 1, GRASS[5])
+    for _ in range(10):                              # flowers
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.set_wrap(x, y, rng.choice([(255, 236, 120), (255, 128, 196), (255, 255, 255)]))
     return c
 
 
-def tex_desert():
-    """Sand with wavy dune ripples, grit and tiny rocks."""
+def tex_dirt_path():
+    """Warm ochre trail with wheel ruts, grit and rounded pebbles."""
+    rng = random.Random(13)
+    c = Canvas(64, 64)
+    for y in range(0, 64, 2):
+        for x in range(0, 64, 2):
+            c.rect(x, y, 2, 2, rng.choice(DIRT[:4]))
+    for y in range(0, 64, 8):                        # wavy ruts
+        phase = rng.choice([0, 1, 2])
+        for x in range(64):
+            wave = int(round(1.6 * math.sin((x + phase * 5) * math.pi / 12.0)))
+            yy = y + wave
+            c.set_wrap(x, yy, DIRT[1])
+            c.set_wrap(x, yy + 1, DIRT[4])
+    for _ in range(90):                             # grit
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.set_wrap(x, y, rng.choice(DIRT[2:6]))
+    for _ in range(10):                             # pebbles
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.rect_wrap(x, y, 2, 2, DIRT[5])
+        c.set_wrap(x, y + 1, DIRT[1])
+    return c
+
+
+def tex_cliff():
+    """Angular blue-slate rock faces with bright top edges and dark seams."""
+    rng = random.Random(3)
+    c = Canvas(64, 64, fill=CLIFF[1])
+    for _ in range(16):                             # big facets
+        cx, cy = rng.randrange(64), rng.randrange(64)
+        w, h = rng.randrange(6, 18), rng.randrange(6, 18)
+        base = rng.choice(CLIFF[1:5])
+        for y in range(h):
+            inset = int(round((w * 0.5) * (y / float(h))))
+            for x in range(inset, w - inset):
+                c.set_wrap(cx + x, cy + y, base)
+        c.rect_wrap(cx + 1, cy, max(1, w - 2), 1, CLIFF[5])     # lit top edge
+        c.rect_wrap(cx, cy + h - 1, w, 1, CLIFF[0])              # shadow seam
+    for _ in range(70):                             # speckle
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(CLIFF))
+    for _ in range(5):                              # cracks
+        x, y = rng.randrange(64), rng.randrange(64)
+        for _ in range(rng.choice([4, 5, 7])):
+            c.set_wrap(x, y, CLIFF[0])
+            x += rng.choice([-1, 1, 0])
+            y += rng.choice([0, 1, 1])
+    return c
+
+
+def tex_sand():
+    """Golden sand with bright crest ripples, grit and shell specks."""
     rng = random.Random(11)
     c = Canvas(64, 64)
     for y in range(0, 64, 2):
         for x in range(0, 64, 2):
-            c.rect(x, y, 2, 2, rng.choice(DESERT[:3]))
-    for y in range(0, 64, 8):                         # ripples
+            c.rect(x, y, 2, 2, rng.choice(SAND[:4]))
+    for y in range(0, 64, 7):                        # ripples
         phase = rng.choice([0, 1, 2])
         for x in range(64):
-            wave = int(round(2.0 * math.sin((x + phase * 4) * math.pi / 16.0)))
+            wave = int(round(2.0 * math.sin((x + phase * 4) * math.pi / 14.0)))
             yy = y + wave
-            c.set_wrap(x, yy, DESERT[1])
-            c.set_wrap(x, yy + 1, DESERT[3])
-    for _ in range(70):                               # grit
+            c.set_wrap(x, yy, SAND[2])
+            c.set_wrap(x, yy + 1, SAND[4])
+    for _ in range(80):                             # grit
         x, y = rng.randrange(64), rng.randrange(64)
-        c.set_wrap(x, y, rng.choice([DESERT[0], DESERT[2], DESERT[4]]))
-    for _ in range(8):                                # pebbles
-        c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 2, DESERT[0])
+        c.set_wrap(x, y, rng.choice(SAND))
+    for _ in range(8):                              # shells
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.set_wrap(x, y, (255, 248, 230))
+        c.set_wrap(x + 1, y, (255, 196, 200))
+    return c
+
+
+def tex_sandstone():
+    """Layered canyon sandstone: blocky strata bands, seams and chips."""
+    rng = random.Random(23)
+    c = Canvas(64, 64, fill=SANDSTONE[1])
+    y = 0
+    while y < 64:
+        band = rng.randrange(5, 12)
+        base = rng.choice(SANDSTONE[1:4])
+        c.rect(0, y, 64, band, base)
+        c.rect(0, y, 64, 1, SANDSTONE[0])                        # seam
+        c.rect(0, y + 1, 64, 1, SANDSTONE[4])                    # lit lip
+        x = rng.randrange(0, 16)
+        while x < 64:                                           # block splits
+            c.rect(x, y + 1, 1, band - 1, SANDSTONE[0])
+            x += rng.randrange(10, 22)
+        y += band
+    for _ in range(60):                                         # grain
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(SANDSTONE))
+    for _ in range(6):                                          # chips
+        c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 2, SANDSTONE[0])
+    return c
+
+
+def tex_crystal():
+    """Faceted amethyst shards with magenta bodies and cyan edge glints."""
+    rng = random.Random(31)
+    c = Canvas(64, 64, fill=CRYSTAL[0])
+    for _ in range(14):                              # shards
+        cx, cy = rng.randrange(64), rng.randrange(64)
+        half_w = rng.randrange(2, 6)
+        half_h = rng.randrange(6, 16)
+        body = rng.choice(CRYSTAL[2:5])
+        for y in range(-half_h, half_h + 1):
+            span = int(round(half_w * (1 - abs(y) / float(half_h + 1))))
+            for x in range(-span, span + 1):
+                c.set_wrap(cx + x, cy + y, body)
+            if span > 0:
+                c.set_wrap(cx - span, cy + y, CRYSTAL[5])        # glint edge
+                c.set_wrap(cx + span, cy + y, CRYSTAL[1])        # shadow edge
+    for _ in range(30):                             # sparkle
+        c.set_wrap(rng.randrange(64), rng.randrange(64), CRYSTAL[5])
+    return c
+
+
+def tex_basalt():
+    """Charcoal volcanic cells split by glowing ember fissures."""
+    rng = random.Random(17)
+    c = Canvas(64, 64, fill=BASALT[1])
+    for _ in range(26):                             # cooled cells
+        x, y = rng.randrange(64), rng.randrange(64)
+        w, h = rng.randrange(4, 12), rng.randrange(4, 12)
+        c.rect_wrap(x, y, w, h, rng.choice(BASALT[1:4]))
+    for _ in range(12):                             # ember cracks
+        x, y = rng.randrange(64), rng.randrange(64)
+        length = rng.randrange(6, 18)
+        for _ in range(length):
+            c.set_wrap(x, y, rng.choice(BASALT[4:6]))
+            x += rng.choice([-1, 0, 1])
+            y += rng.choice([0, 1, 1])
+    for _ in range(40):                             # ash speckle
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(BASALT[:4]))
+    return c
+
+
+def tex_desert():
+    """Legacy alias texture: sun-bleached dunes with warm shadow bands."""
+    rng = random.Random(41)
+    c = Canvas(64, 64)
+    for y in range(0, 64, 2):
+        for x in range(0, 64, 2):
+            c.rect(x, y, 2, 2, rng.choice(SAND[:3]))
+    for y in range(0, 64, 9):
+        for x in range(64):
+            wave = int(round(2.4 * math.sin(x * math.pi / 16.0)))
+            c.set_wrap(x, y + wave, SAND[4])
+            c.set_wrap(x, y + wave + 1, SAND[1])
+    for _ in range(50):
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(SAND))
     return c
 
 
 def tex_stone():
-    """Offset brick wall with mortar seams, speckle and cracks."""
-    rng = random.Random(3)
+    """Offset cool stone bricks with mortar seams, speckle and cracks."""
+    rng = random.Random(5)
     c = Canvas(64, 64)
-    c.rect(0, 0, 64, 64, STONE[0])                    # mortar background
-    for row in range(8):                              # rows of 8px bricks
+    c.rect(0, 0, 64, 64, CLIFF[0])                   # mortar background
+    for row in range(8):                             # rows of 8px bricks
         y = row * 8
         offset = 8 if row % 2 else 0
         for col in range(-1, 5):
             x = col * 16 + offset
-            base = rng.choice(STONE[1:5])
+            base = rng.choice(CLIFF[1:5])
             c.rect_wrap(x + 1, y + 1, 14, 6, base)
-            c.rect_wrap(x + 1, y + 1, 14, 1, STONE[4])   # top light
-            c.rect_wrap(x + 1, y + 6, 14, 1, STONE[0])   # bottom shade
-    for _ in range(60):                               # speckle
-        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(STONE))
-    for _ in range(4):                                # cracks
+            c.rect_wrap(x + 1, y + 1, 14, 1, CLIFF[5])   # top light
+            c.rect_wrap(x + 1, y + 6, 14, 1, CLIFF[0])   # bottom shade
+    for _ in range(60):                              # speckle
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(CLIFF))
+    for _ in range(4):                               # cracks
         x, y = rng.randrange(64), rng.randrange(64)
         for _ in range(rng.choice([3, 4, 6])):
-            c.set_wrap(x, y, STONE[5])
+            c.set_wrap(x, y, CLIFF[0])
             x += rng.choice([-1, 1, 0])
             y += rng.choice([0, 1, 1])
     return c
 
 
 def tex_wood():
-    """Horizontal planks with wavy grain and knots."""
-    rng = random.Random(5)
+    """Horizontal warm planks with wavy grain and knots."""
+    rng = random.Random(9)
     c = Canvas(64, 64)
     for plank in range(4):
         y0 = plank * 16
@@ -198,12 +348,12 @@ def tex_wood():
             amp = rng.choice([0, 1, 2])
             for x in range(64):
                 yy = gy + int(round(amp * math.sin(x * math.pi / 16.0)))
-                c.set(x, yy, rng.choice([WOOD[1], WOOD[3]]))
+                c.set(x, yy, rng.choice([WOOD[1], WOOD[4]]))
         if rng.random() < 0.7:                        # knot
             kx, ky = rng.randrange(6, 58), y0 + rng.randrange(4, 12)
             c.rect(kx, ky, 3, 2, WOOD[1])
             c.set(kx + 1, ky, WOOD[0])
-            c.set(kx, ky + 1, WOOD[3])
+            c.set(kx, ky + 1, WOOD[5])
         c.rect(0, y0 + 14, 64, 1, WOOD[1])            # lower plank shade
     for _ in range(40):                              # nail speckle
         c.set(rng.randrange(64), rng.randrange(64), WOOD[0])
@@ -265,6 +415,12 @@ def tex_portal_swirl():
 
 TEXTURES = [
     ("tex_grass", tex_grass),
+    ("tex_dirt_path", tex_dirt_path),
+    ("tex_cliff", tex_cliff),
+    ("tex_sand", tex_sand),
+    ("tex_sandstone", tex_sandstone),
+    ("tex_crystal", tex_crystal),
+    ("tex_basalt", tex_basalt),
     ("tex_desert", tex_desert),
     ("tex_stone", tex_stone),
     ("tex_wood", tex_wood),
@@ -281,16 +437,19 @@ def main():
         raise SystemExit("texture name mismatch: %s != %s" % (names, REQUIRED))
     print("[textures] writer: %s" % ("Pillow" if HAVE_PIL else "stdlib zlib PNG fallback"))
     total = 0
+    written = 0
     for name, factory in TEXTURES:
         canvas = factory()
         for directory in (RES_TEXTURES, ART_TEXTURES):
             path = canvas.save(os.path.join(directory, name + ".png"))
+            written += 1
             if directory == RES_TEXTURES:
                 size = os.path.getsize(path)
                 total += size
                 print("%-20s %3dx%-3d %6d bytes -> %s"
                       % (name, canvas.width, canvas.height, size, path))
-    print("[textures] done: %d textures, %.1f KiB per copy" % (len(TEXTURES), total / 1024.0))
+    print("[textures] done: %d textures, %d files, %.1f KiB per copy"
+          % (len(TEXTURES), written, total / 1024.0))
     print("[textures] skipped: none")
 
 
