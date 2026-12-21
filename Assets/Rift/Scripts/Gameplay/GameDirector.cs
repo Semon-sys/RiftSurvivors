@@ -53,6 +53,17 @@ namespace RiftSurvivors.Gameplay
         readonly List<Orb> _orbs = new List<Orb>();
         readonly Stack<GameObject> _pool = new Stack<GameObject>();
 
+        // Enemy pooling + broad phase: the grid is rebuilt at most once per frame and every
+        // nearest/radius scan below is O(1) cells instead of O(enemies).
+        readonly Dictionary<EnemyKind, ObjectPool<Enemy>> _enemyPools = new Dictionary<EnemyKind, ObjectPool<Enemy>>();
+        SpatialHashGrid _enemyGrid;
+        readonly List<Enemy> _gridEnemies = new List<Enemy>(512);
+        readonly List<int> _enemyQuery = new List<int>(256);
+        readonly List<int> _enemyRadiusQuery = new List<int>(256);
+        readonly List<Enemy> _weaponSnapshot = new List<Enemy>(512);
+        readonly List<Vector3> _weaponPositions = new List<Vector3>(512);
+        bool _enemyGridDirty = true;
+
         WaveDirector _wave;
         XpSystem _xp;
         UpgradePool _upgradePool;
@@ -108,7 +119,6 @@ namespace RiftSurvivors.Gameplay
         float _difficulty;
         StageTimeline _timeline;
         WeaponRunner _weaponRunner;
-        DrakeDirector _drakeDirector;
         Transform _worldRoot;
         ThirdPersonCamera _thirdPerson;
         bool _worldEventsSubscribed;
@@ -123,7 +133,6 @@ namespace RiftSurvivors.Gameplay
         bool _golemWarningShown;
         bool _bossSlainAnnounced;
         bool _overtimeAnnounced;
-        bool _campClearedAnnounced;
         bool _stageClearedAnnounced;
         bool _sovereignAnnounced;
         bool _drakeObjectiveAnnounced;
@@ -152,7 +161,6 @@ namespace RiftSurvivors.Gameplay
         ChargeShrine[] _mapChargeShrines = System.Array.Empty<ChargeShrine>();
         Chest[] _mapChests = System.Array.Empty<Chest>();
         BossPortal _mapPortal;
-        RiftPit[] _mapPits = System.Array.Empty<RiftPit>();
 
         static readonly Dictionary<PowerupType, float> PowerupDurations = new Dictionary<PowerupType, float>
         {
@@ -356,11 +364,7 @@ namespace RiftSurvivors.Gameplay
             Player.AddWeapon(startingWeapon);
             _weaponRunner.AddWeapon(startingWeapon);
 
-            _drakeDirector = DrakeDirector.Create(transform);
-            JungleCamp.Cleared += OnJungleCampCleared;
-            JungleCamp.BuffGranted += OnJungleBuff;
             ElementalDrake.DrakeSlain += OnDrakeSlain;
-            RiftPit.RiftPitCleared += OnRiftPitCleared;
 
             SpawnRunWorld();
             ApplyCameraSettings();
@@ -784,10 +788,14 @@ namespace RiftSurvivors.Gameplay
         {
             Vector3 origin = Player.transform.position + Vector3.up * 0.9f;
             Enemy nearest = FindNearestEnemy(Player.transform.position, 40f);
-            var snapshot = new List<Enemy>(_enemies);
-            var positions = new List<Vector3>(snapshot.Count);
-            for (int i = 0; i < snapshot.Count; i++)
-                positions.Add(snapshot[i] != null ? snapshot[i].transform.position + Vector3.up * snapshot[i].Radius : origin);
+
+            // Reused buffers: a snapshot keeps index-based DamageEnemy callbacks stable while
+            // enemies die mid-volley, without allocating two lists per weapon shot.
+            _weaponSnapshot.Clear();
+            _weaponSnapshot.AddRange(_enemies);
+            _weaponPositions.Clear();
+            for (int i = 0; i < _weaponSnapshot.Count; i++)
+                _weaponPositions.Add(_weaponSnapshot[i] != null ? _weaponSnapshot[i].transform.position + Vector3.up * _weaponSnapshot[i].Radius : origin);
 
             return new WeaponFireContext
             {
@@ -795,7 +803,7 @@ namespace RiftSurvivors.Gameplay
                 AimDirection = Player.Model.forward,
                 NearestEnemyPosition = nearest != null ? nearest.transform.position : origin + Player.Model.forward * 5f,
                 HasTarget = nearest != null,
-                EnemyPositions = positions,
+                EnemyPositions = _weaponPositions,
                 Damage = weapon.Damage,
                 Cooldown = weapon.Cooldown,
                 ProjectileCount = Player.Stats.Projectiles,
@@ -815,8 +823,10 @@ namespace RiftSurvivors.Gameplay
                 DamageArea = (pos, radius, damage) => DamageEnemiesInRadius(pos, radius, damage),
                 DamageEnemy = (index, damage, dir) =>
                 {
-                    if (index < 0 || index >= snapshot.Count || snapshot[index] == null) return;
-                    DamageEnemy(snapshot[index], damage, dir, false);
+                    if (index < 0 || index >= _weaponSnapshot.Count) return;
+                    Enemy target = _weaponSnapshot[index];
+                    if (target == null || target.IsDead) return;
+                    DamageEnemy(target, damage, dir, false);
                 },
                 SpawnVisual = (kind, pos, dir, scale) => SpawnWeaponVisual(kind, pos, dir, scale, weapon.Def.Color),
                 PullEnemies = (pos, radius, strength) => PullEnemiesToward(pos, radius, strength)
@@ -834,9 +844,10 @@ namespace RiftSurvivors.Gameplay
 
         void DamageEnemiesInRadius(Vector3 pos, float radius, float damage)
         {
-            for (int e = _enemies.Count - 1; e >= 0; e--)
+            int count = QueryEnemyRadius(pos, radius + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy enemy = _enemies[e];
+                Enemy enemy = RadiusEnemy(i);
                 if (enemy == null) continue;
                 Vector3 to = enemy.transform.position - pos;
                 to.y = 0f;
@@ -848,14 +859,15 @@ namespace RiftSurvivors.Gameplay
 
         void PullEnemiesToward(Vector3 pos, float radius, float strength)
         {
-            for (int e = 0; e < _enemies.Count; e++)
+            int count = QueryEnemyRadius(pos, radius + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy enemy = _enemies[e];
+                Enemy enemy = RadiusEnemy(i);
                 if (enemy == null) continue;
                 Vector3 to = pos - enemy.transform.position;
                 to.y = 0f;
                 if (to.sqrMagnitude > radius * radius) continue;
-                Rigidbody body = enemy.GetComponent<Rigidbody>();
+                Rigidbody body = enemy.Body;
                 if (body != null && !body.isKinematic) body.AddForce(to.normalized * strength, ForceMode.VelocityChange);
             }
         }
@@ -905,9 +917,10 @@ namespace RiftSurvivors.Gameplay
             Vector3 origin = Player.transform.position;
             Vector3 forward = Player.Model.forward;
             float radius = 2.8f + weapon.Level * 0.12f;
-            for (int e = _enemies.Count - 1; e >= 0; e--)
+            int count = QueryEnemyRadius(origin, radius + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy enemy = _enemies[e];
+                Enemy enemy = RadiusEnemy(i);
                 if (enemy == null) continue;
                 Vector3 to = enemy.transform.position - origin;
                 to.y = 0f;
@@ -925,9 +938,10 @@ namespace RiftSurvivors.Gameplay
         {
             Vector3 origin = Player.transform.position;
             float radius = 3.6f + weapon.Level * 0.15f;
-            for (int e = _enemies.Count - 1; e >= 0; e--)
+            int count = QueryEnemyRadius(origin, radius + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy enemy = _enemies[e];
+                Enemy enemy = RadiusEnemy(i);
                 if (enemy == null) continue;
                 Vector3 to = enemy.transform.position - origin;
                 to.y = 0f;
@@ -950,9 +964,10 @@ namespace RiftSurvivors.Gameplay
             {
                 float a = (baseAngle + b * 360f / blades) * Mathf.Deg2Rad;
                 Vector3 bladePos = Player.transform.position + new Vector3(Mathf.Cos(a) * orbitRadius, 1f, Mathf.Sin(a) * orbitRadius);
-                for (int e = _enemies.Count - 1; e >= 0; e--)
+                int count = QueryEnemyRadius(bladePos, 1.5f + MaxEnemyRadius);
+                for (int i = 0; i < count; i++)
                 {
-                    Enemy enemy = _enemies[e];
+                    Enemy enemy = RadiusEnemy(i);
                     if (enemy == null) continue;
                     Vector3 center = enemy.transform.position + Vector3.up * enemy.Radius;
                     float radius = enemy.Radius + 0.5f;
@@ -987,9 +1002,10 @@ namespace RiftSurvivors.Gameplay
         {
             Vector3 origin = Player.transform.position;
             float radius = 2.2f + weapon.Level * 0.12f;
-            for (int e = _enemies.Count - 1; e >= 0; e--)
+            int count = QueryEnemyRadius(origin, radius + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy enemy = _enemies[e];
+                Enemy enemy = RadiusEnemy(i);
                 if (enemy == null) continue;
                 Vector3 to = enemy.transform.position - origin;
                 to.y = 0f;
@@ -1002,7 +1018,8 @@ namespace RiftSurvivors.Gameplay
         /// <summary>Central damage entry: handles crits, lifesteal, chain-on-hit and hit feedback.</summary>
         void DamageEnemy(Enemy enemy, float damage, Vector3 direction, bool crit)
         {
-            if (enemy == null) return;
+            // Pooled bodies stay non-null after death, so guard the dead flag too.
+            if (enemy == null || enemy.IsDead) return;
             Vector3 pos = enemy.transform.position;
             float radius = enemy.Radius;
             bool killed = enemy.TakeDamage(damage, direction, crit);
@@ -1125,9 +1142,10 @@ namespace RiftSurvivors.Gameplay
                 else
                 {
                     bool consumed = false;
-                    for (int e = _enemies.Count - 1; e >= 0; e--)
+                    int count = QueryEnemyRadius(pos, p.Radius + MaxEnemyRadius);
+                    for (int n = 0; n < count; n++)
                     {
-                        Enemy enemy = _enemies[e];
+                        Enemy enemy = RadiusEnemy(n);
                         if (enemy == null) continue;
                         Vector3 center = enemy.transform.position + Vector3.up * enemy.Radius;
                         float radius = enemy.Radius + p.Radius;
@@ -1172,9 +1190,10 @@ namespace RiftSurvivors.Gameplay
             PlayerController player = Player;
             if (player == null) return;
             Vector3 p = player.transform.position;
-            for (int i = 0; i < _enemies.Count; i++)
+            int count = QueryEnemyRadius(p, 2f + MaxEnemyRadius);
+            for (int i = 0; i < count; i++)
             {
-                Enemy e = _enemies[i];
+                Enemy e = RadiusEnemy(i);
                 if (e == null) continue;
                 Vector3 to = e.transform.position - p;
                 float vertical = Mathf.Abs(to.y);
@@ -1321,20 +1340,145 @@ namespace RiftSurvivors.Gameplay
 
         public Enemy FindNearestEnemy(Vector3 pos, float range)
         {
+            if (range <= 0f) return null;
+            EnsureEnemyGrid();
+
             Enemy best = null;
             float bestSqr = range * range;
+            float search = 4f;
+            while (true)
+            {
+                float queryRadius = Mathf.Min(search, range);
+                _enemyGrid.Query(pos, queryRadius, _enemyQuery);
+                for (int i = 0; i < _enemyQuery.Count; i++)
+                {
+                    Enemy enemy = GridEnemy(_enemyQuery[i]);
+                    if (enemy == null) continue;
+                    float sqr = (enemy.transform.position - pos).sqrMagnitude;
+                    if (sqr < bestSqr)
+                    {
+                        bestSqr = sqr;
+                        best = enemy;
+                    }
+                }
+
+                // Nothing outside the searched disc can beat a hit already inside it.
+                if ((best != null && bestSqr <= queryRadius * queryRadius) || queryRadius >= range) return best;
+                search *= 2f;
+            }
+        }
+
+        /// <summary>Rebuilds the enemy hash grid when positions changed since the last build.</summary>
+        void EnsureEnemyGrid()
+        {
+            if (_enemyGrid == null) _enemyGrid = new SpatialHashGrid(4f);
+            if (!_enemyGridDirty) return;
+
+            _enemyGrid.Clear();
+            _gridEnemies.Clear();
             for (int i = 0; i < _enemies.Count; i++)
             {
-                Enemy e = _enemies[i];
-                if (e == null) continue;
-                float sqr = (e.transform.position - pos).sqrMagnitude;
-                if (sqr < bestSqr)
-                {
-                    bestSqr = sqr;
-                    best = e;
-                }
+                Enemy enemy = _enemies[i];
+                if (enemy == null || enemy.IsDead) continue;
+                _gridEnemies.Add(enemy);
+                _enemyGrid.Insert(_gridEnemies.Count - 1, enemy.transform.position);
             }
-            return best;
+            _enemyGridDirty = false;
+        }
+
+        Enemy GridEnemy(int id)
+        {
+            if (id < 0 || id >= _gridEnemies.Count) return null;
+            Enemy enemy = _gridEnemies[id];
+            return enemy != null && !enemy.IsDead ? enemy : null;
+        }
+
+        /// <summary>Fills the shared radius buffer with live enemies near a point; returns the count.</summary>
+        int QueryEnemyRadius(Vector3 center, float radius)
+        {
+            EnsureEnemyGrid();
+            _enemyGrid.Query(center, radius, _enemyRadiusQuery);
+            return _enemyRadiusQuery.Count;
+        }
+
+        // Longest enemy radius (Golem) so a center-based query never clips a body it should hit.
+        const float MaxEnemyRadius = 1f;
+
+        Enemy RadiusEnemy(int index) => GridEnemy(_enemyRadiusQuery[index]);
+
+        void LateUpdate() => _enemyGridDirty = true;
+
+        /// <summary>
+        /// Cheap crowd separation over the hash grid: each enemy only looks at its own cell
+        /// neighbourhood, so a 300+ horde costs O(enemies), not O(enemies squared).
+        /// </summary>
+        void FixedUpdate()
+        {
+            if (Current != State.Playing || _enemies.Count == 0) return;
+            EnsureEnemyGrid();
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                Enemy enemy = _enemies[i];
+                if (enemy == null || enemy.IsDead || enemy.Body == null) continue;
+
+                Vector3 pos = enemy.transform.position;
+                int count = QueryEnemyRadius(pos, enemy.Radius + MaxEnemyRadius);
+                Vector3 push = Vector3.zero;
+                for (int n = 0; n < count; n++)
+                {
+                    Enemy other = RadiusEnemy(n);
+                    if (other == null || other == enemy) continue;
+
+                    Vector3 away = pos - other.transform.position;
+                    away.y = 0f;
+                    float min = enemy.Radius + other.Radius;
+                    float sqr = away.sqrMagnitude;
+                    if (sqr >= min * min) continue;
+                    if (sqr < 0.0001f)
+                    {
+                        away = new Vector3(1f, 0f, 0f);
+                        sqr = 1f;
+                    }
+                    push += away * ((min - Mathf.Sqrt(sqr)) / sqr);
+                }
+
+                if (push.sqrMagnitude > 0.0001f)
+                    enemy.Body.AddForce(Vector3.ClampMagnitude(push, 4f) * 1.5f, ForceMode.VelocityChange);
+            }
+        }
+
+        // ------------------------------------------------------- enemy pooling
+
+        internal Enemy RentEnemy(EnemyKind kind)
+        {
+            if (!_enemyPools.TryGetValue(kind, out ObjectPool<Enemy> pool))
+            {
+                pool = new ObjectPool<Enemy>(() => Enemy.NewInstance(_enemiesRoot));
+                _enemyPools.Add(kind, pool);
+            }
+            return pool.Get();
+        }
+
+        internal void ReleaseEnemy(Enemy enemy)
+        {
+            if (enemy == null) return;
+            if (_enemyPools.TryGetValue(enemy.Kind, out ObjectPool<Enemy> pool)) pool.Release(enemy);
+            else Destroy(enemy.gameObject);
+        }
+
+        /// <summary>Parks every live enemy in its pool (keeps models for the next run) instead of destroying them.</summary>
+        void ReleaseAllEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                Enemy enemy = _enemies[i];
+                if (enemy == null) continue;
+                enemy.PrepareForPool();
+                ReleaseEnemy(enemy);
+            }
+            _enemies.Clear();
+            _enemyGridDirty = true;
         }
 
         Vector3 EdgePoint()
@@ -1379,7 +1523,6 @@ namespace RiftSurvivors.Gameplay
             _golemWarningShown = false;
             _bossSlainAnnounced = false;
             _overtimeAnnounced = false;
-            _campClearedAnnounced = false;
             _stageClearedAnnounced = false;
             _sovereignAnnounced = false;
             _drakeObjectiveAnnounced = false;
@@ -1445,10 +1588,13 @@ namespace RiftSurvivors.Gameplay
 
             if (Player != null && Player.Stats.ExplodeOnKill > 0)
             {
-                var snapshot = new List<Enemy>(_enemies);
-                foreach (Enemy other in snapshot)
+                // Backwards over the live list: no snapshot allocation, and nested kills are
+                // guarded by the bounds/dead checks instead of removing entries under a foreach.
+                for (int i = _enemies.Count - 1; i >= 0; i--)
                 {
-                    if (other == null) continue;
+                    if (i >= _enemies.Count) continue;
+                    Enemy other = _enemies[i];
+                    if (other == null || other.IsDead) continue;
                     Vector3 otherPos = other.transform.position;
                     if ((otherPos - pos).sqrMagnitude > 6.25f) continue;
                     other.TakeDamage(Player.Stats.Damage * 2f * Player.Stats.ExplodeOnKill, (otherPos - pos).normalized);
@@ -1664,24 +1810,8 @@ namespace RiftSurvivors.Gameplay
             TryForgeSelected();
         }
 
-        void OnJungleCampCleared(JungleCamp camp)
-        {
-            AddGold(10);
-            PlayAudio("levelup", 0.3f);
-            if (_campClearedAnnounced) return;
-            _campClearedAnnounced = true;
-            _hud.Announce("CAMP CLEARED", "Jungle buff secured", Palette.Lime);
-        }
-
-        void OnJungleBuff(float multiplier, float duration)
-        {
-            if (Player != null) Player.Heal(1);
-            PlayAudio("powerup", 0.4f);
-        }
-
         void OnDrakeSlain(DrakeType type, Vector3 position)
         {
-            // DrakeDirector already registers the drake through its own subscription.
             CombatFx.SpawnNova(position, 4f, ElementalDrake.TintFor(type));
             PlayAudio("levelup", 0.6f);
             Juice.AddShake(0.2f);
@@ -1690,14 +1820,6 @@ namespace RiftSurvivors.Gameplay
                 _drakeSlainAnnounced = true;
                 _hud.Announce("DRAKE SLAIN", type + " essence absorbed", ElementalDrake.TintFor(type));
             }
-        }
-
-        void OnRiftPitCleared()
-        {
-            AddGold(50);
-            if (Player != null) Player.Heal(2);
-            PlayAudio("levelup", 0.8f);
-            Juice.AddShake(0.3f);
         }
 
         /// <summary>Mirrors a slain drake into the meta save so the collection survives the run.</summary>
@@ -1969,6 +2091,9 @@ namespace RiftSurvivors.Gameplay
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "Projectile";
             Destroy(go.GetComponent<Collider>());
+            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             go.transform.SetParent(_projectilesRoot, false);
             return go;
         }
@@ -2008,11 +2133,8 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
-            _mapPits = System.Array.Empty<RiftPit>();
 
-            for (int i = 0; i < _enemies.Count; i++)
-                if (_enemies[i] != null) Destroy(_enemies[i].gameObject);
-            _enemies.Clear();
+            ReleaseAllEnemies();
 
             for (int i = 0; i < _projectiles.Count; i++) Return(_projectiles[i].Go);
             _projectiles.Clear();
@@ -2027,11 +2149,7 @@ namespace RiftSurvivors.Gameplay
             }
             _currentOffers = null;
             _weaponRunner = null;
-            _drakeDirector = null;
-            JungleCamp.Cleared -= OnJungleCampCleared;
-            JungleCamp.BuffGranted -= OnJungleBuff;
             ElementalDrake.DrakeSlain -= OnDrakeSlain;
-            RiftPit.RiftPitCleared -= OnRiftPitCleared;
             _timeline = null;
             _difficulty = 0f;
             _gold = 0;
@@ -2077,7 +2195,6 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = _worldRoot.GetComponentsInChildren<ChargeShrine>(true);
             _mapChests = _worldRoot.GetComponentsInChildren<Chest>(true);
             _mapPortal = _worldRoot.GetComponentInChildren<BossPortal>(true);
-            _mapPits = _worldRoot.GetComponentsInChildren<RiftPit>(true);
             SubscribeWorldEvents();
         }
 
@@ -2345,9 +2462,8 @@ namespace RiftSurvivors.Gameplay
         }
 
         /// <summary>
-        /// A scheduled map objective came due. The pre-placed RiftPit exposes no public
-        /// Activate(), so the beat is logged and reinforced through the normal spawn path:
-        /// a Warden joins the former drake site and an extra Golem guards the rift pit.
+        /// A scheduled map objective came due. The objective is logged and reinforced
+        /// through the normal spawn path: a Warden joins the drake surge.
         /// </summary>
         void HandleObjectiveEvent(ObjectiveEvent objective)
         {
@@ -2363,11 +2479,6 @@ namespace RiftSurvivors.Gameplay
                     }
                     PlayAudio("sfx_boss_roar", 0.6f);
                     Juice.AddShake(0.2f);
-                    break;
-                case ObjectiveEvent.RiftPit:
-                    SpawnEnemy(EnemyKind.Golem);
-                    PlayAudio("sfx_boss_roar", 1f);
-                    Juice.AddShake(0.5f);
                     break;
             }
         }
@@ -2529,11 +2640,8 @@ namespace RiftSurvivors.Gameplay
             _mapChargeShrines = System.Array.Empty<ChargeShrine>();
             _mapChests = System.Array.Empty<Chest>();
             _mapPortal = null;
-            _mapPits = System.Array.Empty<RiftPit>();
 
-            for (int i = 0; i < _enemies.Count; i++)
-                if (_enemies[i] != null) Destroy(_enemies[i].gameObject);
-            _enemies.Clear();
+            ReleaseAllEnemies();
 
             for (int i = 0; i < _projectiles.Count; i++) Return(_projectiles[i].Go);
             _projectiles.Clear();
@@ -2687,11 +2795,11 @@ namespace RiftSurvivors.Gameplay
         void Nuke()
         {
             Vector3 origin = Player != null ? Player.transform.position : Vector3.zero;
-            var snapshot = new List<Enemy>(_enemies);
-            for (int i = 0; i < snapshot.Count; i++)
+            for (int i = _enemies.Count - 1; i >= 0; i--)
             {
-                Enemy enemy = snapshot[i];
-                if (enemy == null) continue;
+                if (i >= _enemies.Count) continue;
+                Enemy enemy = _enemies[i];
+                if (enemy == null || enemy.IsDead) continue;
                 Vector3 direction = enemy.transform.position - origin;
                 direction.y = 0f;
                 DamageEnemy(enemy, 9999f, direction.sqrMagnitude > 0.01f ? direction.normalized : Vector3.forward, false);
@@ -2739,7 +2847,7 @@ namespace RiftSurvivors.Gameplay
             if (Player.Stats != null) _hud.SetSpeed(Player.CurrentSpeed, Player.Stats.MoveSpeed);
             FeedPowerups();
             FeedBuffs();
-            _hud.SetStealth(StealthBrush.PlayerInBrush);
+            _hud.SetStealth(false);
             _hud.SetDefense(Player.IsInvulnerable);
             RefreshLoadout();
             FeedMinimap();
@@ -2747,7 +2855,7 @@ namespace RiftSurvivors.Gameplay
             UpdateBossMusic();
         }
 
-        /// <summary>One compact buff line: active powerups, drakes collected and iconic passives.</summary>
+        /// <summary>One compact buff line: active powerups and iconic passives.</summary>
         void FeedBuffs()
         {
             _buffParts.Clear();
@@ -2756,8 +2864,6 @@ namespace RiftSurvivors.Gameplay
                 if (pair.Value <= 0f) continue;
                 _buffParts.Add(PowerupName(pair.Key) + " " + Mathf.CeilToInt(pair.Value) + "s");
             }
-            if (_drakeDirector != null && _drakeDirector.Collected.Count > 0)
-                _buffParts.Add("DRAKES " + _drakeDirector.Collected.Count);
             if (Player != null)
             {
                 for (int i = 0; i < Player.Items.Count; i++)
@@ -2837,11 +2943,7 @@ namespace RiftSurvivors.Gameplay
             for (int i = 0; i < _mapChests.Length; i++)
                 if (_mapChests[i] != null && _mapChests[i].gameObject.activeSelf) chests++;
 
-            int pits = 0;
-            for (int i = 0; i < _mapPits.Length; i++)
-                if (_mapPits[i] != null && !_mapPits[i].IsCleared) pits++;
-
-            return "SHRINE " + shrines + "  CHEST " + chests + "  PIT " + pits;
+            return "SHRINE " + shrines + "  CHEST " + chests;
         }
 
         void AddBlip(float x, float z, Color color, float size)
@@ -2893,12 +2995,6 @@ namespace RiftSurvivors.Gameplay
             stats.Luck = 1f + _meta.Data.SilverGainLevel * 0.1f;
             stats.Difficulty = _tier;
             stats.Banished = _banished.Count > 0 ? string.Join(", ", _banished) : "";
-
-            if (_drakeDirector != null && _drakeDirector.Collected.Count > 0)
-            {
-                int drakes = _drakeDirector.Collected.Count;
-                stats.Drakes = drakes + " - " + string.Join(", ", _drakeDirector.Collected);
-            }
 
             return stats;
         }

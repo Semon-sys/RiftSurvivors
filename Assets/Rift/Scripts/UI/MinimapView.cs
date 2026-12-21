@@ -16,6 +16,7 @@ namespace RiftSurvivors.UI
         const int TexSize = 110;
         const int PatternSize = 128;
         const float PixelsPerWorldUnit = 1.7f;
+        const float UpdateInterval = 1f / 12f;
 
         static readonly Color32 Background = new Color32(6, 10, 22, 235);
         static readonly Color32 Contour = new Color32(30, 90, 120, 255);
@@ -26,6 +27,8 @@ namespace RiftSurvivors.UI
         Texture2D _texture;
         Color32[] _pixels;
         Color32[] _pattern;
+        readonly int[] _patternX = new int[TexSize];
+        float _nextUpdate;
         Text _legend;
         GameObject _legendChip;
 
@@ -111,31 +114,50 @@ namespace RiftSurvivors.UI
             }
         }
 
-        /// <summary>Redraws the radar. Position is world XZ; yaw is the camera yaw in degrees.</summary>
+        /// <summary>Redraws the radar at 12 Hz. Position is world XZ; yaw is the camera yaw in degrees.</summary>
         public void Update(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips)
         {
             if (_pixels == null) return;
 
+            // The radar texture is expensive to rebuild, so cap it at 12 Hz: the same
+            // reused _pixels buffer is redrawn and uploaded at most every 1/12 second.
+            float now = Time.unscaledTime;
+            if (now < _nextUpdate) return;
+            _nextUpdate = now + UpdateInterval;
+
             const int center = TexSize / 2;
+            const float inversePixelsPerUnit = 1f / PixelsPerWorldUnit;
+            float near = 10f * PixelsPerWorldUnit;
+            float far = 20f * PixelsPerWorldUnit;
+            float band = 0.35f * PixelsPerWorldUnit;
+            float nearMin = (near - band) * (near - band);
+            float nearMax = (near + band) * (near + band);
+            float farMin = (far - band) * (far - band);
+            float farMax = (far + band) * (far + band);
+
+            for (int x = 0; x < TexSize; x++)
+                _patternX[x] = Wrap(Mathf.FloorToInt((player.x + (x - center) * inversePixelsPerUnit) * 6f));
+
             for (int y = 0; y < TexSize; y++)
             {
-                float worldZ = player.z + (y - center) / PixelsPerWorldUnit;
-                int py = Wrap(Mathf.FloorToInt(worldZ * 6f));
+                float worldZ = player.z + (y - center) * inversePixelsPerUnit;
+                int row = Wrap(Mathf.FloorToInt(worldZ * 6f)) * PatternSize;
+                int rowStart = y * TexSize;
+                int dy = y - center;
+                int dySqr = dy * dy;
+
                 for (int x = 0; x < TexSize; x++)
                 {
-                    float worldX = player.x + (x - center) / PixelsPerWorldUnit;
-                    int px = Wrap(Mathf.FloorToInt(worldX * 6f));
-
                     Color32 color = Background;
-                    Color32 pattern = _pattern[py * PatternSize + px];
+                    Color32 pattern = _pattern[row + _patternX[x]];
                     if (pattern.a > 0) color = pattern;
 
-                    float dx = x - center;
-                    float dy = y - center;
-                    float distance = Mathf.Sqrt(dx * dx + dy * dy) / PixelsPerWorldUnit;
-                    if (Mathf.Abs(distance - 10f) < 0.35f || Mathf.Abs(distance - 20f) < 0.35f) color = Grid;
+                    int dx = x - center;
+                    int distanceSqr = dx * dx + dySqr;
+                    if ((distanceSqr >= nearMin && distanceSqr <= nearMax) ||
+                        (distanceSqr >= farMin && distanceSqr <= farMax)) color = Grid;
 
-                    _pixels[y * TexSize + x] = color;
+                    _pixels[rowStart + x] = color;
                 }
             }
 

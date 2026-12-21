@@ -40,9 +40,9 @@ namespace RiftSurvivors.UI
             {
                 float y = 250 - i * 62;
 
-                Image zebra = MakePanel("Row" + i, panel.transform,
+                RectTransform zebra = MakePanel("Row" + i, panel.transform,
                     new Color(1f, 1f, 1f, i % 2 == 0 ? 0.05f : 0.02f));
-                Place(zebra.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Place(zebra, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2(0, y), new Vector2(460, 52));
 
                 MakeIcon(zebra.transform, "Icon" + i, RowIcons[i], Palette.A(Palette.Cyan, 0.9f),

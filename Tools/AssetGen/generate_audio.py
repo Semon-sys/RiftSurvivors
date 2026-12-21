@@ -15,9 +15,13 @@ then closed by ``seamless_loop``: a 30 ms equal-power crossfade of the tail into
 the head followed by a rotation to the quietest zero crossing, so the wrap is
 click-free.
 
+Looping SFX beds (slide whoosh, shrine hum) are closed with the same
+``seamless_loop`` treatment as the music so they can run on a looping source.
+
 Usage:
     python Tools/AssetGen/generate_audio.py            # regenerate everything
     python Tools/AssetGen/generate_audio.py bgm_boss   # regenerate named jobs only
+    python Tools/AssetGen/generate_audio.py --audit    # analyse shipped WAVs, change nothing
 """
 
 import filecmp
@@ -32,6 +36,12 @@ import wave
 SR = 44100
 CHANNELS = 1
 SAMPLE_WIDTH = 2  # bytes -> 16-bit PCM
+
+# Jobs rendered as seamless loops (closed by ``seamless_loop`` before writing).
+LOOPING = {
+    "bgm_menu", "bgm_forest", "bgm_desert", "bgm_boss", "bgm_overtime",
+    "sfx_slide_loop", "sfx_shrine_hum",
+}
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SFX_RESOURCES = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Resources", "Audio", "Sfx")
@@ -54,6 +64,14 @@ def fade_edges(samples, fade_in=0.002, fade_out=0.02):
         samples[i] *= i / in_length
     for i in range(out_length):
         samples[count - 1 - i] *= i / out_length
+
+
+def remove_dc(samples):
+    """Subtract the mean so the clip sits symmetrically around zero."""
+    if not samples:
+        return samples
+    mean = sum(samples) / len(samples)
+    return [value - mean for value in samples]
 
 
 def write_wav(path, samples, peak=0.7):
@@ -115,23 +133,29 @@ def make_bonk_hit():
         phase += 2.0 * math.pi * freq / SR
         body = 0.8 * square(phase) + 0.3 * sine(2.0 * phase)
         out.append(math.tanh(1.6 * body) * decay_envelope(t, 0.001, 0.035))
+    out = remove_dc(out)
     fade_edges(out, 0.001, 0.01)
     return out
 
 
 def make_crit_bonk():
-    """Brighter, nastier bonk: harder drive and a noise crack on top."""
+    """Brighter, nastier bonk: harder drive, a noise crack and a sub thump."""
     rng = random.Random(11)
     duration = 0.20
     out = []
     phase = 0.0
+    sub_phase = 0.0
     for i in range(int(duration * SR)):
         t = i / SR
         freq = 340.0 * (95.0 / 340.0) ** min(1.0, t / 0.16)
         phase += 2.0 * math.pi * freq / SR
+        sub_freq = 95.0 * (45.0 / 95.0) ** min(1.0, t / 0.18)
+        sub_phase += 2.0 * math.pi * sub_freq / SR
         bright = 0.55 * square(phase) + 0.45 * saw(phase)
         crack = rng.uniform(-1.0, 1.0) * math.exp(-t / 0.012)
-        out.append(math.tanh(4.0 * bright) * decay_envelope(t, 0.001, 0.055) + 0.45 * crack)
+        sub = sine(sub_phase) * decay_envelope(t, 0.001, 0.07)
+        out.append(math.tanh(4.0 * bright) * decay_envelope(t, 0.001, 0.055) + 0.45 * crack + 0.55 * sub)
+    out = remove_dc(out)
     fade_edges(out, 0.001, 0.015)
     return out
 
@@ -484,6 +508,167 @@ def make_ui_click():
     return out
 
 
+def make_bhop_tick():
+    """Crisp micro-chime for a bunnyhop chain; the director raises its pitch per hop."""
+    duration = 0.05
+    out = []
+    phase = 0.0
+    for i in range(int(duration * SR)):
+        t = i / SR
+        freq = 1250.0 * (1600.0 / 1250.0) ** min(1.0, t / 0.03)
+        phase += 2.0 * math.pi * freq / SR
+        voice = 0.7 * sine(phase) + 0.3 * triangle(2.0 * phase)
+        out.append(voice * decay_envelope(t, 0.0005, 0.010))
+    fade_edges(out, 0.0005, 0.006)
+    return out
+
+
+def make_slide_loop():
+    """Loopable gravel/wind whoosh bed for downhill crouch-slides."""
+    rng = random.Random(43)
+    duration = 0.60
+    count = int(duration * SR)
+    out = []
+    low = 0.0
+    band = 0.0
+    damping = 1.0
+    for i in range(count):
+        t = i / SR
+        u = t / duration
+        # Slow periodic sweeps keep the texture moving without a seam.
+        centre = 900.0 + 500.0 * math.sin(2.0 * math.pi * 2.0 * u) \
+            + 220.0 * math.sin(2.0 * math.pi * 5.0 * u)
+        f = 2.0 * math.sin(math.pi * centre / SR)
+        noise = rng.uniform(-1.0, 1.0)
+        low += f * band
+        high = noise - low - damping * band
+        band += f * high
+        grain = 0.5 + 0.5 * math.sin(2.0 * math.pi * 13.0 * u)     # periodic grit
+        out.append((0.65 * band + 0.18 * noise) * (0.6 + 0.4 * grain))
+    return out
+
+
+def make_pot_crack():
+    """Sharp ceramic crack: high-passed noise snap with a brittle ring."""
+    rng = random.Random(53)
+    duration = 0.14
+    out = []
+    previous = 0.0
+    ring_phase = 0.0
+    for i in range(int(duration * SR)):
+        t = i / SR
+        noise = rng.uniform(-1.0, 1.0)
+        bright = noise - previous
+        previous = noise
+        ring_phase += 2.0 * math.pi * 2350.0 / SR
+        crack = bright * math.exp(-t / 0.008)
+        ring = 0.35 * (sine(ring_phase) + 0.4 * sine(2.0 * ring_phase)) * math.exp(-t / 0.045)
+        out.append(0.8 * crack + ring)
+    fade_edges(out, 0.0005, 0.01)
+    return out
+
+
+def make_pot_shatter():
+    """Ceramic burst: crack, scattered shard ticks and a low clay thump."""
+    rng = random.Random(54)
+    duration = 0.42
+    count = int(duration * SR)
+    out = [0.0] * count
+
+    previous = 0.0
+    for i in range(int(0.10 * SR)):
+        t = i / SR
+        noise = rng.uniform(-1.0, 1.0)
+        bright = noise - previous
+        previous = noise
+        out[i] += 1.1 * bright * math.exp(-t / 0.02)
+
+    for _ in range(9):
+        start = rng.uniform(0.03, 0.30)
+        hz = rng.uniform(1400.0, 3400.0)
+        gain = rng.uniform(0.2, 0.55)
+        offset = int(start * SR)
+        for i in range(int(0.05 * SR)):
+            position = offset + i
+            if position >= count:
+                break
+            t = i / SR
+            out[position] += gain * sine(2.0 * math.pi * hz * t) * math.exp(-t / 0.012)
+
+    phase = 0.0
+    for i in range(int(0.18 * SR)):
+        t = i / SR
+        phase += 2.0 * math.pi * (120.0 * math.exp(-t / 0.05) + 55.0) / SR
+        out[i] += 0.7 * sine(phase) * math.exp(-t / 0.06)
+
+    fade_edges(out, 0.0005, 0.03)
+    return out
+
+
+def make_shrine_hum():
+    """Loopable warm charge hum: an A-minor-ish chord with a slow shimmer."""
+    duration = 1.20
+    count = int(duration * SR)
+    out = [0.0] * count
+    for hz, gain in ((110.0, 1.0), (164.81, 0.5), (220.0, 0.45), (329.63, 0.2)):
+        for i in range(count):
+            t = i / SR
+            tremolo = 0.75 + 0.25 * math.sin(2.0 * math.pi * (0.5 + hz / 440.0) * t)
+            phase = 2.0 * math.pi * hz * t
+            out[i] += gain * (sine(phase) + 0.2 * sine(2.0 * phase)) * tremolo
+    return out
+
+
+def make_shop_buy():
+    """Warm coin jingle: quick E6-G#6-B6 arpeggio with a silver shimmer."""
+    duration = 0.40
+    count = int(duration * SR)
+    out = [0.0] * count
+    for index, hz in enumerate((1318.51, 1661.22, 1975.53)):
+        start = 0.015 + index * 0.045
+        for i in range(int(0.22 * SR)):
+            position = int(start * SR) + i
+            if position >= count:
+                break
+            t = i / SR
+            voice = sine(2.0 * math.pi * hz * t) + 0.3 * sine(4.0 * math.pi * hz * t)
+            out[position] += (1.0 - 0.2 * index) * voice * decay_envelope(t, 0.002, 0.06)
+    fade_edges(out, 0.001, 0.03)
+    return out
+
+
+def make_overtime_horn():
+    """Dramatic horn: stacked saws rising a fifth with vibrato and echo."""
+    duration = 1.3
+    count = int(duration * SR)
+    out = [0.0] * count
+    for index, hz in enumerate((164.81, 246.94, 329.63)):        # E3 B3 E4
+        phase = 0.0
+        for i in range(count):
+            t = i / SR
+            u = min(1.0, t / 0.8)
+            freq = hz * (1.0 + 0.5 * u) * (1.0 + 0.01 * math.sin(2.0 * math.pi * 6.0 * t))
+            phase += 2.0 * math.pi * freq / SR
+            breath = 0.18 * math.sin(2.0 * math.pi * 5.0 * t) * math.exp(-t / 0.4)
+            out[i] += (0.32 / (1 + index)) * (math.tanh(1.8 * saw(phase)) + breath) \
+                * min(1.0, t / 0.03) * math.exp(-t / 0.6)
+
+    delay = int(0.11 * SR)
+    echo = [0.0] * count
+    for i, value in enumerate(out):
+        if not value:
+            continue
+        for tap, gain in ((delay, 0.3), (2 * delay, 0.12)):
+            j = i + tap
+            if j < count:
+                echo[j] += value * gain
+    for i in range(count):
+        out[i] += echo[i]
+    out = remove_dc(out)
+    fade_edges(out, 0.002, 0.08)
+    return out
+
+
 # --------------------------------------------------------------------- music
 
 def make_music(bpm, bars, bass_pattern, arp_pattern, *, seed=7, arp_step=2,
@@ -633,6 +818,16 @@ def make_bgm_boss():
         hat_gain=0.12, bass_drive=2.2)
 
 
+def make_bgm_overtime():
+    """160 BPM, 8 bars (~12.0 s): tense E-phrygian overtime loop with driving hats."""
+    return make_music(
+        160.0, 8,
+        [82.41, 87.31, 98.00, 110.00],                     # E2 F2 G2 A2
+        [329.63, 349.23, 392.00, 440.00, 493.88],          # E4 F4 G4 A4 B4
+        seed=17, arp_step=1, arp_bright=0.55, kick_gain=0.62, pump_depth=0.42,
+        hat_gain=0.10, bass_drive=2.4)
+
+
 def seamless_loop(samples, fade=0.030):
     """Close a rendered BGM loop: 30 ms equal-power crossfade plus rotation.
 
@@ -707,7 +902,7 @@ def verify(paths):
             if frames <= 0 or rate != SR or channels != 1 or bits != 16:
                 print("      INVALID")
                 all_ok = False
-            if name.startswith("bgm_"):
+            if os.path.splitext(name)[0] in LOOPING:
                 seam, max_step, peak = loop_seam(path)
                 percent = 100.0 * seam / peak
                 ok = percent <= 0.1
@@ -731,6 +926,60 @@ def verify_mirrors(pairs):
     return all_ok
 
 
+def analyse(path):
+    """Return loudness, DC and seam statistics for one 16-bit mono WAV."""
+    with wave.open(path, "rb") as wav:
+        count = wav.getnframes()
+        raw = wav.readframes(count)
+    values = struct.unpack("<%dh" % count, raw)
+    peak = max((abs(value) for value in values), default=0) or 1
+    mean = sum(values) / float(count) if count else 0.0
+    seam = abs(values[0] - values[-1]) if count else 0
+    peak_dbfs = 20.0 * math.log10(peak / 32768.0) if peak else -120.0
+    return {
+        "frames": count,
+        "peak": peak,
+        "peak_dbfs": peak_dbfs,
+        "dc": mean / 32768.0,
+        "seam_percent": 100.0 * seam / peak,
+        "head": abs(values[0]) / peak if count else 0.0,
+        "tail": abs(values[-1]) / peak if count else 0.0,
+    }
+
+
+def audit(root):
+    """Scan every shipped WAV under ``root`` and flag clipping, DC and clicks."""
+    print("Audio audit of %s" % root)
+    files = []
+    for folder, _dirs, names in os.walk(root):
+        for name in sorted(names):
+            if name.lower().endswith(".wav"):
+                files.append(os.path.join(folder, name))
+
+    problems = 0
+    for path in sorted(files):
+        info = analyse(path)
+        flags = []
+        if info["peak_dbfs"] > -1.0:
+            flags.append("CLIP")
+        if abs(info["dc"]) > 0.002:
+            flags.append("DC")
+        looping = os.path.splitext(os.path.basename(path))[0] in LOOPING
+        if looping and info["seam_percent"] > 0.1:
+            flags.append("SEAM")
+        if not looping and (info["head"] > 0.05 or info["tail"] > 0.05):
+            flags.append("EDGE")
+        print("  %-44s peak=%6.2f dBFS  dc=%+.4f  seam=%6.3f%%  head=%4.2f tail=%4.2f  %s"
+              % (os.path.relpath(path, root), info["peak_dbfs"], info["dc"],
+                 info["seam_percent"], info["head"], info["tail"],
+                 " ".join(flags) if flags else "ok"))
+        if flags:
+            problems += 1
+
+    print("Audited %d files, %d flagged." % (len(files), problems))
+    return problems == 0
+
+
 # --------------------------------------------------------------------- entry
 
 SFX_JOBS = [
@@ -740,17 +989,24 @@ SFX_JOBS = [
     ("sfx_player_hurt", make_player_hurt, 0.80),
     ("sfx_jump", make_jump, 0.60),
     ("sfx_slide", make_slide, 0.55),
+    ("sfx_slide_loop", make_slide_loop, 0.50),
+    ("sfx_bhop_tick", make_bhop_tick, 0.42),
     ("sfx_xp_pickup", make_xp_pickup, 0.55),
     ("sfx_gold_pickup", make_gold_pickup, 0.65),
     ("sfx_silver_pickup", make_silver_pickup, 0.60),
+    ("sfx_shop_buy", make_shop_buy, 0.60),
     ("sfx_levelup", make_levelup, 0.70),
     ("sfx_chest_open", make_chest_open, 0.70),
+    ("sfx_pot_crack", make_pot_crack, 0.62),
+    ("sfx_pot_shatter", make_pot_shatter, 0.70),
     ("sfx_shrine_tick", make_shrine_tick, 0.45),
+    ("sfx_shrine_hum", make_shrine_hum, 0.38),
     ("sfx_shrine_complete", make_shrine_complete, 0.65),
     ("sfx_portal_activate", make_portal_activate, 0.65),
     ("sfx_boss_roar", make_boss_roar, 0.80),
     ("sfx_powerup", make_powerup, 0.65),
     ("sfx_nuke", make_nuke, 0.85),
+    ("sfx_overtime_horn", make_overtime_horn, 0.78),
     ("sfx_ui_hover", make_ui_hover, 0.35),
     ("sfx_ui_click", make_ui_click, 0.45),
 ]
@@ -760,6 +1016,7 @@ MUSIC_JOBS = [
     ("bgm_forest", make_bgm_forest, 0.50),
     ("bgm_desert", make_bgm_desert, 0.50),
     ("bgm_boss", make_bgm_boss, 0.55),
+    ("bgm_overtime", make_bgm_overtime, 0.55),
 ]
 
 
@@ -780,6 +1037,8 @@ def main(only=()):
         if not wanted(name):
             continue
         samples = make()
+        if name in LOOPING:
+            samples = seamless_loop(samples)
         path = write_wav(os.path.join(SFX_RESOURCES, name + ".wav"), samples, peak)
         copy = mirror(path, os.path.join(SFX_MIRROR, name + ".wav"))
         print("  wrote %-20s (%6d samples, %.3f s)" % (name, len(samples), len(samples) / SR))
@@ -808,4 +1067,9 @@ def main(only=()):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    arguments = sys.argv[1:]
+    if arguments and arguments[0] == "--audit":
+        audit_root = arguments[1] if len(arguments) > 1 else os.path.join(
+            PROJECT_ROOT, "Assets", "Rift", "Resources", "Audio")
+        raise SystemExit(0 if audit(audit_root) else 1)
+    main(arguments)

@@ -175,10 +175,14 @@ namespace RiftSurvivors.Gameplay
             if (Target != null && Target.Stats != null)
                 speedRatio = Target.CurrentSpeed / Mathf.Max(1f, Target.Stats.MoveSpeed);
 
+            // Nothing below 1.25x walk: a plain jump is exactly 1.0x, so the only way
+            // to widen the view is to build a hop chain. The rush eases in smoothly
+            // and the FOV itself is exponentially smoothed, so it never pops.
             float rushStart = RushSpeedMultiplier * PlayerController.WalkSpeedReference;
             float rush = speedRatio > rushStart
                 ? Mathf.Clamp01((speedRatio - rushStart) / (PlayerController.MaxHopSpeedMultiplier - rushStart))
                 : 0f;
+            rush = Mathf.SmoothStep(0f, 1f, rush);
 
             float targetFov = _baseFov + FovKick * rush;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, 1f - Mathf.Exp(-FovSmooth * dt));

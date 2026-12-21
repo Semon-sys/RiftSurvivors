@@ -113,16 +113,16 @@ def write_png_fallback(width, height, rgba, path):
 # ------------------------------------------------------------------ palettes
 # Vibrant, high-contrast ramps (dark -> bright) instead of muddy gray-browns.
 
-GRASS = [(22, 84, 36), (32, 112, 44), (48, 146, 52), (72, 180, 62),
-         (112, 214, 78), (168, 244, 106)]
-DIRT = [(92, 46, 22), (126, 68, 30), (164, 98, 40), (200, 132, 56),
-        (228, 170, 84), (248, 206, 128)]
+GRASS = [(20, 76, 32), (30, 104, 40), (44, 136, 48), (64, 168, 56),
+         (96, 196, 66), (140, 224, 84)]
+DIRT = [(74, 52, 30), (104, 74, 44), (138, 100, 60), (172, 130, 82),
+        (206, 166, 112), (232, 200, 150)]
 CLIFF = [(44, 56, 76), (62, 78, 102), (86, 106, 132), (116, 140, 168),
          (154, 180, 204), (204, 224, 238)]
 SAND = [(188, 128, 40), (216, 160, 58), (238, 190, 88), (250, 218, 124),
         (255, 240, 172)]
-SANDSTONE = [(138, 52, 30), (178, 74, 36), (212, 104, 46), (236, 140, 70),
-             (252, 184, 108)]
+SANDSTONE = [(120, 72, 36), (160, 100, 48), (196, 132, 66), (224, 166, 96),
+             (246, 202, 140)]
 CRYSTAL = [(52, 12, 96), (88, 24, 156), (132, 44, 214), (190, 72, 255),
            (255, 88, 212), (104, 244, 255)]
 BASALT = [(16, 16, 24), (26, 26, 36), (40, 40, 54), (58, 58, 76),
@@ -134,68 +134,87 @@ WOOD = [(70, 34, 12), (98, 52, 18), (128, 70, 24), (158, 94, 34),
 # ---------------------------------------------------------------- textures
 
 def tex_grass():
-    """Vivid emerald turf with blocky blades, clumps and tiny flowers."""
+    """Vivid emerald turf with chunky clumps, tall blades and tiny flowers."""
     rng = random.Random(7)
     c = Canvas(64, 64)
-    for y in range(0, 64, 2):
-        for x in range(0, 64, 2):
-            c.rect(x, y, 2, 2, rng.choice(GRASS[:4]))
-    for _ in range(130):                             # blades
+    for y in range(0, 64, 4):
+        for x in range(0, 64, 4):
+            c.rect(x, y, 4, 4, rng.choice(GRASS[1:4]))
+    for _ in range(48):                              # blocky clumps
         x, y = rng.randrange(64), rng.randrange(64)
-        color = rng.choice(GRASS[3:6])
-        for k in range(rng.choice([1, 2, 2, 3, 4])):
-            c.set_wrap(x, y - k, color)
-    for _ in range(22):                              # dark clumps
-        c.rect_wrap(rng.randrange(64), rng.randrange(64), rng.choice([2, 3]), 2, GRASS[0])
-    for _ in range(14):                              # bright tufts
+        w, h = rng.choice([(3, 2), (4, 3), (2, 2)])
+        base = rng.choice(GRASS[2:4])
+        c.rect_wrap(x, y, w, h, base)
+        c.rect_wrap(x, y + h, w, 1, GRASS[0])         # shadow under the clump
+        c.rect_wrap(x, y - 1, w, 1, GRASS[4])         # lit top edge
+    for _ in range(150):                             # tall blades
+        x, y = rng.randrange(64), rng.randrange(64)
+        tall = rng.choice([2, 3, 3, 4, 5])
+        lit = rng.choice(GRASS[3:6])
+        for k in range(tall):
+            c.set_wrap(x, y - k, lit if k < tall - 1 else GRASS[5])
+            if k > 0 and rng.random() < 0.25:
+                c.set_wrap(x + 1, y - k, lit)
+        c.set_wrap(x, y + 1, GRASS[0])
+    for _ in range(18):                              # bright tufts
         c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 1, GRASS[5])
-    for _ in range(10):                              # flowers
+    for _ in range(9):                               # flowers
         x, y = rng.randrange(64), rng.randrange(64)
-        c.set_wrap(x, y, rng.choice([(255, 236, 120), (255, 128, 196), (255, 255, 255)]))
+        color = rng.choice([(255, 236, 120), (255, 128, 196), (255, 255, 255)])
+        c.set_wrap(x, y, color)
+        c.set_wrap(x, y + 1, GRASS[1])
     return c
 
 
 def tex_dirt_path():
-    """Warm ochre trail with wheel ruts, grit and rounded pebbles."""
+    """Warm ochre trail with chunky wheel ruts, grit and rounded pebbles."""
     rng = random.Random(13)
     c = Canvas(64, 64)
-    for y in range(0, 64, 2):
-        for x in range(0, 64, 2):
-            c.rect(x, y, 2, 2, rng.choice(DIRT[:4]))
-    for y in range(0, 64, 8):                        # wavy ruts
+    for y in range(0, 64, 4):
+        for x in range(0, 64, 4):
+            c.rect(x, y, 4, 4, rng.choice(DIRT[1:4]))
+    for y in range(0, 64, 16):                       # chunky wavy ruts
         phase = rng.choice([0, 1, 2])
         for x in range(64):
-            wave = int(round(1.6 * math.sin((x + phase * 5) * math.pi / 12.0)))
+            wave = int(round(2.0 * math.sin((x + phase * 5) * math.pi / 12.0)))
             yy = y + wave
-            c.set_wrap(x, yy, DIRT[1])
-            c.set_wrap(x, yy + 1, DIRT[4])
+            c.set_wrap(x, yy, DIRT[0])
+            c.set_wrap(x, yy + 1, DIRT[1])
+            c.set_wrap(x, yy - 1, DIRT[4])
     for _ in range(90):                             # grit
         x, y = rng.randrange(64), rng.randrange(64)
         c.set_wrap(x, y, rng.choice(DIRT[2:6]))
-    for _ in range(10):                             # pebbles
+    for _ in range(14):                             # pebbles
         x, y = rng.randrange(64), rng.randrange(64)
-        c.rect_wrap(x, y, 2, 2, DIRT[5])
-        c.set_wrap(x, y + 1, DIRT[1])
+        w = rng.choice([2, 3])
+        c.rect_wrap(x, y, w, 2, DIRT[5])
+        c.rect_wrap(x, y + 2, w, 1, DIRT[1])
+        c.set_wrap(x + w - 1, y, DIRT[3])
     return c
 
 
 def tex_cliff():
-    """Angular blue-slate rock faces with bright top edges and dark seams."""
+    """Angular blue-slate rock faces with vertical blocky striations."""
     rng = random.Random(3)
     c = Canvas(64, 64, fill=CLIFF[1])
-    for _ in range(16):                             # big facets
-        cx, cy = rng.randrange(64), rng.randrange(64)
-        w, h = rng.randrange(6, 18), rng.randrange(6, 18)
-        base = rng.choice(CLIFF[1:5])
-        for y in range(h):
-            inset = int(round((w * 0.5) * (y / float(h))))
-            for x in range(inset, w - inset):
-                c.set_wrap(cx + x, cy + y, base)
-        c.rect_wrap(cx + 1, cy, max(1, w - 2), 1, CLIFF[5])     # lit top edge
-        c.rect_wrap(cx, cy + h - 1, w, 1, CLIFF[0])              # shadow seam
-    for _ in range(70):                             # speckle
+    x = 0
+    while x < 64:                                   # vertical column striations
+        w = rng.choice([3, 4, 5, 6, 8])
+        tone = rng.choice(CLIFF[1:5])
+        c.rect(x, 0, w, 64, tone)
+        c.rect(x, 0, 1, 64, CLIFF[0])                # dark seam
+        c.rect(x + 1, 0, 1, 64, CLIFF[5])            # lit edge
+        x += w
+    y = rng.randrange(6, 14)
+    while y < 64:                                   # horizontal strata breaks
+        c.rect(0, y, 64, 1, CLIFF[0])
+        c.rect(0, y + 1, 64, 1, rng.choice(CLIFF[3:6]))
+        for _ in range(4):                          # block splits
+            c.rect(rng.randrange(64), y, 1, rng.randrange(3, 8), CLIFF[0])
+        y += rng.randrange(9, 18)
+    for _ in range(50):                             # speckle
         c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(CLIFF))
-    for _ in range(5):                              # cracks
+    for _ in range(6):                              # cracks
         x, y = rng.randrange(64), rng.randrange(64)
         for _ in range(rng.choice([4, 5, 7])):
             c.set_wrap(x, y, CLIFF[0])
@@ -205,19 +224,20 @@ def tex_cliff():
 
 
 def tex_sand():
-    """Golden sand with bright crest ripples, grit and shell specks."""
+    """Golden sand with bold crest ripples, grit and shell specks."""
     rng = random.Random(11)
     c = Canvas(64, 64)
-    for y in range(0, 64, 2):
-        for x in range(0, 64, 2):
-            c.rect(x, y, 2, 2, rng.choice(SAND[:4]))
-    for y in range(0, 64, 7):                        # ripples
-        phase = rng.choice([0, 1, 2])
+    for y in range(0, 64, 4):
+        for x in range(0, 64, 4):
+            c.rect(x, y, 4, 4, rng.choice(SAND[1:4]))
+    for y in range(0, 64, 8):                        # bold ripples
+        phase = rng.choice([0, 1, 2, 3])
         for x in range(64):
-            wave = int(round(2.0 * math.sin((x + phase * 4) * math.pi / 14.0)))
+            wave = int(round(2.4 * math.sin((x + phase * 4) * math.pi / 13.0)))
             yy = y + wave
-            c.set_wrap(x, yy, SAND[2])
-            c.set_wrap(x, yy + 1, SAND[4])
+            c.set_wrap(x, yy, SAND[1])               # trough shadow
+            c.set_wrap(x, yy + 1, SAND[4])           # bright crest
+            c.set_wrap(x, yy + 2, SAND[3])
     for _ in range(80):                             # grit
         x, y = rng.randrange(64), rng.randrange(64)
         c.set_wrap(x, y, rng.choice(SAND))
@@ -237,8 +257,8 @@ def tex_sandstone():
         band = rng.randrange(5, 12)
         base = rng.choice(SANDSTONE[1:4])
         c.rect(0, y, 64, band, base)
-        c.rect(0, y, 64, 1, SANDSTONE[0])                        # seam
-        c.rect(0, y + 1, 64, 1, SANDSTONE[4])                    # lit lip
+        c.rect(0, y, 64, 2, SANDSTONE[0])                        # deep seam
+        c.rect(0, y + 2, 64, 1, SANDSTONE[4])                    # lit lip
         x = rng.randrange(0, 16)
         while x < 64:                                           # block splits
             c.rect(x, y + 1, 1, band - 1, SANDSTONE[0])
@@ -246,8 +266,10 @@ def tex_sandstone():
         y += band
     for _ in range(60):                                         # grain
         c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(SANDSTONE))
-    for _ in range(6):                                          # chips
-        c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 2, SANDSTONE[0])
+    for _ in range(8):                                          # chips
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.rect_wrap(x, y, 2, 2, SANDSTONE[0])
+        c.set_wrap(x, y, SANDSTONE[4])
     return c
 
 
@@ -276,15 +298,20 @@ def tex_basalt():
     """Charcoal volcanic cells split by glowing ember fissures."""
     rng = random.Random(17)
     c = Canvas(64, 64, fill=BASALT[1])
-    for _ in range(26):                             # cooled cells
+    for _ in range(20):                             # cooled cells
         x, y = rng.randrange(64), rng.randrange(64)
-        w, h = rng.randrange(4, 12), rng.randrange(4, 12)
+        w, h = rng.randrange(6, 16), rng.randrange(6, 16)
         c.rect_wrap(x, y, w, h, rng.choice(BASALT[1:4]))
-    for _ in range(12):                             # ember cracks
+        c.rect_wrap(x, y, w, 1, BASALT[3])           # lit top edge
+        c.rect_wrap(x, y + h - 1, w, 1, BASALT[0])   # shadow base
+    for _ in range(10):                             # ember fissures
         x, y = rng.randrange(64), rng.randrange(64)
-        length = rng.randrange(6, 18)
+        length = rng.randrange(8, 22)
         for _ in range(length):
-            c.set_wrap(x, y, rng.choice(BASALT[4:6]))
+            ember = rng.choice(BASALT[4:6])
+            c.set_wrap(x, y, ember)
+            if rng.random() < 0.5:
+                c.set_wrap(x + 1, y, ember)
             x += rng.choice([-1, 0, 1])
             y += rng.choice([0, 1, 1])
     for _ in range(40):                             # ash speckle

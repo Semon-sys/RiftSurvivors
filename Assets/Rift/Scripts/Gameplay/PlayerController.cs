@@ -97,7 +97,11 @@ namespace RiftSurvivors.Gameplay
 
         // ------------------------------------------------------- locomotion tuning
 
-        const float JumpSpeed = 9.4f;
+        /// <summary>
+        /// Launch speed of a jump. With <see cref="Gravity"/> at -24 this is a
+        /// 2.30 unit apex - enough to cleanly hop a single 2.0 unit terrace tier.
+        /// </summary>
+        const float JumpSpeed = 10.5f;
         const float GravityLimit = -30f;
 
         /// <summary>
@@ -110,9 +114,18 @@ namespace RiftSurvivors.Gameplay
         /// <summary>
         /// Vertical acceleration applied by the controller itself: the player rigidbody's
         /// built-in gravity is off so jump height is deterministic. At <see cref="JumpSpeed"/>
-        /// (9.4) this gives a 1.84 unit jump with a 0.78 s air time.
+        /// (10.5) this gives a 2.30 unit jump with a 0.875 s air time.
         /// </summary>
         public const float Gravity = -24f;
+
+        /// <summary>Steepest slope (degrees) the body still treats as walkable ground.</summary>
+        public const float SlopeLimit = 50f;
+
+        /// <summary>Highest ledge the controller eases over without a jump.</summary>
+        public const float StepUpHeight = 0.45f;
+
+        const float StepUpProbeDistance = 0.55f;
+        const float StepUpSpeed = 9f;
 
         /// <summary>Seconds after leaving a ledge during which a jump still counts as grounded.</summary>
         public const float CoyoteTime = 0.12f;
@@ -761,7 +774,11 @@ namespace RiftSurvivors.Gameplay
             if (_grounded)
             {
                 if (_slideTimer > 0f) SlideStep(dt, ref horizontal);
-                else GroundStep(dt, ref horizontal);
+                else
+                {
+                    GroundStep(dt, ref horizontal);
+                    TryStepUp(dt);
+                }
             }
             else
             {
@@ -825,27 +842,41 @@ namespace RiftSurvivors.Gameplay
         /// Exact CS/Source air-accelerate. There is no speed-preserving turn: steering can
         /// only add speed along the wish direction, and only while the projection on that
         /// direction is below <see cref="AirWishSpeed"/>, so a turn never creates energy.
+        /// The accel term is scaled by the full move speed, as in Source (the wish speed is
+        /// capped for the shortfall test but not for the acceleration).
         /// </summary>
         void AirStep(float dt, ref Vector3 horizontal)
         {
-            if (_moveInput.sqrMagnitude > 0.01f)
-                horizontal = AirAccelerate(horizontal, _moveInput, dt, AirAcceleration, AirWishSpeed);
+            if (_moveInput.sqrMagnitude > 0.01f && Stats != null)
+                horizontal = AirAccelerate(horizontal, _moveInput, dt, AirAcceleration, AirWishSpeed, Stats.MoveSpeed);
+        }
+
+        /// <summary>
+        /// One air-accelerate step with the accel term scaled by the wish speed itself.
+        /// Kept for callers and tests that pin the CS properties without a player.
+        /// </summary>
+        public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
+            float dt, float acceleration, float wishSpeed)
+        {
+            return AirAccelerate(horizontal, wishDirection, dt, acceleration, wishSpeed, wishSpeed);
         }
 
         /// <summary>
         /// One air-accelerate step, pure so tests can pin its properties: the added speed
         /// is capped by the wish-speed shortfall along the wish direction, so pressing W
-        /// at walk speed adds nothing and no turn can multiply the momentum.
+        /// at walk speed adds nothing and no turn can multiply the momentum. The
+        /// acceleration itself is scaled by <paramref name="moveSpeed"/> (Source's
+        /// PM_AirAccelerate uses the uncapped wish speed there).
         /// </summary>
         public static Vector3 AirAccelerate(Vector3 horizontal, Vector3 wishDirection,
-            float dt, float acceleration, float wishSpeed)
+            float dt, float acceleration, float wishSpeed, float moveSpeed)
         {
             if (wishDirection.sqrMagnitude <= 0.0001f) return horizontal;
             wishDirection.Normalize();
             float currentProjection = Vector3.Dot(horizontal, wishDirection);
             float addSpeed = wishSpeed - currentProjection;
             if (addSpeed <= 0f) return horizontal;
-            float accelSpeed = Mathf.Min(acceleration * wishSpeed * dt, addSpeed);
+            float accelSpeed = Mathf.Min(acceleration * dt * moveSpeed, addSpeed);
             return horizontal + wishDirection * accelSpeed;
         }
 
@@ -916,7 +947,45 @@ namespace RiftSurvivors.Gameplay
             }
             Vector3 origin = transform.position + Vector3.up * 0.15f;
             _grounded = Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.42f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                         && hit.rigidbody == null;
+                         && hit.rigidbody == null
+                         && Vector3.Angle(hit.normal, Vector3.up) <= SlopeLimit;
+        }
+
+        /// <summary>
+        /// Smooth step-up: while grounded and pushing into a low ledge, the body is
+        /// eased up onto it instead of stopping dead. The raised capsule is checked
+        /// for clearance first, so it can never be pushed through geometry.
+        /// </summary>
+        void TryStepUp(float dt)
+        {
+            if (_rb == null) return;
+            Vector3 direction = _moveInput;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.01f) return;
+            direction.Normalize();
+
+            Vector3 feet = _rb.position;
+            float probeHeight = StepUpHeight + 0.08f;
+            if (!Physics.Raycast(feet + Vector3.up * probeHeight, direction, out RaycastHit wall,
+                    StepUpProbeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            if (wall.rigidbody != null) return;              // moving bodies are never stepped over
+            if (!(wall.collider is MeshCollider)) return;    // static mesh geometry only
+            if (wall.normal.y > 0.55f) return;               // a slope, not a ledge
+
+            Vector3 topProbe = wall.point + direction * 0.15f + Vector3.up * probeHeight;
+            if (!Physics.Raycast(topProbe, Vector3.down, out RaycastHit ledge, StepUpHeight + 0.45f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+
+            float rise = ledge.point.y - feet.y;
+            if (rise <= 0.03f || rise > StepUpHeight) return;
+
+            Vector3 target = new Vector3(feet.x, feet.y + rise + 0.02f, feet.z);
+            const float checkRadius = 0.33f; // just inside the 0.35 capsule
+            Vector3 bottom = target + Vector3.up * (checkRadius + 0.04f);
+            Vector3 top = target + Vector3.up * (1.6f - checkRadius - 0.04f);
+            if (Physics.CheckCapsule(bottom, top, checkRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+
+            _rb.position = Vector3.MoveTowards(feet, target, StepUpSpeed * dt);
         }
 
         void Jump()
@@ -930,38 +999,42 @@ namespace RiftSurvivors.Gameplay
             Vector3 v = _rb.linearVelocity;
             Vector3 horizontal = new Vector3(v.x, 0f, v.z);
 
-            // 2.4x is only reachable when the hop chains off a downhill slide.
-            _airCap = IsDownhill() ? MaxSlideHopMultiplier : MaxHopSpeedMultiplier;
-
-            // A jump inside the landing window is a clean hop: momentum is kept and,
-            // from the second hop on, the chain grants +5%. A normal jump keeps exactly
-            // the speed you had (ground friction already brought it back to 1.0x walk),
-            // so hop #1 never gets a forward burst.
-            if (_hopWindow > 0f && horizontal.magnitude > Stats.MoveSpeed * HopMinChainSpeed)
+            // A hop only chains when a previous hop was already chained and the jump is
+            // pressed inside its 0.13 s landing window. Anything else - the first jump,
+            // a jump after a fall, a slide or a dash - is hop #1: it keeps at most 1.0x
+            // walk speed, so no single jump can ever fling the player across the map.
+            bool chained = _hopWindow > 0f && _hopChain > 0 &&
+                           horizontal.magnitude > Stats.MoveSpeed * HopMinChainSpeed;
+            if (chained)
+            {
+                _airCap = IsDownhill() ? MaxSlideHopMultiplier : MaxHopSpeedMultiplier;
                 horizontal = ChainHop(horizontal);
+            }
             else
+            {
                 ResetHopChain();
+                _hopChain = 1;
+                _airCap = WalkSpeedReference;
+                horizontal = Vector3.ClampMagnitude(horizontal, Stats.MoveSpeed * WalkSpeedReference);
+            }
             _hopWindow = 0f;
 
             horizontal = Vector3.ClampMagnitude(horizontal, MaxAllowedSpeed());
+            _hopCharge = Mathf.Clamp(horizontal.magnitude / Stats.MoveSpeed - 1f, 0f, _airCap - 1f);
             _rb.linearVelocity = new Vector3(horizontal.x, JumpSpeed, horizontal.z);
             _director.PlayAudio("dash", 0.28f, 0.3f);
             SpawnDust(transform.position, 5, 0.22f);
         }
 
         /// <summary>
-        /// Clean-hop reward: keeps the momentum and, from hop #2 on, grants +5% per hop,
-        /// capped at the active ceiling (2.2x flat, 2.4x downhill). Nothing is granted to
-        /// hop #1, and the speed is only touched once per hop - never per frame.
+        /// Clean-hop reward: keeps the momentum and grants +5% per chained hop, capped at
+        /// the active ceiling (2.2x flat, 2.4x downhill). Hop #1 never comes through here,
+        /// and the speed is only touched once per hop - never per frame.
         /// </summary>
         Vector3 ChainHop(Vector3 horizontal)
         {
             _hopChain++;
-            float speed = horizontal.magnitude;
-
-            if (_hopChain > 1)
-                speed *= 1f + HopSpeedGain;
-
+            float speed = horizontal.magnitude * (1f + HopSpeedGain);
             speed = Mathf.Min(speed, Stats.MoveSpeed * _airCap);
             horizontal = speed > 0.01f ? horizontal.normalized * speed : Vector3.zero;
 

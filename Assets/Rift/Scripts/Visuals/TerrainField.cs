@@ -12,6 +12,14 @@ namespace RiftSurvivors.Visuals
     {
         static GenerativeMapBuilder _current;
 
+        /// <summary>
+        /// Optional exact height sampler matching the built terrain mesh. TerrainBuilder
+        /// installs it after generating its grid, so props placed with <see cref="Snap"/>
+        /// sit exactly on the rendered mesh and its collider. Null means no mesh is
+        /// built and the analytic <see cref="SampleHeight"/> is the ground truth.
+        /// </summary>
+        public static System.Func<float, float, float> ExactHeightSampler;
+
         /// <summary>The builder backing every sample; created lazily with seed 0.</summary>
         public static GenerativeMapBuilder Current
         {
@@ -32,6 +40,7 @@ namespace RiftSurvivors.Visuals
         public static void Rebuild(int seed)
         {
             _current = new GenerativeMapBuilder(seed);
+            ExactHeightSampler = null; // the old mesh no longer matches this map
         }
 
         /// <summary>Legacy alias, identical to <see cref="SampleHeight"/>; kept so existing call sites compile.</summary>
@@ -45,7 +54,9 @@ namespace RiftSurvivors.Visuals
 
         public static Vector3 Snap(Vector3 position)
         {
-            position.y = SampleHeight(position.x, position.z);
+            position.y = ExactHeightSampler != null
+                ? ExactHeightSampler(position.x, position.z)
+                : SampleHeight(position.x, position.z);
             return position;
         }
     }

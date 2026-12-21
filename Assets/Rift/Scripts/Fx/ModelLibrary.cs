@@ -19,6 +19,19 @@ namespace RiftSurvivors.Fx
         /// <summary>Unity's built-in "Ignore Raycast" layer.</summary>
         public const int IgnoreRaycastLayer = 2;
 
+        /// <summary>Height budget for the player warrior, shop NPCs and menu characters (metres).</summary>
+        public const float CharacterHeight = 1.8f;
+        /// <summary>Height budget for standard enemies (metres) - inside the 1.4-2.0u band.</summary>
+        public const float EnemyHeight = 1.5f;
+        /// <summary>Height budget for stage bosses (metres) - inside the 3.2-4.2u band.</summary>
+        public const float BossHeight = 3.6f;
+        /// <summary>Height budget for mini bosses (metres).</summary>
+        public const float MinibossHeight = 3.2f;
+        /// <summary>Height budget for breakable pots (metres).</summary>
+        public const float PotHeight = 0.9f;
+        /// <summary>Height budget for shrines and altars (metres).</summary>
+        public const float ShrineHeight = 2.4f;
+
         static readonly Dictionary<string, GameObject> ModelCache = new Dictionary<string, GameObject>();
         static readonly Dictionary<string, string> ModelPathCache = new Dictionary<string, string>();
         static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>();
@@ -55,6 +68,7 @@ namespace RiftSurvivors.Fx
         static Shader FindLitShader()
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/SimpleLit");
             if (shader == null) shader = Shader.Find("Standard");
             return shader;
         }
@@ -151,6 +165,8 @@ namespace RiftSurvivors.Fx
                 name = "Palette_" + ColorUtility.ToHtmlStringRGB(color),
             };
             material.color = color;
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            material.enableInstancing = true;
             if (emission > 0f)
             {
                 material.EnableKeyword("_EMISSION");
@@ -175,35 +191,131 @@ namespace RiftSurvivors.Fx
             GameObject prefab = LoadModel(name);
             if (prefab == null) return null;
 
-            GameObject instance = UnityEngine.Object.Instantiate(prefab);
-            instance.name = name;
+            // Outer pivot: holds the normalised scale and is what callers move.
+            // The Animator lives deeper, so no clip can ever overwrite this scale.
+            var instance = new GameObject(name);
+            Transform outer = instance.transform;
+            outer.SetParent(parent, false);
+            outer.localPosition = position;
+            outer.localRotation = Quaternion.identity;   // +Z forward
+            outer.localScale = Vector3.one;
 
-            Transform transform = instance.transform;
-            transform.SetParent(parent, false);
-            transform.localPosition = position;
-            transform.localScale = Vector3.one * scale;
-            NormalizeModelScale(instance);
+            // Isolated animation pivot: the visual (with its Animator) hangs below
+            // this transform; procedural layers only ever touch the pivot.
+            var pivotObject = new GameObject("ModelPivot");
+            Transform pivot = pivotObject.transform;
+            pivot.SetParent(outer, false);
 
-            StripColliders(instance);
-            ApplyPalette(instance, tint);
+            GameObject visual = UnityEngine.Object.Instantiate(prefab);
+            visual.name = name + "_Visual";
+            Transform visualTransform = visual.transform;
+            visualTransform.SetParent(pivot, false);
+            visualTransform.localPosition = Vector3.zero;
+            visualTransform.localRotation = Quaternion.identity;
+            visualTransform.localScale = Vector3.one;
+
+            StripColliders(visual);
+            ApplyPalette(visual, tint);
             SetLayerRecursively(instance, IgnoreRaycastLayer);
+
+            float targetHeight = TargetHeight(name);
+            if (targetHeight > 0f)
+            {
+                // Bounds come from every renderer (SkinnedMeshRenderer, MeshRenderer
+                // under MeshFilter, ...), in world space, so nested parent scaling is
+                // folded in before the height is normalised.
+                if (TryMeasureWorldBounds(instance, out Bounds bounds) && bounds.size.y > 0.0001f)
+                {
+                    float target = targetHeight * Mathf.Max(0.01f, scale);
+                    outer.localScale = Vector3.one * (target / bounds.size.y);
+                }
+                else
+                {
+                    outer.localScale = Vector3.one * scale;
+                }
+
+                // Feet pivot: the visual is lifted so its lowest point sits on the
+                // spawn point's floor plane (y = 0 in the model's own space).
+                if (TryMeasureWorldBounds(instance, out Bounds placed))
+                {
+                    float feetDelta = outer.position.y - placed.min.y;
+                    if (Mathf.Abs(feetDelta) > 0.0001f) outer.position += Vector3.up * feetDelta;
+                }
+            }
+            else
+            {
+                // Props keep the caller's scale so terrain scatter stays varied.
+                outer.localScale = Vector3.one * scale;
+            }
+
+            AttachAnimation(visual, name);
             return instance;
         }
 
         /// <summary>
-        /// FBX unit quirk: Blender writes the file in centimetres, so the imported mesh node can
-        /// arrive with a uniform scale (100, 10 or 0.01). The metre geometry inside is authored
-        /// correctly - normalise the uniform node scale to 1 so models render at their real size.
+        /// Authored world height for a model category, or 0 when the caller's scale
+        /// should be kept (generic props). Every creature shares one readable
+        /// silhouette scale no matter what units its FBX was exported in.
         /// </summary>
-        static void NormalizeModelScale(GameObject root)
+        static float TargetHeight(string name)
         {
-            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (string.IsNullOrEmpty(name)) return 0f;
+            if (name.StartsWith("char_", StringComparison.OrdinalIgnoreCase)) return CharacterHeight;
+            if (name.StartsWith("enemy_", StringComparison.OrdinalIgnoreCase))
             {
-                Vector3 ls = t.lossyScale;
-                if (Mathf.Abs(ls.x - 1f) < 0.0001f) continue;
-                if (Mathf.Abs(ls.x - ls.y) > 0.0001f || Mathf.Abs(ls.x - ls.z) > 0.0001f) continue;
-                t.localScale /= ls.x;
+                if (name.IndexOf("stage_boss", StringComparison.OrdinalIgnoreCase) >= 0) return BossHeight;
+                if (name.IndexOf("miniboss", StringComparison.OrdinalIgnoreCase) >= 0) return MinibossHeight;
+                return EnemyHeight;
             }
+            if (name.StartsWith("prop_pot_", StringComparison.OrdinalIgnoreCase)) return PotHeight;
+            if (name.StartsWith("prop_shrine_", StringComparison.OrdinalIgnoreCase)) return ShrineHeight;
+            return 0f;
+        }
+
+        /// <summary>
+        /// Combined world bounds of every visible renderer under <paramref name="root"/>.
+        /// Renderer.bounds is used for both SkinnedMeshRenderer and MeshFilter
+        /// hierarchies; a skinned renderer that has not been posed yet (empty world
+        /// bounds in edit mode) falls back to its authored local bounds.
+        /// </summary>
+        static bool TryMeasureWorldBounds(GameObject root, out Bounds bounds)
+        {
+            bounds = default;
+            bool has = false;
+            if (root == null) return false;
+
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || !renderer.enabled) continue;
+                if (!renderer.gameObject.activeInHierarchy) continue;
+                if (renderer.gameObject.name.IndexOf("_COL", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (renderer is ParticleSystemRenderer || renderer is LineRenderer || renderer is TrailRenderer) continue;
+
+                Bounds world = renderer.bounds;
+                if (world.size.sqrMagnitude > 1e-8f)
+                {
+                    if (!has) { bounds = world; has = true; }
+                    else bounds.Encapsulate(world);
+                    continue;
+                }
+
+                Bounds local = renderer.localBounds;
+                if (local.size.sqrMagnitude <= 1e-8f) continue;
+                Matrix4x4 matrix = renderer.localToWorldMatrix;
+                Vector3 min = local.min;
+                Vector3 max = local.max;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3(
+                        (i & 1) == 0 ? min.x : max.x,
+                        (i & 2) == 0 ? min.y : max.y,
+                        (i & 4) == 0 ? min.z : max.z);
+                    Vector3 point = matrix.MultiplyPoint3x4(corner);
+                    if (!has) { bounds = new Bounds(point, Vector3.zero); has = true; }
+                    else bounds.Encapsulate(point);
+                }
+            }
+            return has;
         }
 
         static void StripColliders(GameObject root)
@@ -226,7 +338,7 @@ namespace RiftSurvivors.Fx
                 {
                     Material existing = materials[i];
                     if (!IsDefaultMaterial(existing)) continue; // keep authored materials
-                    Color color = tint ?? (existing != null ? existing.color : Color.white);
+                    Color color = tint ?? (existing != null && existing.HasProperty("_Color") ? existing.color : Color.white);
                     Material palette = PaletteMaterial(color);
                     if (palette == null) continue;
                     materials[i] = palette;
@@ -234,6 +346,7 @@ namespace RiftSurvivors.Fx
                 }
                 if (changed) renderer.sharedMaterials = materials;
             }
+            SanitizeMaterials(root);
         }
 
         /// <summary>True for null materials and the importer's default material.</summary>
@@ -241,6 +354,113 @@ namespace RiftSurvivors.Fx
         {
             if (material == null) return true;
             return material.name.StartsWith("Default", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Guarantees every shared material renders under URP: pink
+        /// Hidden/InternalErrorShader and built-in Standard slots become URP
+        /// Lit/SimpleLit, textures sample with point filtering and instancing is on.
+        /// </summary>
+        static void SanitizeMaterials(GameObject root)
+        {
+            var resolved = new Dictionary<Material, Material>();
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] materials = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    Material material = materials[i];
+                    if (material == null) continue;
+                    if (!resolved.TryGetValue(material, out Material fixedMaterial))
+                    {
+                        fixedMaterial = SanitizeMaterial(material);
+                        resolved[material] = fixedMaterial;
+                    }
+                    if (!ReferenceEquals(fixedMaterial, material))
+                    {
+                        materials[i] = fixedMaterial;
+                        changed = true;
+                    }
+                }
+                if (changed) renderer.sharedMaterials = materials;
+            }
+        }
+
+        static Material SanitizeMaterial(Material material)
+        {
+            if (material == null) return null;
+            Shader shader = material.shader;
+            if (shader == null || IsBrokenShader(shader))
+            {
+                Shader lit = FindLitShader();
+                if (lit == null) return material;
+                var replacement = new Material(lit) { name = material.name + "_URP" };
+                Color color = material.HasProperty("_Color") ? material.color : Color.white;
+                replacement.color = color;
+                if (replacement.HasProperty("_BaseColor")) replacement.SetColor("_BaseColor", color);
+                if (material.HasProperty("_MainTex"))
+                {
+                    Texture main = material.mainTexture;
+                    if (main != null)
+                    {
+                        replacement.mainTexture = main;
+                        if (replacement.HasProperty("_BaseMap")) replacement.SetTexture("_BaseMap", main);
+                    }
+                }
+                material = replacement;
+            }
+
+            material.enableInstancing = true;
+            foreach (string property in material.GetTexturePropertyNames())
+            {
+                Texture texture = material.GetTexture(property);
+                if (texture != null && texture.filterMode != FilterMode.Point) texture.filterMode = FilterMode.Point;
+            }
+            return material;
+        }
+
+        /// <summary>True for the pink error shader and any other hidden shader Unity cannot render.</summary>
+        static bool IsBrokenShader(Shader shader)
+        {
+            if (shader == null) return true;
+            string shaderName = shader.name;
+            if (shaderName == "Hidden/InternalErrorShader") return true;
+            if (shaderName.StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase)) return true;
+            // The built-in Standard shader renders magenta under URP.
+            return shaderName == "Standard" || shaderName.StartsWith("Standard (", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Rigged characters get an Animator (WarriorAnimator for the imported
+        /// warrior) plus a <see cref="CharacterAnimDriver"/> so Idle/Run cross-fades
+        /// instead of freezing in the bind pose. The driver runs after the Animator
+        /// and owns the scale of the transform it sits on.
+        /// </summary>
+        static void AttachAnimation(GameObject visual, string name)
+        {
+            if (visual == null || string.IsNullOrEmpty(name)) return;
+            if (!name.StartsWith("char_", StringComparison.OrdinalIgnoreCase)) return;
+
+            bool warrior = string.Equals(name, "char_warrior_custom", StringComparison.OrdinalIgnoreCase);
+            Animator animator = visual.GetComponent<Animator>();
+            if (animator == null) animator = visual.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                if (!warrior) return;
+                animator = visual.AddComponent<Animator>();
+            }
+
+            if (animator.runtimeAnimatorController == null && warrior)
+            {
+                RuntimeAnimatorController controller = Resources.Load<RuntimeAnimatorController>("WarriorAnimator");
+                if (controller != null) animator.runtimeAnimatorController = controller;
+            }
+            animator.applyRootMotion = false;
+            if (animator.runtimeAnimatorController == null) return;
+
+            if (animator.gameObject.GetComponent<CharacterAnimDriver>() == null)
+                animator.gameObject.AddComponent<CharacterAnimDriver>();
         }
 
         static void SetLayerRecursively(GameObject root, int layer)

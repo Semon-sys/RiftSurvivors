@@ -24,15 +24,12 @@ namespace RiftSurvivors.Visuals
     /// </summary>
     public sealed class TerrainBuilder : MonoBehaviour
     {
-        const int Resolution = 160;
+        // The height field is defined on this exact lattice: sampling it at the same
+        // vertex positions makes the rendered mesh, its collider and
+        // TerrainField.SampleHeight agree by construction.
+        const int Resolution = GenerativeMapBuilder.HeightResolution;
         const float TextureTileSize = 7f;
         const int PropClusterCount = 110;
-
-        struct TrailSegment
-        {
-            public Vector2 A;
-            public Vector2 B;
-        }
 
         enum PropKind
         {
@@ -40,22 +37,20 @@ namespace RiftSurvivors.Visuals
             Cactus,
             Rock,
             Ruin,
-            Flower,
             Crystal,
-            Brush,
             DeadTree
         }
 
         public BiomeId Biome { get; private set; } = BiomeId.VerdantRuins;
 
-        readonly List<TrailSegment> _trails = new List<TrailSegment>();
         System.Random _rng;
+        Vector3[] _surface;
+        int _surfaceRes;
+        float _surfaceStep;
+        float _surfaceHalf;
         Material _pineMaterial;
         Material _rockMaterial;
         Material _ruinMaterial;
-        Material _flowerMaterialA;
-        Material _flowerMaterialB;
-        Material _brushMaterial;
         Material _cactusMaterial;
         Material _crystalMaterialA;
         Material _crystalMaterialB;
@@ -89,6 +84,7 @@ namespace RiftSurvivors.Visuals
 
         void ClearChildren()
         {
+            TerrainField.ExactHeightSampler = null;
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 GameObject go = transform.GetChild(i).gameObject;
@@ -98,11 +94,15 @@ namespace RiftSurvivors.Visuals
             }
         }
 
+        void OnDestroy()
+        {
+            TerrainField.ExactHeightSampler = null;
+        }
+
         void Build()
         {
             unchecked { _rng = new System.Random(TerrainField.CurrentSeed * 486187739 + (int)Biome * 7919); }
             ResetMaterialCache();
-            BuildTrails();
             BuildTerrainMesh();
             ScatterProps();
             ApplyAtmosphere();
@@ -115,9 +115,6 @@ namespace RiftSurvivors.Visuals
             _pineMaterial = null;
             _rockMaterial = null;
             _ruinMaterial = null;
-            _flowerMaterialA = null;
-            _flowerMaterialB = null;
-            _brushMaterial = null;
             _cactusMaterial = null;
             _crystalMaterialA = null;
             _crystalMaterialB = null;
@@ -153,16 +150,29 @@ namespace RiftSurvivors.Visuals
             }
         }
 
+        string CliffTexture
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return "tex_sandstone";
+                    case BiomeId.AshenWastes: return "tex_basalt";
+                    default: return "tex_cliff";
+                }
+            }
+        }
+
         Color GroundTint
         {
             get
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(1f, 0.93f, 0.72f);
+                    case BiomeId.Desert: return new Color(0.95f, 0.86f, 0.68f);
                     case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.92f);
                     case BiomeId.AshenWastes: return new Color(0.82f, 0.68f, 0.62f);
-                    default: return new Color(0.80f, 1f, 0.78f);
+                    default: return new Color(0.80f, 0.96f, 0.74f);
                 }
             }
         }
@@ -173,9 +183,9 @@ namespace RiftSurvivors.Visuals
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(1f, 0.72f, 0.48f);
-                    case BiomeId.CrystalCanyon: return new Color(0.92f, 0.55f, 1f);
-                    default: return new Color(0.95f, 0.70f, 0.42f);
+                    case BiomeId.Desert: return new Color(0.72f, 0.55f, 0.38f);
+                    case BiomeId.CrystalCanyon: return new Color(0.82f, 0.58f, 0.92f);
+                    default: return new Color(0.80f, 0.70f, 0.55f);
                 }
             }
         }
@@ -186,74 +196,40 @@ namespace RiftSurvivors.Visuals
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(0.98f, 0.78f, 0.55f);
+                    case BiomeId.Desert: return new Color(0.80f, 0.58f, 0.40f);
                     case BiomeId.CrystalCanyon: return new Color(0.70f, 0.58f, 0.95f);
                     case BiomeId.AshenWastes: return new Color(0.78f, 0.58f, 0.55f);
-                    default: return new Color(0.62f, 0.72f, 0.72f);
+                    default: return new Color(0.58f, 0.66f, 0.66f);
+                }
+            }
+        }
+
+        Color ChuteTint
+        {
+            get
+            {
+                switch (Biome)
+                {
+                    case BiomeId.Desert: return new Color(0.95f, 0.72f, 0.48f);
+                    case BiomeId.CrystalCanyon: return new Color(0.92f, 0.68f, 0.98f);
+                    case BiomeId.AshenWastes: return new Color(0.98f, 0.72f, 0.56f);
+                    default: return new Color(0.90f, 0.74f, 0.52f);
                 }
             }
         }
 
         // --------------------------------------------------------------- trails
 
-        void BuildTrails()
-        {
-            _trails.Clear();
-            IReadOnlyList<PoiPlacement> pois = TerrainField.Current.Pois;
-            PoiPlacement spawn = FindPoi(pois, "Spawn");
-            PoiPlacement boss = FindPoi(pois, "BossPortal");
-            PoiPlacement drake = FindPoi(pois, "DrakePit");
-            PoiPlacement rift = FindPoi(pois, "RiftPit");
-            PoiPlacement camp1 = FindPoi(pois, "JungleCamp1");
-            PoiPlacement camp2 = FindPoi(pois, "JungleCamp2");
-
-            var charges = new List<PoiPlacement>();
-            for (int i = 0; i < pois.Count; i++)
-                if (pois[i].Name.StartsWith("ChargeShrine")) charges.Add(pois[i]);
-
-            for (int i = 0; i < charges.Count; i++) AddTrail(spawn.Position, charges[i].Position);
-            if (charges.Count > 0) AddTrail(charges[0].Position, camp1.Position);
-            if (charges.Count > 1) AddTrail(charges[1].Position, camp2.Position);
-            if (charges.Count > 2) AddTrail(charges[2].Position, camp1.Position);
-            if (charges.Count > 3) AddTrail(charges[3].Position, camp2.Position);
-            AddTrail(camp1.Position, drake.Position);
-            AddTrail(camp2.Position, rift.Position);
-            AddTrail(drake.Position, boss.Position);
-            AddTrail(rift.Position, boss.Position);
-        }
-
-        void AddTrail(Vector2 a, Vector2 b)
-        {
-            _trails.Add(new TrailSegment { A = a, B = b });
-        }
-
-        static PoiPlacement FindPoi(IReadOnlyList<PoiPlacement> pois, string name)
-        {
-            for (int i = 0; i < pois.Count; i++)
-                if (pois[i].Name == name) return pois[i];
-            return default;
-        }
-
+        /// <summary>Strength of the carved trail-ramp corridor at a position (0 outside, 1 on its floor).</summary>
         float TrailInfluence(float x, float z)
         {
-            var point = new Vector2(x, z);
-            float best = 0f;
-            for (int i = 0; i < _trails.Count; i++)
-            {
-                float distance = DistanceToSegment(point, _trails[i].A, _trails[i].B);
-                float weight = 1f - Mathf.SmoothStep(2.2f, 3.8f, distance);
-                if (weight > best) best = weight;
-            }
-            return best;
+            return TerrainField.Current.PathInfluence(x, z);
         }
 
-        static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+        /// <summary>Strength of a marked downhill slide chute at a position.</summary>
+        float SlideInfluence(float x, float z)
         {
-            Vector2 ab = b - a;
-            float lengthSq = ab.sqrMagnitude;
-            if (lengthSq <= 0.0001f) return (point - a).magnitude;
-            float t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / lengthSq);
-            return (point - (a + ab * t)).magnitude;
+            return TerrainField.Current.SlideChuteInfluence(x, z);
         }
 
         // ---------------------------------------------------------------- mesh
@@ -268,6 +244,7 @@ namespace RiftSurvivors.Visuals
 
             var positions = new Vector3[count];
             var trail = new float[count];
+            var slide = new float[count];
 
             for (int z = 0; z < res; z++)
             {
@@ -278,6 +255,7 @@ namespace RiftSurvivors.Visuals
                     float wz = -half + z * step;
                     positions[i] = new Vector3(wx, TerrainField.SampleHeight(wx, wz), wz);
                     trail[i] = TrailInfluence(wx, wz);
+                    slide[i] = SlideInfluence(wx, wz);
                 }
             }
 
@@ -290,9 +268,10 @@ namespace RiftSurvivors.Visuals
             var groundTris = new List<int>(count * 6);
             var groundAltTris = new List<int>(count * 6);
             var pathTris = new List<int>(count * 6);
+            var chuteTris = new List<int>(count * 6);
             var cliffTris = new List<int>(count * 6);
 
-            void AddTriangle(Vector3 a, Vector3 b, Vector3 c, float pathInfluence)
+            void AddTriangle(Vector3 a, Vector3 b, Vector3 c, float pathInfluence, float slideInfluence)
             {
                 Vector3 faceNormal = Vector3.Cross(b - a, c - a).normalized;
                 int start = vertices.Count;
@@ -303,11 +282,12 @@ namespace RiftSurvivors.Visuals
                 uvs.Add(new Vector2(c.x / TextureTileSize, c.z / TextureTileSize));
 
                 float averageHeight = (a.y + b.y + c.y) / 3f;
-                Color color = FaceColor(faceNormal, averageHeight, pathInfluence, (a + b + c) / 3f);
+                Color color = FaceColor(faceNormal, averageHeight, pathInfluence, slideInfluence, (a + b + c) / 3f);
                 colors.Add(color); colors.Add(color); colors.Add(color);
 
                 int band = Mathf.FloorToInt(averageHeight / GenerativeMapBuilder.TerraceStep);
-                List<int> target = pathInfluence > 0.28f ? pathTris
+                List<int> target = slideInfluence > 0.30f ? chuteTris
+                    : pathInfluence > 0.28f ? pathTris
                     : (1f - faceNormal.y > 0.30f || averageHeight > 16f) ? cliffTris
                     : (band & 1) == 0 ? groundTris
                     : groundAltTris;
@@ -333,9 +313,11 @@ namespace RiftSurvivors.Visuals
                     colliderIndices[colliderIndex++] = i3;
 
                     AddTriangle(positions[i0], positions[i2], positions[i1],
-                        (trail[i0] + trail[i2] + trail[i1]) / 3f);
+                        (trail[i0] + trail[i2] + trail[i1]) / 3f,
+                        (slide[i0] + slide[i2] + slide[i1]) / 3f);
                     AddTriangle(positions[i1], positions[i2], positions[i3],
-                        (trail[i1] + trail[i2] + trail[i3]) / 3f);
+                        (trail[i1] + trail[i2] + trail[i3]) / 3f,
+                        (slide[i1] + slide[i2] + slide[i3]) / 3f);
                 }
             }
 
@@ -345,11 +327,12 @@ namespace RiftSurvivors.Visuals
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
-            mesh.subMeshCount = 4;
+            mesh.subMeshCount = 5;
             mesh.SetTriangles(groundTris, 0);
             mesh.SetTriangles(groundAltTris, 1);
             mesh.SetTriangles(pathTris, 2);
-            mesh.SetTriangles(cliffTris, 3);
+            mesh.SetTriangles(chuteTris, 3);
+            mesh.SetTriangles(cliffTris, 4);
             mesh.RecalculateBounds();
 
             var terrainGo = new GameObject("Terrain");
@@ -361,7 +344,8 @@ namespace RiftSurvivors.Visuals
                 TexturedMaterial(GroundTexture, GroundTint, 0.12f),
                 TexturedMaterial(GroundTexture, GroundTint * 0.82f, 0.12f),
                 TexturedMaterial(AccentTexture, AccentTint, 0.10f),
-                TexturedMaterial("tex_cliff", CliffTint, 0.08f)
+                TexturedMaterial(AccentTexture, ChuteTint, 0.08f),
+                TexturedMaterial(CliffTexture, CliffTint, 0.08f)
             };
 
             var colliderMesh = new Mesh { name = "TerrainCollider" };
@@ -370,22 +354,60 @@ namespace RiftSurvivors.Visuals
             colliderMesh.SetTriangles(colliderIndices, 0);
             colliderMesh.RecalculateBounds();
             terrainGo.AddComponent<MeshCollider>().sharedMesh = colliderMesh;
+
+            _surface = positions;
+            _surfaceRes = res;
+            _surfaceStep = step;
+            _surfaceHalf = half;
+            TerrainField.ExactHeightSampler = GroundHeight;
+        }
+
+        /// <summary>
+        /// Height of the rendered terrain mesh at a world position, interpolated over the
+        /// same triangles as the collider. Props and interactables use this so they sit
+        /// exactly on the visible ground instead of the analytic height between vertices.
+        /// </summary>
+        float GroundHeight(float x, float z)
+        {
+            if (_surface == null) return TerrainField.SampleHeight(x, z);
+
+            float fx = Mathf.Clamp((x + _surfaceHalf) / _surfaceStep, 0f, _surfaceRes - 1.001f);
+            float fz = Mathf.Clamp((z + _surfaceHalf) / _surfaceStep, 0f, _surfaceRes - 1.001f);
+            int ix = (int)fx;
+            int iz = (int)fz;
+            float tx = fx - ix;
+            float tz = fz - iz;
+
+            int i00 = iz * _surfaceRes + ix;
+            int i10 = i00 + 1;
+            int i01 = i00 + _surfaceRes;
+            int i11 = i01 + 1;
+            float h00 = _surface[i00].y;
+            float h10 = _surface[i10].y;
+            float h01 = _surface[i01].y;
+            float h11 = _surface[i11].y;
+
+            if (tx + tz <= 1f)
+                return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
+            return h11 + (h01 - h11) * (1f - tx) + (h10 - h11) * (1f - tz);
         }
 
         /// <summary>
         /// Per-face colour: biome tint by slope and elevation, an alternating shade on
         /// every height step, and a shadow term on steep faces for the blocky look.
         /// </summary>
-        Color FaceColor(Vector3 normal, float height, float pathInfluence, Vector3 center)
+        Color FaceColor(Vector3 normal, float height, float pathInfluence, float slideInfluence, Vector3 center)
         {
             float slope = 1f - normal.y;
             float elevation = Mathf.InverseLerp(2f, 18f, height);
 
             Color color = Color.Lerp(GroundTint, CliffTint, Mathf.SmoothStep(0f, 1f, slope * 2.4f));
             color = Color.Lerp(color, AccentTint, elevation * 0.4f);
-            color = Color.Lerp(color, AccentTint * 0.9f, Mathf.Clamp01(pathInfluence));
+            // Trails keep the accent material's own tint; only a touch of shading here,
+            // so the dirt does not get tinted twice and turn radioactive.
+            color *= Mathf.Lerp(1f, 0.92f, Mathf.Clamp01(pathInfluence));
 
-            // Alternate the shade on every 1.25-unit terrace level: with chunky steps the
+            // Alternate the shade on every terrace level: with chunky steps the
             // bands are wide, so a strong contrast makes the stacked blocks read instantly.
             int band = Mathf.FloorToInt(height / GenerativeMapBuilder.TerraceStep);
             color *= (band & 1) == 0 ? 1.14f : 0.70f;
@@ -397,6 +419,9 @@ namespace RiftSurvivors.Visuals
             float slide = Mathf.Clamp01(-TerrainField.Current.StepRampBias(center.x, center.z))
                           * Mathf.Clamp01(slope * 2.2f);
             color = Color.Lerp(color, CliffTint * 0.70f, slide);
+
+            // Carved slide chutes keep a bright warm floor so the descent reads at a glance.
+            color = Color.Lerp(color, new Color(1f, 0.94f, 0.82f), Mathf.Clamp01(slideInfluence));
 
             float grain = 0.92f + 0.08f * Mathf.PerlinNoise(center.x * 0.11f + 7.3f, center.z * 0.11f + 3.1f);
             color *= grain;
@@ -425,15 +450,20 @@ namespace RiftSurvivors.Visuals
         void ScatterProps()
         {
             Transform root = Group("Props");
-            float maxRadius = TerrainField.WorldSize * 0.46f;
-            List<Vector2> centers = PoissonDisc(PropClusterCount, 7.5f, maxRadius);
+
+            // Strict floor cleanliness: scenery only frames the perimeter. The whole
+            // playable bowl stays clear for enemies, shrines, shops, chests and pots.
+            float innerRadius = TerrainField.WorldSize * 0.30f;
+            float outerRadius = TerrainField.WorldSize * 0.46f;
+            List<Vector2> centers = PoissonRing(PropClusterCount, 7.5f, innerRadius, outerRadius);
             for (int i = 0; i < centers.Count; i++)
             {
                 Vector2 center = centers[i];
                 if (InClearing(center.x, center.y, 2f)) continue;
-                if (TrailInfluence(center.x, center.y) > 0.2f) continue;
+                if (TrailInfluence(center.x, center.y) > 0.15f) continue;
+                if (SlideInfluence(center.x, center.y) > 0.15f) continue;
                 Vector3 normal = TerrainField.SampleNormal(center.x, center.y);
-                if (normal.y < 0.55f) continue;
+                if (normal.y < 0.50f) continue;
 
                 float height = TerrainField.SampleHeight(center.x, center.y);
                 PropKind kind = PickPropKind(height);
@@ -441,15 +471,17 @@ namespace RiftSurvivors.Visuals
             }
         }
 
-        List<Vector2> PoissonDisc(int targetCount, float minDistance, float maxRadius)
+        List<Vector2> PoissonRing(int targetCount, float minDistance, float innerRadius, float outerRadius)
         {
             var points = new List<Vector2>();
             float minSq = minDistance * minDistance;
+            float innerSq = innerRadius * innerRadius;
+            float outerSq = outerRadius * outerRadius;
             int attempts = targetCount * 60;
             while (points.Count < targetCount && attempts-- > 0)
             {
                 float angle = NextFloat() * Mathf.PI * 2f;
-                float radius = Mathf.Sqrt(NextFloat()) * maxRadius;
+                float radius = Mathf.Sqrt(Mathf.Lerp(innerSq, outerSq, NextFloat()));
                 var candidate = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
 
                 bool accepted = true;
@@ -469,46 +501,44 @@ namespace RiftSurvivors.Visuals
             {
                 case BiomeId.Desert:
                     if (height > 9f && roll < 0.5f) return PropKind.Rock;
-                    return roll < 0.42f ? PropKind.Cactus
-                        : roll < 0.62f ? PropKind.Rock
-                        : roll < 0.78f ? PropKind.Ruin
-                        : roll < 0.92f ? PropKind.Flower
-                        : PropKind.Crystal;
+                    return roll < 0.55f ? PropKind.Cactus
+                        : roll < 0.78f ? PropKind.Rock
+                        : PropKind.Ruin;
                 case BiomeId.CrystalCanyon:
-                    return roll < 0.32f ? PropKind.Crystal
-                        : roll < 0.58f ? PropKind.Rock
-                        : roll < 0.74f ? PropKind.Ruin
-                        : roll < 0.88f ? PropKind.Flower
+                    return roll < 0.42f ? PropKind.Crystal
+                        : roll < 0.72f ? PropKind.Rock
+                        : roll < 0.90f ? PropKind.Ruin
                         : PropKind.DeadTree;
                 case BiomeId.AshenWastes:
-                    return roll < 0.26f ? PropKind.DeadTree
-                        : roll < 0.52f ? PropKind.Rock
-                        : roll < 0.68f ? PropKind.Crystal
-                        : roll < 0.84f ? PropKind.Ruin
-                        : PropKind.Flower;
+                    return roll < 0.36f ? PropKind.DeadTree
+                        : roll < 0.66f ? PropKind.Rock
+                        : roll < 0.84f ? PropKind.Crystal
+                        : PropKind.Ruin;
                 default:
                     if (height > 12f && roll < 0.55f) return PropKind.Rock;
-                    return roll < 0.40f ? PropKind.Pine
-                        : roll < 0.55f ? PropKind.Rock
-                        : roll < 0.70f ? PropKind.Flower
-                        : roll < 0.84f ? PropKind.Ruin
-                        : PropKind.Brush;
+                    return roll < 0.55f ? PropKind.Pine
+                        : roll < 0.80f ? PropKind.Rock
+                        : PropKind.Ruin;
             }
         }
 
         void ScatterCluster(Transform parent, Vector2 center, PropKind kind)
         {
-            int members = 3 + _rng.Next(6);
+            int members = 2 + _rng.Next(3);
             for (int i = 0; i < members; i++)
             {
                 float angle = NextFloat() * Mathf.PI * 2f;
-                float radius = Mathf.Sqrt(NextFloat()) * 2.7f;
+                float radius = Mathf.Sqrt(NextFloat()) * 2.2f;
                 float x = center.x + Mathf.Cos(angle) * radius;
                 float z = center.y + Mathf.Sin(angle) * radius;
                 if (InClearing(x, z, 0.8f)) continue;
-                if (TrailInfluence(x, z) > 0.35f) continue;
+                if (TrailInfluence(x, z) > 0.2f) continue;
+                if (SlideInfluence(x, z) > 0.2f) continue;
 
-                float height = TerrainField.SampleHeight(x, z);
+                Vector3 normal = TerrainField.SampleNormal(x, z);
+                if (normal.y < 0.70f) continue;
+
+                float height = GroundHeight(x, z);
                 var position = new Vector3(x, height, z);
                 SpawnProp(kind, parent, position);
             }
@@ -549,14 +579,8 @@ namespace RiftSurvivors.Visuals
                 case PropKind.Ruin:
                     SpawnRuin(parent, position, scale);
                     break;
-                case PropKind.Flower:
-                    SpawnFlowers(parent, position);
-                    break;
                 case PropKind.Crystal:
                     SpawnCrystal(parent, position, scale);
-                    break;
-                case PropKind.Brush:
-                    SpawnBrush(parent, position, scale);
                     break;
                 default:
                     SpawnDeadTree(parent, position, scale);
@@ -647,26 +671,6 @@ namespace RiftSurvivors.Visuals
             }
         }
 
-        void SpawnFlowers(Transform parent, Vector3 position)
-        {
-            Material first = PropMaterial(ref _flowerMaterialA, new Color(1f, 0.28f, 0.62f), 0.6f);
-            Material second = PropMaterial(ref _flowerMaterialB, new Color(1f, 0.82f, 0.22f), 0.6f);
-            int count = 3 + _rng.Next(5);
-            for (int i = 0; i < count; i++)
-            {
-                float x = position.x + NextFloat() * 1.6f - 0.8f;
-                float z = position.z + NextFloat() * 1.6f - 0.8f;
-                float h = TerrainField.SampleHeight(x, z);
-                GameObject flower = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                flower.name = "Flower";
-                flower.transform.SetParent(parent, false);
-                flower.transform.position = new Vector3(x, h + 0.12f, z);
-                flower.transform.localScale = Vector3.one * (0.08f + NextFloat() * 0.08f);
-                Destroy(flower.GetComponent<Collider>());
-                flower.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
-            }
-        }
-
         void SpawnCrystal(Transform parent, Vector3 position, float scale)
         {
             Material first = PropMaterial(ref _crystalMaterialA, new Color(0.45f, 0.92f, 1f), 2.2f);
@@ -676,7 +680,7 @@ namespace RiftSurvivors.Visuals
             {
                 float x = position.x + NextFloat() * 1.4f - 0.7f;
                 float z = position.z + NextFloat() * 1.4f - 0.7f;
-                float h = TerrainField.SampleHeight(x, z);
+                float h = GroundHeight(x, z);
                 GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 crystal.name = "Crystal";
                 crystal.transform.SetParent(parent, false);
@@ -685,25 +689,6 @@ namespace RiftSurvivors.Visuals
                 crystal.transform.localScale = new Vector3(0.22f * scale, (1.2f + NextFloat() * 1.6f) * scale, 0.22f * scale);
                 Destroy(crystal.GetComponent<Collider>());
                 crystal.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
-            }
-        }
-
-        void SpawnBrush(Transform parent, Vector3 position, float scale)
-        {
-            Material leaves = PropMaterial(ref _brushMaterial, new Color(0.10f, 0.44f, 0.24f));
-            var brush = new GameObject("StealthBrushCluster");
-            brush.transform.SetParent(parent, false);
-            brush.transform.position = position;
-            brush.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
-            for (int i = 0; i < 3; i++)
-            {
-                GameObject blob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                blob.name = "Leaf";
-                blob.transform.SetParent(brush.transform, false);
-                blob.transform.localPosition = new Vector3(NextFloat() * 0.9f - 0.45f, 0.35f + i * 0.25f, NextFloat() * 0.9f - 0.45f);
-                blob.transform.localScale = new Vector3(1.1f - i * 0.2f, 0.65f, 1.1f - i * 0.2f) * scale;
-                Destroy(blob.GetComponent<Collider>());
-                blob.GetComponent<MeshRenderer>().sharedMaterial = leaves;
             }
         }
 

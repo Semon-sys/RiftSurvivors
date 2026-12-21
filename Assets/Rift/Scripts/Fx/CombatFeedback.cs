@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Random = UnityEngine.Random;
 
 namespace RiftSurvivors.Fx
 {
@@ -20,12 +22,12 @@ namespace RiftSurvivors.Fx
         public static void HitFlash(Renderer[] renderers, Color color, float duration)
         {
             if (renderers == null || renderers.Length == 0) return;
-            var host = new GameObject("FxHitFlash");
-            HitFlashDriver flash = host.AddComponent<HitFlashDriver>();
-            flash.Begin(renderers, color, Mathf.Max(0.02f, duration));
+            HitFlashDriver.Rent().Begin(renderers, color, Mathf.Max(0.02f, duration));
         }
 
         // --------------------------------------------------------- corpse launch
+
+        static readonly List<Collider> ColliderBuffer = new List<Collider>(8);
 
         /// <summary>
         /// Tumbles an already-detached corpse with the given impulse and random spin,
@@ -33,10 +35,21 @@ namespace RiftSurvivors.Fx
         /// </summary>
         public static void LaunchCorpse(GameObject body, Vector3 impulse)
         {
+            LaunchCorpse(body, impulse, null);
+        }
+
+        /// <summary>
+        /// Tumbles a detached corpse, then pops it after roughly 0.45 seconds. When
+        /// <paramref name="onFinished"/> is set the body is handed to it instead of being
+        /// destroyed, so an owner can recycle the corpse into a pool.
+        /// </summary>
+        public static void LaunchCorpse(GameObject body, Vector3 impulse, Action<GameObject> onFinished)
+        {
             if (body == null) return;
 
-            Collider[] colliders = body.GetComponentsInChildren<Collider>();
-            for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = false;
+            ColliderBuffer.Clear();
+            body.GetComponentsInChildren(true, ColliderBuffer);
+            for (int i = 0; i < ColliderBuffer.Count; i++) ColliderBuffer[i].enabled = false;
 
             Rigidbody rb = body.GetComponent<Rigidbody>();
             if (rb == null) rb = body.AddComponent<Rigidbody>();
@@ -46,14 +59,17 @@ namespace RiftSurvivors.Fx
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.linearDamping = 0.1f;
             rb.angularDamping = 0.35f;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
             rb.AddForce(impulse, ForceMode.VelocityChange);
             rb.AddTorque(
                 new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)).normalized
                 * Random.Range(7f, 13f), ForceMode.VelocityChange);
 
-            CorpseTumbler tumbler = body.AddComponent<CorpseTumbler>();
-            tumbler.Duration = 0.45f;
-            tumbler.PopColor = BodyColor(body);
+            // Reuse the tumbler on recycled corpses instead of stacking components every death.
+            CorpseTumbler tumbler = body.GetComponent<CorpseTumbler>();
+            if (tumbler == null) tumbler = body.AddComponent<CorpseTumbler>();
+            tumbler.Begin(0.45f, BodyColor(body), onFinished);
         }
 
         // ------------------------------------------------------------- pop burst
@@ -124,25 +140,41 @@ namespace RiftSurvivors.Fx
         }
     }
 
-    /// <summary>Property-block flash over a set of renderers, then clears them.</summary>
+    /// <summary>Property-block flash over a set of renderers, then clears them. Pooled per hit.</summary>
     internal sealed class HitFlashDriver : MonoBehaviour
     {
+        static readonly Stack<HitFlashDriver> Pool = new Stack<HitFlashDriver>();
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         Renderer[] _renderers;
-        MaterialPropertyBlock _block;
+        readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         Color _color;
         float _duration;
         float _time;
+
+        public static HitFlashDriver Rent()
+        {
+            while (Pool.Count > 0)
+            {
+                HitFlashDriver pooled = Pool.Pop();
+                if (pooled == null) continue;
+                pooled.gameObject.SetActive(true);
+                return pooled;
+            }
+
+            var go = new GameObject("FxHitFlash");
+            return go.AddComponent<HitFlashDriver>();
+        }
 
         public void Begin(Renderer[] renderers, Color color, float duration)
         {
             _renderers = renderers;
             _color = color;
             _duration = duration;
-            _block = new MaterialPropertyBlock();
+            _time = 0f;
+            enabled = true;
         }
 
         void Update()
@@ -166,10 +198,19 @@ namespace RiftSurvivors.Fx
                 renderer.SetPropertyBlock(_block);
             }
 
-            if (t >= 1f) Destroy(gameObject);
+            if (t >= 1f) Release();
         }
 
-        void OnDestroy()
+        void Release()
+        {
+            ClearRenderers();
+            _renderers = null;
+            enabled = false;
+            gameObject.SetActive(false);
+            Pool.Push(this);
+        }
+
+        void ClearRenderers()
         {
             if (_renderers == null) return;
             for (int i = 0; i < _renderers.Length; i++)
@@ -177,9 +218,11 @@ namespace RiftSurvivors.Fx
                 if (_renderers[i] != null) _renderers[i].SetPropertyBlock(null);
             }
         }
+
+        void OnDestroy() => ClearRenderers();
     }
 
-    /// <summary>Scales a corpse up at the end of its tumble, pops a burst and destroys it.</summary>
+    /// <summary>Scales a corpse up at the end of its tumble, pops a burst and recycles or destroys it.</summary>
     internal sealed class CorpseTumbler : MonoBehaviour
     {
         public float Duration = 0.45f;
@@ -187,10 +230,17 @@ namespace RiftSurvivors.Fx
 
         Vector3 _startScale;
         float _time;
+        Action<GameObject> _onFinished;
 
-        void Awake()
+        /// <summary>Starts a tumble; the body is handed to <paramref name="onFinished"/> when set.</summary>
+        public void Begin(float duration, Color popColor, Action<GameObject> onFinished)
         {
+            Duration = duration;
+            PopColor = popColor;
+            _onFinished = onFinished;
+            _time = 0f;
             _startScale = transform.localScale;
+            enabled = true;
         }
 
         void Update()
@@ -201,11 +251,14 @@ namespace RiftSurvivors.Fx
 
             float pop = Mathf.InverseLerp(0.85f, 1f, t);
             transform.localScale = _startScale * (1f + pop * 0.4f);
-            if (t >= 1f)
-            {
-                CombatFeedback.SpawnPopBurst(transform.position + Vector3.up * 0.4f, PopColor);
-                Destroy(gameObject);
-            }
+            if (t < 1f) return;
+
+            CombatFeedback.SpawnPopBurst(transform.position + Vector3.up * 0.4f, PopColor);
+            enabled = false;
+            Action<GameObject> finished = _onFinished;
+            _onFinished = null;
+            if (finished != null) finished(gameObject);
+            else Destroy(gameObject);
         }
     }
 

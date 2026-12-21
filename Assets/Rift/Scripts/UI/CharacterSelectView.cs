@@ -46,7 +46,7 @@ namespace RiftSurvivors.UI
         int _tierIndex;
         int _keystoneIndex;
         int _summonerF;
-        int _summonerV = (int)SummonerSpellId.Bulwark;
+        int _summonerV;
         int _focus; // 0 = none, 1 = biome, 2 = tier
 
         /// <summary>Raised with the character row index when clicked.</summary>
@@ -233,8 +233,10 @@ namespace RiftSurvivors.UI
             TierChanged?.Invoke(_tierIndex);
         }
 
-        static readonly int SummonerCount = System.Enum.GetValues(typeof(SummonerSpellId)).Length;
-        static int KeystoneCount => Mathf.Max(1, KeystoneDatabase.All.Count);
+        // The keystone / summoner systems are retired. The slots stay as int members so the
+        // Hud facade's public loadout signatures keep working without any LoL type.
+        const int SummonerCount = 1;
+        const int KeystoneCount = 1;
 
         /// <summary>Sets the displayed keystone / summoner slots without raising the change callbacks.</summary>
         public void RefreshLoadout(int keystoneIndex, int summonerF, int summonerV)

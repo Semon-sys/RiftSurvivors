@@ -88,10 +88,36 @@ public static GameObject LoadModel(string name);
 public static bool HasModel(string name);
 public static string ModelPath(string name);
 
-// AudioDirector (audio chat)
-public void Play(string name, float volume = 1f, float pitchJitter = 0.08f);
+// AudioDirector (audio chat) - original API kept; sliders are dB-curved internally
+public void Play(string name, float volume = 1f, float pitchJitter = 0.06f);
+public void PlayPitched(string name, float volume, float pitch, float pitchJitter = 0f);
+public void PlayBhopTick(int chainCount);
+public void PlayMusic();
 public void PlayMusic(string trackName);
+public void FadeToTrack(string trackName, float fadeSeconds = 0.8f);
+public void SetMusicPitch(float pitch);
+public void SetMusicVolume(float slider);
+public void SetSfxVolume(float slider);
+public void DuckMusic(float level = 0.6f, float seconds = 0.25f);
+public void StartLoop(string name, float level = 1f, float fadeSeconds = 0.12f);
+public void StopLoop(string name, float fadeSeconds = 0.15f);
+public void StopAllLoops(float fadeSeconds = 0.2f);
+public void SetSlideLoop(bool active, float intensity = 1f);
+public void SetShrineHum(bool active, float progress = 1f);
+public void SetCueCooldown(string name, float seconds);
+public static float SliderToVolume(float slider);
 ```
+
+## Audio cue set (Chat 7)
+
+Original cues unchanged. Added: `sfx_bhop_tick`, `sfx_slide_loop`, `sfx_pot_crack`,
+`sfx_pot_shatter`, `sfx_shrine_hum`, `sfx_shop_buy`, `sfx_overtime_horn`, `bgm_overtime`
+(`sfx_crit_bonk` upgraded). The director runs 8 pooled voices with per-cue cooldowns
+(0.045 s hits, 0.03 s XP), +/-6% pitch jitter and streak pitch ramps for XP and bunnyhops.
+Suggested wiring outside Chat 7: `PlayerController.HopChained` -> `PlayBhopTick(chain)`,
+slide state -> `SetSlideLoop(...)`, pot crack/break -> `sfx_pot_crack`/`sfx_pot_shatter`,
+shop purchase -> `sfx_shop_buy`, 10:00 overtime -> `FadeToTrack("bgm_overtime", 0.8f)`
+plus `sfx_overtime_horn`, shrine charging -> `SetShrineHum(true, progress)`.
 
 ## Invariants
 

@@ -8,8 +8,13 @@ namespace RiftSurvivors.Fx
     /// Rigged characters (Animator + AnimatorController) get their state forwarded to the
     /// controller's parameters (Speed / Airborne / Attack / AttackIndex / Hit / Dead - see
     /// Docs/CONTRACTS.md) with a subtle procedural layer on top (lean, landing squash, attack
-    /// pulse). Unrigged statues never freeze: breathing scale, idle head look and lantern sway
-    /// keep every shopkeeper alive.
+    /// pulse). Idle and Run/Locomotion are cross-faded by speed so a rigged character never
+    /// freezes in its bind pose. Unrigged statues never freeze either: breathing scale, idle
+    /// head look and lantern sway keep every shopkeeper alive.
+    ///
+    /// Everything runs in LateUpdate: the Animator has already written its pose by then, so
+    /// the scale/rotation lock here always wins - an animation clip can never blow the model
+    /// back up to its un-normalised FBX size.
     ///
     /// Chat 1 calls the public hooks; nothing here touches gameplay state.
     /// </summary>
@@ -35,6 +40,20 @@ namespace RiftSurvivors.Fx
         public float HitPulseDegrees = 9f;
         public float SquashAmount = 0.10f;
 
+        [Header("Locomotion cross-fade")]
+        [Tooltip("Name of the looping idle state in the AnimatorController.")]
+        public string IdleState = "Idle";
+        [Tooltip("Name of the run state; when the controller has none, LocomotionState is used.")]
+        public string RunState = "Run";
+        [Tooltip("Blend-tree state that carries Walk/Run when there is no dedicated Run state.")]
+        public string LocomotionState = "Locomotion";
+        [Tooltip("Speed ratio above which Idle cross-fades into Run/Locomotion.")]
+        public float RunSpeedThreshold = 0.12f;
+        [Tooltip("Cross-fade duration in seconds.")]
+        public float CrossFadeSeconds = 0.15f;
+        [Tooltip("Damping applied to the Speed animator parameter.")]
+        public float SpeedDamping = 0.1f;
+
         Vector3 _modelScale;
         Quaternion _modelRot;
         Vector3 _headRot;
@@ -50,6 +69,21 @@ namespace RiftSurvivors.Fx
         bool _prevGrounded = true;
         bool _rigged;
         float _seed;
+
+        int _idleHash;
+        int _runHash;
+        int _locomotionHash;
+        bool _hasIdle;
+        bool _hasRun;
+        bool _hasLocomotion;
+        bool _hasSpeedParameter;
+        bool _hasAirborneParameter;
+        bool _hasAttackTrigger;
+        bool _hasHitTrigger;
+        bool _hasDeadParameter;
+        bool _parametersResolved;
+        bool _locomotionResolved;
+        float _crossFadeCooldown;
 
         void Awake()
         {
@@ -77,30 +111,37 @@ namespace RiftSurvivors.Fx
             _sliding = isSliding;
             if (_rigged)
             {
-                Animator.SetFloat("Speed", _speedRatio);
-                Animator.SetBool("Airborne", !grounded);
+                EnsureParameters();
+                if (_hasSpeedParameter) Animator.SetFloat("Speed", _speedRatio);
+                if (_hasAirborneParameter) Animator.SetBool("Airborne", !grounded);
             }
         }
 
         public void TriggerAttack()
         {
             _attackPulse = 1f;
-            if (_rigged) Animator.SetTrigger("Attack");
+            if (!_rigged) return;
+            EnsureParameters();
+            if (_hasAttackTrigger) Animator.SetTrigger("Attack");
         }
 
         public void TriggerHit()
         {
             _hitPulse = 1f;
-            if (_rigged) Animator.SetTrigger("Hit");
+            if (!_rigged) return;
+            EnsureParameters();
+            if (_hasHitTrigger) Animator.SetTrigger("Hit");
         }
 
         public void SetDead(bool dead)
         {
-            if (_rigged) Animator.SetBool("Dead", dead);
+            if (!_rigged) return;
+            EnsureParameters();
+            if (_hasDeadParameter) Animator.SetBool("Dead", dead);
         }
 
         // ------------------------------------------------------------------ procedural layer
-        void Update()
+        void LateUpdate()
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
@@ -112,6 +153,8 @@ namespace RiftSurvivors.Fx
             _attackPulse = Mathf.Max(0f, _attackPulse - dt * 5.5f);
             _hitPulse = Mathf.Max(0f, _hitPulse - dt * 4.0f);
 
+            UpdateLocomotion(dt);
+
             // breathing (always - statues breathe, rigged characters get it layered on the prop too)
             float breath = Mathf.Sin(_phase) * BreathAmplitude;
             float squash = _squash * SquashAmount;
@@ -119,7 +162,7 @@ namespace RiftSurvivors.Fx
             scale.y *= 1f + breath - squash;
             scale.x *= 1f - breath * 0.5f + squash * 0.6f;
             scale.z *= 1f - breath * 0.5f + squash * 0.6f;
-            Model.localScale = scale;
+            Model.localScale = scale;   // runs after the Animator: clips can never overwrite it
 
             // lean / pulses
             float lean = LeanDegrees * _speedRatio * (_sliding ? 1.8f : 1f);
@@ -141,6 +184,88 @@ namespace RiftSurvivors.Fx
             {
                 float sway = Mathf.Sin(_phase * 1.3f + _seed) * LanternSwayDegrees * (0.35f + _speedRatio);
                 Lantern.localRotation = _lanternBase * Quaternion.Euler(sway, 0f, sway * 0.6f);
+            }
+        }
+
+        /// <summary>
+        /// Cross-fades Idle and Run/Locomotion from the speed ratio. Only steers while the
+        /// controller is already in one of those states, so attack/hit/jump/death clips are
+        /// never interrupted; a cooldown stops a half-finished fade from being restarted.
+        /// </summary>
+        void UpdateLocomotion(float dt)
+        {
+            if (!_rigged) return;
+            if (!_locomotionResolved) ResolveLocomotion();
+            if (!_rigged) return;
+
+            if (_hasSpeedParameter) Animator.SetFloat("Speed", _speedRatio, SpeedDamping, dt);
+            if (_hasAirborneParameter) Animator.SetBool("Airborne", !_grounded);
+
+            if (_crossFadeCooldown > 0f)
+            {
+                _crossFadeCooldown -= dt;
+                return;
+            }
+
+            int current = Animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
+            if (!IsLocomotionState(current)) return;   // busy with a one-shot clip
+
+            int desired;
+            if (_speedRatio > RunSpeedThreshold)
+                desired = _hasRun ? _runHash : (_hasLocomotion ? _locomotionHash : 0);
+            else
+                desired = _hasIdle ? _idleHash : 0;
+
+            if (desired == 0 || desired == current) return;
+            Animator.CrossFadeInFixedTime(desired, Mathf.Max(0.01f, CrossFadeSeconds), 0, 0f);
+            _crossFadeCooldown = Mathf.Max(0.01f, CrossFadeSeconds);
+        }
+
+        bool IsLocomotionState(int stateHash)
+        {
+            if (stateHash == 0) return true;   // animator not initialised yet: steer it to Idle/Run
+            return (_hasIdle && stateHash == _idleHash) ||
+                   (_hasRun && stateHash == _runHash) ||
+                   (_hasLocomotion && stateHash == _locomotionHash);
+        }
+
+        void ResolveLocomotion()
+        {
+            _locomotionResolved = true;
+            if (Animator == null || Animator.runtimeAnimatorController == null)
+            {
+                _rigged = false;
+                return;
+            }
+
+            _idleHash = Animator.StringToHash(IdleState);
+            _runHash = Animator.StringToHash(RunState);
+            _locomotionHash = Animator.StringToHash(LocomotionState);
+            _hasIdle = Animator.HasState(0, _idleHash);
+            _hasRun = Animator.HasState(0, _runHash);
+            _hasLocomotion = Animator.HasState(0, _locomotionHash);
+
+            EnsureParameters();
+            if (_hasSpeedParameter) Animator.SetFloat("Speed", 0f);
+        }
+
+        /// <summary>Caches which controller parameters exist so a bare controller never logs warnings.</summary>
+        void EnsureParameters()
+        {
+            if (_parametersResolved) return;
+            _parametersResolved = true;
+            if (Animator == null) return;
+            AnimatorControllerParameter[] parameters = Animator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                switch (parameters[i].name)
+                {
+                    case "Speed": _hasSpeedParameter = true; break;
+                    case "Airborne": _hasAirborneParameter = true; break;
+                    case "Attack": _hasAttackTrigger = true; break;
+                    case "Hit": _hasHitTrigger = true; break;
+                    case "Dead": _hasDeadParameter = true; break;
+                }
             }
         }
     }

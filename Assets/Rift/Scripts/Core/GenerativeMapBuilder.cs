@@ -58,11 +58,14 @@ namespace RiftSurvivors.Core
     /// Deterministic per-seed arena generator. Multi-octave domain-warped Perlin noise
     /// is terraced into plateaus, shaped into a low rideable interior and a tall cliff
     /// rim, then quantized into chunky blocky steps and flattened into named POI
-    /// clearings. Wide trail corridors are carved between the POIs so every objective
-    /// is reachable on foot, and marked downhill slide chutes cut long descents through
-    /// the terraces. All randomness comes from integer hashes derived from
-    /// <see cref="Seed"/>, so the same seed always rebuilds the exact same topography,
-    /// corridor network and POI layout - and different seeds give different ones.
+    /// clearings. The finished heightfield is kept on a fixed lattice whose resolution
+    /// is exactly the terrain mesh's, and every lattice edge is projected to a bounded
+    /// grade, so all terraces, trail ramps and slide chutes are walkable and the
+    /// rendered mesh matches <see cref="SampleHeight"/> exactly. Wide trail corridors
+    /// connect the POIs and marked downhill slide chutes cut long descents through the
+    /// terraces. All randomness comes from integer hashes derived from <see cref="Seed"/>,
+    /// so the same seed always rebuilds the exact same topography, corridor network and
+    /// POI layout - and different seeds give different ones.
     /// </summary>
     public sealed class GenerativeMapBuilder
     {
@@ -70,26 +73,63 @@ namespace RiftSurvivors.Core
         public const float DefaultWorldSize = 168f;
 
         /// <summary>
-        /// Height of one chunky terrace step in world units. Megabonk-scale blocks:
-        /// every plateau top is flat, every step face is a visible vertical slice, and
-        /// POI clearings snap to this same grid so their pads sit level with a terrace.
+        /// Height of one chunky terrace step in world units - inside the 1.8-2.25
+        /// contract band. Every plateau top is flat, every step face is a climbable
+        /// bank, and POI clearings snap to this same grid so their pads sit level with
+        /// a terrace.
         /// </summary>
-        public const float TerraceStep = 2.25f;
+        public const float TerraceStep = 2.0f;
 
         /// <summary>Steepest grade a connecting trail ramp is allowed to climb (about 18 degrees).</summary>
         public const float MaxPathGrade = 0.32f;
 
-        /// <summary>Half-width of the flat core of a connecting trail ramp (6.4 units wide).</summary>
-        public const float PathCore = 3.2f;
+        /// <summary>Half-width of the flat core of a connecting trail ramp (7.5 units wide).</summary>
+        public const float PathCore = 3.75f;
 
         /// <summary>Soft shoulder beyond <see cref="PathCore"/> that blends into the terraces.</summary>
-        public const float PathBlend = 3.0f;
+        public const float PathBlend = 2.5f;
 
-        /// <summary>Half-width of a slide chute floor (4.8 units wide).</summary>
-        public const float ChuteCore = 2.4f;
+        /// <summary>Half-width of a slide chute floor (4.0 units wide).</summary>
+        public const float ChuteCore = 2.0f;
 
         /// <summary>Soft shoulder of a slide chute.</summary>
-        public const float ChuteBlend = 4.0f;
+        public const float ChuteBlend = 2.5f;
+
+        /// <summary>
+        /// Steepest grade any walkable surface may have: tan(30 degrees). Step faces,
+        /// trail ramps, chute floors and POI rims all stay at or below this.
+        /// </summary>
+        public const float MaxClimbGrade = 0.5774f;
+
+        /// <summary>
+        /// Grade the lattice projection enforces. Slightly below <see cref="MaxClimbGrade"/>
+        /// because a triangle can be steeper along its diagonal than any of its edges.
+        /// </summary>
+        public const float ProjectedGrade = 0.40f;
+
+        /// <summary>
+        /// Vertices per side of the height lattice. <see cref="TerrainBuilder"/> must
+        /// build its mesh at this same resolution, which is what makes the rendered
+        /// mesh, its collider and <see cref="SampleHeight"/> agree exactly.
+        /// </summary>
+        public const int HeightResolution = 256;
+
+        /// <summary>Smallest ramp share of a terrace cell, so gentle ground keeps a visible plateau.</summary>
+        const float MinRampShare = 0.35f;
+
+        /// <summary>Grade the raw noise field is bounded to before it is terraced.</summary>
+        const float RawGradeLimit = 0.34f;
+
+        /// <summary>Sweeps spent bounding the raw field; it is mild, so only a few are needed.</summary>
+        const int RawProjectionSweeps = 8;
+
+        const int ProjectionSweeps = 16;
+
+        /// <summary>Movement below this is treated as settled when deciding to stop projecting.</summary>
+        const float ProjectionTolerance = 0.002f;
+
+        /// <summary>Fraction of the half-size inside which the lattice is slope-projected.</summary>
+        const float ProjectionRadiusScale = 0.75f;
 
         /// <summary>World units covered by the generated arena (X and Z).</summary>
         public float WorldSize;
@@ -109,7 +149,12 @@ namespace RiftSurvivors.Core
         readonly List<float> _poiBlends = new List<float>();
         readonly List<MapPath> _pathList = new List<MapPath>();
         readonly List<int[]> _trailEdges = new List<int[]>();
+        readonly float[] _ownScratch = new float[64];
+        readonly float[] _lattice = new float[HeightResolution * HeightResolution];
+        float[] _coneLow;
+        float[] _coneHigh;
         float _half;
+        float _step;
         uint _poiState;
 
         public GenerativeMapBuilder(int seed)
@@ -117,22 +162,36 @@ namespace RiftSurvivors.Core
             Seed = seed;
             WorldSize = DefaultWorldSize;
             _half = WorldSize * 0.5f;
+            _step = WorldSize / (HeightResolution - 1);
             InitNoise(seed);
+
+            // 1) base field: noise -> grade bound -> blocky terraces
+            BuildBaseLattice();
+
+            // 2) named clearings and the trail/chute network that connects them
             BuildPois();
             BuildPaths();
+            BuildConeBounds();
+
+            // 3) bake the corridors in, smooth their banks, then flatten the pads last
+            CarvePathsIntoLattice();
+            ProjectLattice(ProjectedGrade, ProjectionSweeps, false, true);
+            BlendPoiClearingsIntoLattice();
+            ProjectLattice(ProjectedGrade, ProjectionSweeps, true, true);
+
             Pois = _poiList.AsReadOnly();
             Paths = _pathList.AsReadOnly();
         }
 
         // ------------------------------------------------------------ sampling
 
-        /// <summary>Terrain height at a world position, including blocky steps, carved paths and POI clearings.</summary>
+        /// <summary>
+        /// Terrain height at a world position. Interpolated over the same lattice
+        /// triangles as the rendered mesh and its collider, so all three agree.
+        /// </summary>
         public float SampleHeight(float x, float z)
         {
-            float h = ShapedHeight(x, z);
-            h = CarvePaths(x, z, h);
-            h = BlendPoiClearings(x, z, h);
-            return h;
+            return SampleGrid(_lattice, x, z);
         }
 
         /// <summary>Upward-facing terrain normal from central differences.</summary>
@@ -175,9 +234,338 @@ namespace RiftSurvivors.Core
             return best;
         }
 
+        // ------------------------------------------------------------ lattice
+
+        /// <summary>
+        /// Triangle-interpolated height from a lattice, using the exact triangulation of
+        /// the terrain mesh (quad split along the anti-diagonal). Positions outside the
+        /// arena clamp to the border cell, matching the mesh sampler.
+        /// </summary>
+        float SampleGrid(float[] field, float x, float z)
+        {
+            float fx = (x + _half) / _step;
+            float fz = (z + _half) / _step;
+            if (fx < 0f) fx = 0f; else if (fx > HeightResolution - 1.001f) fx = HeightResolution - 1.001f;
+            if (fz < 0f) fz = 0f; else if (fz > HeightResolution - 1.001f) fz = HeightResolution - 1.001f;
+            int ix = (int)fx;
+            int iz = (int)fz;
+            float tx = fx - ix;
+            float tz = fz - iz;
+
+            int i00 = iz * HeightResolution + ix;
+            int i10 = i00 + 1;
+            int i01 = i00 + HeightResolution;
+            int i11 = i01 + 1;
+            float h00 = field[i00];
+            float h10 = field[i10];
+            float h01 = field[i01];
+            float h11 = field[i11];
+
+            if (tx + tz <= 1f)
+                return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
+            return h11 + (h01 - h11) * (1f - tx) + (h10 - h11) * (1f - tz);
+        }
+
+        void BuildBaseLattice()
+        {
+            int n = HeightResolution;
+            for (int j = 0; j < n; j++)
+            {
+                float z = -_half + j * _step;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -_half + i * _step;
+                    _lattice[j * n + i] = RawHeight(x, z);
+                }
+            }
+
+            // Bound the raw grade first: the terrace ramp share adapts to the local
+            // gradient, so a bounded field means every step face stays climbable.
+            ProjectLattice(RawGradeLimit, RawProjectionSweeps, false, false);
+            QuantizeLattice(_lattice);
+        }
+
+        /// <summary>
+        /// Snaps the relaxed field onto the blocky terrace grid. The ramp share of each
+        /// cell adapts to the local grade so the resulting step face never exceeds
+        /// <see cref="MaxClimbGrade"/>; the ramp bias still slides the ramp within the
+        /// cell for visual variety. The ramp is linear, so the mesh matches it exactly.
+        /// </summary>
+        void QuantizeLattice(float[] field)
+        {
+            int n = HeightResolution;
+            var source = new float[field.Length];
+            Array.Copy(field, source, field.Length);
+            for (int j = 0; j < n; j++)
+            {
+                float z = -_half + j * _step;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -_half + i * _step;
+                    int index = j * n + i;
+                    int left = j * n + (i > 0 ? i - 1 : i);
+                    int right = j * n + (i < n - 1 ? i + 1 : i);
+                    int down = (j > 0 ? j - 1 : j) * n + i;
+                    int up = (j < n - 1 ? j + 1 : j) * n + i;
+                    float spanX = (i > 0 && i < n - 1) ? 2f * _step : _step;
+                    float spanZ = (j > 0 && j < n - 1) ? 2f * _step : _step;
+                    float gx = (source[right] - source[left]) / spanX;
+                    float gz = (source[up] - source[down]) / spanZ;
+                    float grade = Sqrt(gx * gx + gz * gz);
+
+                    float ramp = grade / MaxClimbGrade;
+                    if (ramp < MinRampShare) ramp = MinRampShare;
+                    if (ramp > 1f) ramp = 1f;
+
+                    float bias = RampBias(x, z);
+                    float offset = (1f - ramp) * (0.5f + bias * 0.18f);
+                    if (offset < 0f) offset = 0f;
+                    float maxOffset = 1f - ramp;
+                    if (offset > maxOffset) offset = maxOffset;
+
+                    float k = source[index] / TerraceStep;
+                    float stepIndex = Floor(k);
+                    float fraction = k - stepIndex;
+                    float t = Clamp01((fraction - offset) / ramp);
+                    field[index] = (stepIndex + t) * TerraceStep;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Projects the lattice onto a grade bound: every pair of neighbouring cells
+        /// (orthogonal and diagonal) is clamped so the height difference can never
+        /// exceed the allowed grade times their distance. When <paramref name="useCones"/>
+        /// is set, heights are additionally kept inside every POI's grade cone, and
+        /// <paramref name="protectPois"/> leaves the flat pad cores untouched.
+        /// </summary>
+        void ProjectLattice(float grade, int sweeps, bool protectPois, bool useCones)
+        {
+            int n = HeightResolution;
+            float straight = grade * _step;
+            float diagonal = straight * 1.41421356f;
+            float radius = _half * ProjectionRadiusScale;
+            float radiusSq = radius * radius;
+
+            for (int sweep = 0; sweep < sweeps; sweep++)
+            {
+                bool changed = false;
+
+                for (int j = 0; j < n; j++)
+                {
+                    float z = -_half + j * _step;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float x = -_half + i * _step;
+                        if (x * x + z * z > radiusSq) continue;
+                        int index = j * n + i;
+                        if (protectPois && InsidePoiCore(x, z)) continue;
+                        float value = _lattice[index];
+                        if (i > 0) value = ClampPair(value, _lattice[index - 1], straight, ref changed);
+                        if (j > 0) value = ClampPair(value, _lattice[index - n], straight, ref changed);
+                        if (i > 0 && j > 0) value = ClampPair(value, _lattice[index - n - 1], diagonal, ref changed);
+                        if (i < n - 1 && j > 0) value = ClampPair(value, _lattice[index - n + 1], diagonal, ref changed);
+                        if (useCones)
+                        {
+                            float cone = value < _coneLow[index] ? _coneLow[index] : value > _coneHigh[index] ? _coneHigh[index] : value;
+                            if (Math.Abs(cone - value) > ProjectionTolerance) changed = true;
+                            value = cone;
+                        }
+                        _lattice[index] = value;
+                    }
+                }
+
+                for (int j = n - 1; j >= 0; j--)
+                {
+                    float z = -_half + j * _step;
+                    for (int i = n - 1; i >= 0; i--)
+                    {
+                        float x = -_half + i * _step;
+                        if (x * x + z * z > radiusSq) continue;
+                        int index = j * n + i;
+                        if (protectPois && InsidePoiCore(x, z)) continue;
+                        float value = _lattice[index];
+                        if (i < n - 1) value = ClampPair(value, _lattice[index + 1], straight, ref changed);
+                        if (j < n - 1) value = ClampPair(value, _lattice[index + n], straight, ref changed);
+                        if (i < n - 1 && j < n - 1) value = ClampPair(value, _lattice[index + n + 1], diagonal, ref changed);
+                        if (i > 0 && j < n - 1) value = ClampPair(value, _lattice[index + n - 1], diagonal, ref changed);
+                        if (useCones)
+                        {
+                            float cone = value < _coneLow[index] ? _coneLow[index] : value > _coneHigh[index] ? _coneHigh[index] : value;
+                            if (Math.Abs(cone - value) > ProjectionTolerance) changed = true;
+                            value = cone;
+                        }
+                        _lattice[index] = value;
+                    }
+                }
+
+                if (!changed) break;
+            }
+        }
+
+        /// <summary>
+        /// Precomputes, per lattice cell, the height interval allowed by every POI's
+        /// grade cone: outside a pad's flat core the ground may never be further than a
+        /// walkable grade times the distance from the rim. Pads are mutually consistent
+        /// (see <see cref="RelaxPoiHeights"/>), so the cones intersect and clamping into
+        /// them converges instead of oscillating. The bounds are static once the pads
+        /// are final, so the projection sweeps only pay for a min/max.
+        /// </summary>
+        void BuildConeBounds()
+        {
+            int n = HeightResolution;
+            _coneLow = new float[n * n];
+            _coneHigh = new float[n * n];
+            for (int j = 0; j < n; j++)
+            {
+                float z = -_half + j * _step;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -_half + i * _step;
+                    float low = float.NegativeInfinity;
+                    float high = float.PositiveInfinity;
+                    for (int p = 0; p < _poiList.Count; p++)
+                    {
+                        float dx = x - _poiList[p].Position.x;
+                        float dz = z - _poiList[p].Position.y;
+                        float distance = Sqrt(dx * dx + dz * dz) - _poiList[p].Radius;
+                        if (distance < 0f) continue; // inside the flat pad
+                        float reach = ProjectedGrade * distance;
+                        float pad = _poiHeights[p];
+                        if (pad - reach > low) low = pad - reach;
+                        if (pad + reach < high) high = pad + reach;
+                    }
+                    int index = j * n + i;
+                    _coneLow[index] = low;
+                    _coneHigh[index] = high;
+                }
+            }
+        }
+
+        static float ClampPair(float value, float neighbour, float maxDelta, ref bool changed)
+        {
+            float delta = value - neighbour;
+            if (delta > maxDelta)
+            {
+                float clamped = neighbour + maxDelta;
+                if (value - clamped > ProjectionTolerance) changed = true;
+                return clamped;
+            }
+            if (delta < -maxDelta)
+            {
+                float clamped = neighbour - maxDelta;
+                if (clamped - value > ProjectionTolerance) changed = true;
+                return clamped;
+            }
+            return value;
+        }
+
+        bool InsidePoiCore(float x, float z)
+        {
+            for (int i = 0; i < _poiList.Count; i++)
+            {
+                float dx = x - _poiList[i].Position.x;
+                float dz = z - _poiList[i].Position.y;
+                float radius = _poiList[i].Radius;
+                if (dx * dx + dz * dz < radius * radius) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Blends the terrace height toward the weighted corridor floor of every path
+        /// covering this position. Overlapping corridors average their floors, so a
+        /// trail crossing a chute stays continuous instead of stepping.
+        /// </summary>
+        void CarvePathsIntoLattice()
+        {
+            if (_pathList.Count == 0) return;
+
+            int n = HeightResolution;
+            for (int j = 0; j < n; j++)
+            {
+                float z = -_half + j * _step;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -_half + i * _step;
+                    var point = new Vector2(x, z);
+                    float sumWeight = 0f;
+                    float sumHeight = 0f;
+                    float maxWeight = 0f;
+
+                    for (int p = 0; p < _pathList.Count; p++)
+                    {
+                        MapPath path = _pathList[p];
+                        float distance = DistanceToSegment(point, path.A, path.B, out float t);
+                        float weight = PathWeight(distance, path);
+                        if (weight <= 0f) continue;
+
+                        float floor = Lerp(path.HeightA, path.HeightB, t);
+                        sumWeight += weight;
+                        sumHeight += weight * floor;
+                        if (weight > maxWeight) maxWeight = weight;
+                    }
+
+                    if (maxWeight <= 0f) continue;
+                    int index = j * n + i;
+                    _lattice[index] = Lerp(_lattice[index], sumHeight / sumWeight, maxWeight);
+                }
+            }
+        }
+
+        void BlendPoiClearingsIntoLattice()
+        {
+            if (_poiList.Count == 0) return;
+
+            // How strongly each pad owns this point: 1 inside its core, fading to 0
+            // just beyond the rim. A pad's blend is suppressed inside another pad's
+            // core, so every clearing stays perfectly flat even where blend rings overlap.
+            float[] own = _ownScratch;
+            int n = HeightResolution;
+            for (int j = 0; j < n; j++)
+            {
+                float z = -_half + j * _step;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -_half + i * _step;
+                    float maxOwn = 0f;
+                    for (int p = 0; p < _poiList.Count; p++)
+                    {
+                        PoiPlacement poi = _poiList[p];
+                        float dx = x - poi.Position.x;
+                        float dz = z - poi.Position.y;
+                        float distance = Sqrt(dx * dx + dz * dz);
+                        own[p] = 1f - SmoothStep(poi.Radius, poi.Radius + 2f, distance);
+                        if (own[p] > maxOwn) maxOwn = own[p];
+                    }
+
+                    int index = j * n + i;
+                    float h = _lattice[index];
+                    for (int p = 0; p < _poiList.Count; p++)
+                    {
+                        PoiPlacement poi = _poiList[p];
+                        float dx = x - poi.Position.x;
+                        float dz = z - poi.Position.y;
+                        float distance = Sqrt(dx * dx + dz * dz);
+                        float outer = poi.Radius + _poiBlends[p];
+                        if (distance >= outer) continue;
+
+                        float suppress = 0f;
+                        for (int q = 0; q < _poiList.Count; q++)
+                            if (q != p && own[q] > suppress) suppress = own[q];
+
+                        float weight = (1f - SmoothStep(poi.Radius, outer, distance)) * (1f - suppress);
+                        if (weight <= 0f) continue;
+                        h = Lerp(h, _poiHeights[p], weight);
+                    }
+                    _lattice[index] = h;
+                }
+            }
+        }
+
         // ------------------------------------------------------------ heightmap
 
-        /// <summary>Raw procedural height before POI carving and gradient clamping.</summary>
+        /// <summary>Raw procedural height before terrace quantization and carving.</summary>
         float RawHeight(float x, float z)
         {
             float r = Sqrt(x * x + z * z);
@@ -197,75 +585,21 @@ namespace RiftSurvivors.Core
             // Radial bowl: low centre arena rising toward the edge.
             h += SmoothStep(0.12f, 0.58f, rn) * 8.5f;
 
-            // Outer cliff rim with a canyon trench just inside it.
-            h += SmoothStep(0.58f, 0.78f, rn) * 16f;
-            h += SmoothStep(0.80f, 0.96f, rn) * 30f;
-            h -= 6f * Bell(rn, 0.665f, 0.07f);
+            // Outer cliff rim with a canyon trench just inside it. Kept low enough
+            // that the arena reads as an open playground with a skyline, not a pit.
+            h += SmoothStep(0.58f, 0.78f, rn) * 10f;
+            h += SmoothStep(0.80f, 0.96f, rn) * 20f;
+            h -= 4f * Bell(rn, 0.665f, 0.07f);
 
             // Keep the spawn pad level with the rest of the arena centre.
             return h * SmoothStep(3f, 20f, r);
         }
 
         /// <summary>
-        /// Slope guard: inside the playable arena, raw gradients steeper than
-        /// <c>maxSlope</c> are relaxed toward their neighbourhood average.
-        /// </summary>
-        float ClampInteriorSlope(float x, float z, float h)
-        {
-            float r = Sqrt(x * x + z * z);
-            if (r > _half * 0.60f) return h;
-
-            const float e = 3f;
-            float hx1 = RawHeight(x + e, z);
-            float hx0 = RawHeight(x - e, z);
-            float hz1 = RawHeight(x, z + e);
-            float hz0 = RawHeight(x, z - e);
-            float gx = (hx1 - hx0) * (0.5f / e);
-            float gz = (hz1 - hz0) * (0.5f / e);
-            float slope = Sqrt(gx * gx + gz * gz);
-
-            const float maxSlope = 0.45f;
-            if (slope <= maxSlope) return h;
-
-            float average = (hx1 + hx0 + hz1 + hz0) * 0.25f;
-            float excess = Clamp01((slope - maxSlope) / maxSlope);
-            return Lerp(h, average, excess);
-        }
-
-        /// <summary>Continuous terrain shaped and quantized into terraces, before paths and POIs.</summary>
-        float ShapedHeight(float x, float z)
-        {
-            float h = RawHeight(x, z);
-            h = ClampInteriorSlope(x, z, h);
-            return QuantizeToSteps(x, z, h);
-        }
-
-        // ---------------------------------------------------------- blocky steps
-
-        /// <summary>
-        /// Snaps a continuous height onto the blocky terrace grid: the height is split
-        /// into <see cref="TerraceStep"/> tall cells, each cell keeping a wide flat
-        /// plateau and a straight inclined ramp into the next step. The ramp is linear
-        /// so the rendered mesh (linear triangles) matches this function almost exactly
-        /// - feet and props never float. The ramp share is driven by <see cref="RampBias"/>,
-        /// so neighbouring steps alternate between broad stairs and sheer faces.
-        /// </summary>
-        float QuantizeToSteps(float x, float z, float h)
-        {
-            float k = h / TerraceStep;
-            float i = Floor(k);
-            float f = k - i;
-
-            float ramp = Lerp(0.30f, 0.72f, Clamp01(RampBias(x, z) * 0.5f + 0.5f));
-            float start = (1f - ramp) * 0.5f;
-            float t = Clamp01((f - start) / ramp);
-            return (i + t) * TerraceStep;
-        }
-
-        /// <summary>
-        /// Where a step face should be a ramp (+) or a slide (-). Low-frequency patches
-        /// alternate, twelve radial sectors carve long ramps and chutes down the bowl,
-        /// and the outer rim is pushed back toward sheer cliffs.
+        /// Where a step face should read as a broad bank (+) or a tight riser (-).
+        /// Low-frequency patches alternate, twelve radial sectors carve long ramps and
+        /// chutes down the bowl, and the outer rim is pushed back toward sheer cliffs.
+        /// The grade projection is what keeps every face climbable regardless.
         /// </summary>
         float RampBias(float x, float z)
         {
@@ -288,7 +622,7 @@ namespace RiftSurvivors.Core
 
         /// <summary>
         /// Ramp (+) / slide (-) bias at a world position. Positive means the step faces
-        /// there are broad walkable inclines; negative means sheer chutes you slide down.
+        /// there are broad walkable inclines; negative means tighter risers.
         /// </summary>
         public float StepRampBias(float x, float z)
         {
@@ -321,7 +655,7 @@ namespace RiftSurvivors.Core
 
             // Nudge around the ring until this clearing does not overlap an earlier
             // one, so two pads never fight over the same ground.
-            const float margin = 1.5f;
+            const float margin = 3f;
             for (int attempt = 0; attempt < 24 && OverlapsPoi(x, z, radius + margin); attempt++)
             {
                 int ring = attempt / 2 + 1;
@@ -352,15 +686,15 @@ namespace RiftSurvivors.Core
             return false;
         }
 
-        /// <summary>Average raw height over the clearing so the flat pad meets its surroundings.</summary>
+        /// <summary>Average of the built terrain around the clearing, so the flat pad meets its surroundings.</summary>
         float NaturalHeight(float x, float z, float radius)
         {
-            float sum = RawHeight(x, z);
+            float sum = SampleHeight(x, z);
             float rr = radius * 1.6f;
             for (int i = 0; i < 8; i++)
             {
                 float a = i * (float)Math.PI * 0.25f;
-                sum += RawHeight(x + Cos(a) * rr, z + Sin(a) * rr);
+                sum += SampleHeight(x + Cos(a) * rr, z + Sin(a) * rr);
             }
             return sum / 9f;
         }
@@ -370,23 +704,6 @@ namespace RiftSurvivors.Core
             for (int i = 0; i < _poiList.Count; i++)
                 if (_poiList[i].Name == name) return i;
             return -1;
-        }
-
-        float BlendPoiClearings(float x, float z, float h)
-        {
-            for (int i = 0; i < _poiList.Count; i++)
-            {
-                PoiPlacement poi = _poiList[i];
-                float dx = x - poi.Position.x;
-                float dz = z - poi.Position.y;
-                float distance = Sqrt(dx * dx + dz * dz);
-                float outer = poi.Radius + _poiBlends[i];
-                if (distance >= outer) continue;
-
-                float weight = 1f - SmoothStep(poi.Radius, outer, distance);
-                h = Lerp(h, _poiHeights[i], weight);
-            }
-            return h;
         }
 
         // --------------------------------------------------------------- paths
@@ -414,6 +731,15 @@ namespace RiftSurvivors.Core
 
             RelaxTrailHeights();
 
+            // Trail heights are walkable along the edges, but two clearings that are
+            // near each other without an edge can still demand an impossible wall
+            // between their pads - settle every pair before the corridors are laid.
+            for (int pass = 0; pass < 4; pass++)
+            {
+                RelaxTrailHeights();
+                RelaxPoiHeights();
+            }
+
             for (int i = 0; i < _trailEdges.Count; i++)
             {
                 int a = _trailEdges[i][0];
@@ -431,6 +757,51 @@ namespace RiftSurvivors.Core
             int b = PoiIndex(to);
             if (a < 0 || b < 0 || a == b) return;
             _trailEdges.Add(new[] { a, b });
+        }
+
+        /// <summary>
+        /// Relaxes every pad pair - not only trail edges - until no two clearings sit
+        /// further apart in height than a walkable grade across the gap between their
+        /// rims. Two pads with a big height gap and no trail between them are exactly
+        /// the trap the final grade projection cannot fix: the ground between them
+        /// would have to be both high and low at once.
+        /// </summary>
+        void RelaxPoiHeights()
+        {
+            for (int iteration = 0; iteration < 32; iteration++)
+            {
+                bool changed = false;
+                for (int a = 0; a < _poiList.Count; a++)
+                {
+                    for (int b = a + 1; b < _poiList.Count; b++)
+                    {
+                        float dx = _poiList[a].Position.x - _poiList[b].Position.x;
+                        float dz = _poiList[a].Position.y - _poiList[b].Position.y;
+                        float gap = Sqrt(dx * dx + dz * dz) - _poiList[a].Radius - _poiList[b].Radius;
+                        float limit = ProjectedGrade * (gap > 0f ? gap : 0f);
+                        int indexA = (int)Math.Round(_poiHeights[a] / TerraceStep);
+                        int indexB = (int)Math.Round(_poiHeights[b] / TerraceStep);
+                        int allowedSteps = (int)Math.Floor(limit / TerraceStep);
+                        int excessSteps = Math.Abs(indexA - indexB) - allowedSteps;
+                        if (excessSteps <= 0) continue;
+
+                        // Whole terrace steps only: the pad grid is quantized, so a
+                        // sub-step correction would just round back to where it was.
+                        int high = indexA >= indexB ? a : b;
+                        int low = indexA >= indexB ? b : a;
+                        int highIndex = Math.Max(indexA, indexB);
+                        int lowIndex = Math.Min(indexA, indexB);
+                        int highMove = (excessSteps + 1) / 2;
+                        int lowMove = excessSteps / 2;
+                        if (high == 0) { lowMove = excessSteps; highMove = 0; }
+                        else if (low == 0) { highMove = excessSteps; lowMove = 0; }
+                        _poiHeights[high] = (highIndex - highMove) * TerraceStep;
+                        _poiHeights[low] = (lowIndex + lowMove) * TerraceStep;
+                        changed = true;
+                    }
+                }
+                if (!changed) break;
+            }
         }
 
         /// <summary>
@@ -489,8 +860,8 @@ namespace RiftSurvivors.Core
                 float clearance = PoiClearance(a, b);
                 if (clearance < 1.5f) continue;
 
-                float heightA = ShapedHeight(a.x, a.y);
-                float heightB = ShapedHeight(b.x, b.y);
+                float heightA = SampleHeight(a.x, a.y);
+                float heightB = SampleHeight(b.x, b.y);
                 float drop = heightA - heightB;
                 if (drop < TerraceStep * 2f) continue;
 
@@ -572,37 +943,6 @@ namespace RiftSurvivors.Core
             if (delta > Math.PI) delta -= (float)Math.PI * 2f;
             if (delta < -Math.PI) delta += (float)Math.PI * 2f;
             return delta;
-        }
-
-        /// <summary>
-        /// Blends the terrace height toward the weighted corridor floor of every path
-        /// covering this position. Overlapping corridors average their floors, so a
-        /// trail crossing a chute stays continuous instead of stepping.
-        /// </summary>
-        float CarvePaths(float x, float z, float h)
-        {
-            if (_pathList.Count == 0) return h;
-
-            var point = new Vector2(x, z);
-            float sumWeight = 0f;
-            float sumHeight = 0f;
-            float maxWeight = 0f;
-
-            for (int i = 0; i < _pathList.Count; i++)
-            {
-                MapPath path = _pathList[i];
-                float distance = DistanceToSegment(point, path.A, path.B, out float t);
-                float weight = PathWeight(distance, path);
-                if (weight <= 0f) continue;
-
-                float floor = Lerp(path.HeightA, path.HeightB, t);
-                sumWeight += weight;
-                sumHeight += weight * floor;
-                if (weight > maxWeight) maxWeight = weight;
-            }
-
-            if (maxWeight <= 0f) return h;
-            return Lerp(h, sumHeight / sumWeight, maxWeight);
         }
 
         static float PathWeight(Vector2 point, MapPath path)

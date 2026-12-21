@@ -1,102 +1,29 @@
-using RiftSurvivors.Content;
 using RiftSurvivors.Fx;
 using RiftSurvivors.Gameplay;
-using RiftSurvivors.Gameplay.Abilities;
 using UnityEngine;
 
 namespace RiftSurvivors.World
 {
     /// <summary>
-    /// Base for the neutral world objectives (jungle camps, elemental drakes,
-    /// stealth brush, rift pit). Adds two things on top of <see cref="Interactable"/>:
-    /// terrain snapping is inherited, and player damage is routed through the
-    /// player's public ability/summoner events. The director's weapon loop only
-    /// knows the enemies it spawned itself, so objectives listen to
-    /// <see cref="AbilityRunner.AbilityResolved"/> and
-    /// <see cref="SummonerRunner.SpellCast"/> - both public - and turn nearby casts
-    /// into <see cref="OnObjectiveHit"/> calls. Subclasses expose their own
-    /// public damage entry points as well, so the director can integrate weapon
-    /// hits later without touching this folder.
+    /// Base for neutral world objectives. Adds a per-frame tick on top of
+    /// <see cref="Interactable"/> and a shared hit entry point that subclasses use for
+    /// player damage (weapon hits call each subclass's public TakeDamage later).
     /// </summary>
     public abstract class WorldObjective : Interactable
     {
-        AbilityRunner _abilities;
-        SummonerRunner _summoners;
-        PlayerController _boundPlayer;
-        bool _bound;
-
         protected override void Tick(float dt)
         {
-            EnsurePlayerBinding();
             OnObjectiveTick(dt);
         }
 
-        /// <summary>Per-frame logic; the owning player exists and the run is live.</summary>
+        /// <summary>Per-frame logic; the run is live while this ticks.</summary>
         protected virtual void OnObjectiveTick(float dt) { }
 
         /// <summary>
-        /// A nearby player cast. <paramref name="origin"/> is world space,
-        /// <paramref name="radius"/> already includes the ability area and
-        /// <paramref name="damage"/> is the resolved hit damage.
+        /// A nearby player hit. <paramref name="origin"/> is world space,
+        /// <paramref name="radius"/> is the effect area and <paramref name="damage"/> the hit damage.
         /// </summary>
         protected virtual void OnObjectiveHit(Vector3 origin, float radius, float damage) { }
-
-        protected virtual void OnDisable()
-        {
-            Unbind();
-        }
-
-        void EnsurePlayerBinding()
-        {
-            PlayerController player = Director != null ? Director.Player : null;
-            if (_bound && _boundPlayer == player) return;
-
-            Unbind();
-            _boundPlayer = player;
-            _bound = true;
-            if (player == null) return;
-
-            _abilities = player.GetComponent<AbilityRunner>();
-            if (_abilities != null) _abilities.AbilityResolved += HandleAbilityResolved;
-
-            _summoners = player.GetComponent<SummonerRunner>();
-            if (_summoners != null) _summoners.SpellCast += HandleSpellCast;
-        }
-
-        void Unbind()
-        {
-            if (_abilities != null) _abilities.AbilityResolved -= HandleAbilityResolved;
-            if (_summoners != null) _summoners.SpellCast -= HandleSpellCast;
-            _abilities = null;
-            _summoners = null;
-            _boundPlayer = null;
-            _bound = false;
-        }
-
-        void HandleAbilityResolved(AbilitySlot slot, AbilityCastResult result)
-        {
-            if (result == null) return;
-            OnObjectiveHit(result.Origin, Mathf.Max(0.5f, result.Radius), Mathf.Max(1f, result.Damage));
-        }
-
-        void HandleSpellCast(SummonerSpellId spell, Vector3 origin)
-        {
-            switch (spell)
-            {
-                case SummonerSpellId.Smite:
-                    OnObjectiveHit(origin, 3f, 8f);
-                    break;
-                case SummonerSpellId.Scorch:
-                    OnObjectiveHit(origin, SummonerRunner.ScorchRadius, SummonerRunner.ScorchDamagePerTick * 2f);
-                    break;
-                case SummonerSpellId.Enfeeble:
-                    OnObjectiveHit(origin, SummonerRunner.EnfeebleRadius, 2f);
-                    break;
-                case SummonerSpellId.Bulwark:
-                    OnObjectiveHit(origin, SummonerRunner.BulwarkRadius, 2f);
-                    break;
-            }
-        }
     }
 
     /// <summary>

@@ -22,23 +22,10 @@ namespace RiftSurvivors.World
         public const int BossCurseAltars = 1;
         public const int ItemStatues = 1;
         public const int DuplicatorStations = 2;
-        public const int PaidChests = 30;
+        public const int PaidChests = 12;
         public const int GoldChests = 2;
-        public const int Pots = 20;
+        public const int PotClusters = 6;
         public const int PowerupSlots = 8;
-
-        // Cycle 4 world objectives. Jungle camps and elemental drakes are retired
-        // from spawning (their classes stay for compatibility), so only the brush
-        // and rift pit counts below are still placed.
-        public const int JungleCamps = 2;
-        public const int ElementalDrakes = 1;
-        public const int StealthBrushes = 4;
-        public const int RiftPits = 1;
-
-        public const float JungleCampSpacing = 6f;
-        public const float DrakeSpacing = 8f;
-        public const float StealthBrushSpacing = 3f;
-        public const float RiftPitSpacing = 10f;
 
         /// <summary>Spawns every interactable for one stage and returns their root object.</summary>
         public static GameObject SpawnAll(Transform parent, Rect arena, int seed)
@@ -102,7 +89,7 @@ namespace RiftSurvivors.World
             for (int i = 0; i < PaidChests; i++)
             {
                 PoiPlacement anchor = pois[i % pois.Count];
-                Vector3 point = AroundPoi(rng, anchor, anchor.Radius + 1f, anchor.Radius + 4.5f, placed, MinSpacing);
+                Vector3 point = AroundPoi(rng, anchor, anchor.Radius + 1f, anchor.Radius + 4.5f, placed, MinSpacing, true);
                 int cost = 8 + rng.Next(8);
                 Chest.Create(point, root.transform, false, cost);
             }
@@ -110,15 +97,24 @@ namespace RiftSurvivors.World
             for (int i = 0; i < GoldChests; i++)
             {
                 string anchor = i == 0 ? "BossPortal" : "RiftPit";
-                Chest.Create(AroundPoi(rng, Poi(pois, anchor), 2.5f, 4f, placed, MinSpacing), root.transform, true);
+                Chest.Create(AroundPoi(rng, Poi(pois, anchor), 2.5f, 4f, placed, MinSpacing, true), root.transform, true);
             }
 
-            for (int i = 0; i < Pots; i++)
+            // Pots come in tidy clusters of two or three rather than a scatter of
+            // singles: a tight ring keeps them reading as one prop, not ground debris.
+            for (int cluster = 0; cluster < PotClusters; cluster++)
             {
-                PoiPlacement anchor = pois[(i * 3 + 1) % pois.Count];
-                Vector3 point = AroundPoi(rng, anchor, anchor.Radius + 0.8f, anchor.Radius + 3.5f, placed, MinSpacing);
-                bool silver = rng.NextDouble() < 0.1;
-                BreakablePot.Create(point, root.transform, silver);
+                PoiPlacement anchor = pois[(cluster * 3 + 1) % pois.Count];
+                Vector3 center = AroundPoi(rng, anchor, anchor.Radius + 0.8f, anchor.Radius + 3.5f, placed, MinSpacing, true);
+                int members = 2 + rng.Next(2);
+                float startAngle = (float)rng.NextDouble() * Mathf.PI * 2f;
+                for (int i = 0; i < members; i++)
+                {
+                    float angle = startAngle + i * (Mathf.PI * 2f / members);
+                    var offset = new Vector3(Mathf.Cos(angle) * 0.55f, 0f, Mathf.Sin(angle) * 0.55f);
+                    bool silver = rng.NextDouble() < 0.1;
+                    BreakablePot.Create(center + offset, root.transform, silver);
+                }
             }
 
             Vector3 bossPoint = Ground(Poi(pois, "BossPortal").Position);
@@ -129,26 +125,13 @@ namespace RiftSurvivors.World
             for (int i = 0; i < PowerupSlots; i++)
             {
                 PoiPlacement anchor = pois[(i * 2 + 1) % pois.Count];
-                Vector3 point = AroundPoi(rng, anchor, anchor.Radius + 1f, anchor.Radius + 4f, placed, MinSpacing);
+                Vector3 point = AroundPoi(rng, anchor, anchor.Radius + 1f, anchor.Radius + 4f, placed, MinSpacing, true);
                 PowerupPickup.Create(point, root.transform, powerups[i % powerups.Length]);
             }
 
-            // Cycle 4 objectives: each sits on its own carved POI clearing.
-            // Jungle camps and elemental drakes are retired from spawning: they are
-            // undamageable decoration now, so their classes stay in the project but
-            // nothing places them in a run.
-            for (int i = 0; i < StealthBrushes; i++)
-            {
-                string anchor = i % 2 == 0 ? "JungleCamp1" : "JungleCamp2";
-                StealthBrush.Create(AroundPoi(rng, Poi(pois, anchor), 5f, 8f, placed, StealthBrushSpacing), root.transform);
-            }
-
-            for (int i = 0; i < RiftPits; i++)
-            {
-                Vector3 point = Ground(Poi(pois, "RiftPit").Position);
-                placed.Add(point);
-                RiftPit.Create(point, root.transform);
-            }
+            // Cycle 4 objectives (stealth brush, rift pit, jungle camps, elemental
+            // drakes) are fully retired: their classes stay for compatibility, but
+            // nothing places them in a run any more.
 
             // In-run gold vendors stand at fixed stalls just inside the spawn clearing.
             Vector3 spawnCenter = Ground(Poi(pois, "Spawn").Position);
@@ -187,10 +170,12 @@ namespace RiftSurvivors.World
 
         /// <summary>
         /// Samples a ring around a POI clearing, keeping its distance from everything
-        /// already placed, and falls back to the most isolated candidate.
+        /// already placed, and falls back to the most isolated candidate. Candidates on
+        /// steep ground are skipped so nothing floats or sinks, and path corridors are
+        /// avoided for props that should not block the running lanes.
         /// </summary>
         static Vector3 AroundPoi(System.Random rng, PoiPlacement poi, float minRadius, float maxRadius,
-                                 List<Vector3> placed, float minSpacing)
+                                 List<Vector3> placed, float minSpacing, bool avoidPaths = false)
         {
             Vector3 center = Ground(poi.Position);
             Vector3 best = center;
@@ -204,6 +189,10 @@ namespace RiftSurvivors.World
                 var point = new Vector3(center.x + Mathf.Cos(angle) * radius, 0f, center.z + Mathf.Sin(angle) * radius);
 
                 if (new Vector2(point.x, point.z).sqrMagnitude < CenterClearRadius * CenterClearRadius) continue;
+                if (TerrainField.SampleNormal(point.x, point.z).y < 0.80f) continue;
+                if (avoidPaths &&
+                    (TerrainField.Current.PathInfluence(point.x, point.z) > 0.25f ||
+                     TerrainField.Current.SlideChuteInfluence(point.x, point.z) > 0.25f)) continue;
 
                 float nearest = NearestSqr(point, placed);
                 if (nearest >= minSpacing * minSpacing)
