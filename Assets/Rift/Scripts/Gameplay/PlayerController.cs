@@ -552,9 +552,9 @@ namespace RiftSurvivors.Gameplay
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
                 jumpPressed = kb.spaceKey.wasPressedThisFrame;
                 dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
-                // Megabonk crouch: Ctrl or Shift held. A Shift tap still fires the dash.
-                _crouching = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed ||
-                             kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                // Crouch-slide on Ctrl. Shift stays dash-only: holding it after a dash
+                // must not lock the player into the slide branch (which kills WASD accel).
+                _crouching = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
             }
             // Scroll wheel down is a secondary jump.
             if (mouse != null && mouse.scroll.ReadValue().y < -0.01f) jumpPressed = true;
