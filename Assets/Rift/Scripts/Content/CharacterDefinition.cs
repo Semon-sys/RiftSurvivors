@@ -2,11 +2,12 @@ using System.Collections.Generic;
 
 namespace RiftSurvivors.Content
 {
-    /// <summary>Playable character: starting modifiers and a named ability.</summary>
+    /// <summary>Playable character: starting modifiers, a signature weapon and a named ability.</summary>
     public sealed class CharacterDefinition
     {
         public CharacterDefinition(string id, string name, string ability, string description,
-            float hpBonus, float speedMult, float damageMult, float fireRateMult, float critBonus)
+            float hpBonus, float speedMult, float damageMult, float fireRateMult, float critBonus,
+            string startingWeaponId = "")
         {
             Id = id;
             Name = name;
@@ -17,6 +18,7 @@ namespace RiftSurvivors.Content
             DamageMult = damageMult;
             FireRateMult = fireRateMult;
             CritBonus = critBonus;
+            StartingWeaponId = startingWeaponId;
         }
 
         public string Id { get; }
@@ -28,14 +30,17 @@ namespace RiftSurvivors.Content
         public float DamageMult { get; }
         public float FireRateMult { get; }
         public float CritBonus { get; }
+
+        /// <summary>Signature weapon id (WeaponDatabase); empty means the menu pick is used.</summary>
+        public string StartingWeaponId { get; }
     }
 
     public static class CharacterDatabase
     {
         public static readonly List<CharacterDefinition> All = new List<CharacterDefinition>
         {
-            new CharacterDefinition("knight", "KNIGHT", "BALANCED", "Steady stats, solid all round.",
-                0f, 1f, 1f, 1f, 0f),
+            new CharacterDefinition("knight", "KNIGHT", "BALANCED", "Steady stats, solid all round, starts with the sword.",
+                0f, 1f, 1f, 1f, 0f, "blade"),
             new CharacterDefinition("ranger", "RANGER", "SWIFT", "Faster and sharper, but fragile.",
                 -1f, 1.12f, 1f, 1f, 0.10f),
             new CharacterDefinition("mage", "MAGE", "ARCANE", "Hits hard, fires slower, fragile.",

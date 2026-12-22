@@ -155,3 +155,36 @@ plus `sfx_overtime_horn`, shrine charging -> `SetShrineHum(true, progress)`.
   belong in a gitignored `project.local.yaml`-style file, never inline in shared docs.
 - **Approval boundary**: a chat acts autonomously inside its own scope; anything touching
   another chat's files needs a note here first.
+
+## Chat 4 mechanics log - warrior, sword, tomes (2026-12-22)
+
+### What changed
+- **Warrior starts with the sword**: `CharacterDefinition` gained `StartingWeaponId`
+  (optional ctor arg). The knight is `"blade"` (RIFT BLADE, Cleave). `GameDirector.StartRun`
+  prefers the character's signature weapon; the menu weapon pick is the fallback.
+- **One-direction swing**: `PlayerController.PlayAttack` always drives `AttackIndex = 0`
+  (no alternating backhand), so the arc FX and the hit cone always agree.
+- **Sword scales with tomes/stats**:
+  - `CleaveHandler` reach = `Area * Size`: Tome of Size widens both the arc visual and the hit lobes.
+  - `GameDirector.TickWeapons` multiplies weapon rate by `Stats.FireRate / base 2.2`:
+    Tome of Haste speeds swings (Rage still stacks).
+  - `GameDirector.BuildWeaponContext` scales weapon damage by `Stats.Damage / base 1.5`:
+    Tome of Might, items and character multipliers affect every weapon.
+- **8 new in-run tomes** (`TomeEffect` + `TomeDatabase`): `vigor` (+1 max integrity/lvl),
+  `regeneration` (regen interval -12%/lvl), `armor` (+1/lvl), `magnetism` (+15% pickup radius/lvl),
+  `velocity` (+10% projectile speed/lvl), `lifesteal` (+2%/lvl), `thorns` (+1/lvl),
+  `wind` (dash cooldown -8%/lvl). Total in-run tomes: 18.
+
+### Files touched outside Chat 4's own scope
+- `Content/CharacterDefinition.cs` (Chat 2): added `StartingWeaponId` optional arg + knight entry.
+- `Content/InRunTomeDefinition.cs`: new TomeEffect members and entries.
+- `Gameplay/Weapons/CleaveHandler.cs`: size-scaled reach.
+- `Gameplay/GameDirector.cs` (Chat 1): signature starting weapon, haste and damage scaling.
+
+### UI notes (Chat 3)
+- No new art required: new tomes flow through offers and the unlocks shop automatically
+  (`OfferType.Tome` uses `icon_tome`; the shop loops `TomeDatabase.All`).
+- Recommended follow-ups: the speedometer should read `CurrentHorizontalSpeed / BaseMoveSpeed`;
+  key hints should say Shift = DASH, Ctrl = SLIDE (hold or toggle per
+  `GameSettings.CrouchSlideToggle`), Space/Scroll = JUMP.
+- Character select copy for the knight now says "starts with the sword".

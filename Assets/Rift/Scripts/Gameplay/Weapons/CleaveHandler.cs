@@ -8,7 +8,10 @@ namespace RiftSurvivors.Gameplay.Weapons
         public void Fire(WeaponFireContext context)
         {
             Vector3 forward = context.Aim;
-            float reach = Mathf.Max(1f, context.Area);
+            // Size (Tome of Size, items) widens the swing: the arc visual and both
+            // hit lobes share one reach, so the blade grows with its tomes.
+            float size = Mathf.Max(0.25f, context.Size);
+            float reach = Mathf.Max(1f, context.Area * size);
 
             context.SpawnVisual?.Invoke(WeaponVisualKind.Slash, context.Origin + Vector3.up * 0.5f, forward, reach);
 

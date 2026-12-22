@@ -15,7 +15,15 @@ namespace RiftSurvivors.Content
         Wisdom,
         Fortune,
         Prosperity,
-        Torment
+        Torment,
+        Vigor,
+        Regeneration,
+        Armor,
+        Magnetism,
+        Velocity,
+        Lifesteal,
+        Thorns,
+        Wind
     }
 
     /// <summary>Run-only tome: picked from level-up offers, stacks up to MaxLevel and applies to PlayerStats.</summary>
@@ -80,6 +88,32 @@ namespace RiftSurvivors.Content
                     stats.Damage *= 1f + amount * 2f;
                     stats.MaxHp = System.Math.Max(1, stats.MaxHp - level);
                     break;
+                case TomeEffect.Vigor:
+                    stats.MaxHp += level;
+                    break;
+                case TomeEffect.Regeneration:
+                    stats.RegenInterval = stats.RegenInterval <= 0f
+                        ? 8f
+                        : System.Math.Max(1f, stats.RegenInterval * (1f - amount));
+                    break;
+                case TomeEffect.Armor:
+                    stats.Armor += level;
+                    break;
+                case TomeEffect.Magnetism:
+                    stats.Magnet *= 1f + amount;
+                    break;
+                case TomeEffect.Velocity:
+                    stats.ProjectileSpeed *= 1f + amount;
+                    break;
+                case TomeEffect.Lifesteal:
+                    stats.Lifesteal += amount;
+                    break;
+                case TomeEffect.Thorns:
+                    stats.Thorns += level;
+                    break;
+                case TomeEffect.Wind:
+                    stats.DashCooldown = System.Math.Max(0.2f, stats.DashCooldown * (1f - amount));
+                    break;
             }
         }
     }
@@ -97,7 +131,15 @@ namespace RiftSurvivors.Content
             new InRunTomeDefinition("wisdom", "TOME OF WISDOM", TomeEffect.Wisdom, "XP gain +12% per level.", 0.12f),
             new InRunTomeDefinition("fortune", "TOME OF FORTUNE", TomeEffect.Fortune, "Crit chance and pickup radius grow (closest luck stats).", 0.06f),
             new InRunTomeDefinition("prosperity", "TOME OF PROSPERITY", TomeEffect.Prosperity, "Silver gain +15% per level.", 0.15f),
-            new InRunTomeDefinition("torment", "TOME OF TORMENT", TomeEffect.Torment, "Damage +20% per level, but -1 max integrity per level.", 0.10f)
+            new InRunTomeDefinition("torment", "TOME OF TORMENT", TomeEffect.Torment, "Damage +20% per level, but -1 max integrity per level.", 0.10f),
+            new InRunTomeDefinition("vigor", "TOME OF VIGOR", TomeEffect.Vigor, "+1 max integrity per level.", 1f),
+            new InRunTomeDefinition("regeneration", "TOME OF REGENERATION", TomeEffect.Regeneration, "Mend faster: regen interval -12% per level.", 0.12f),
+            new InRunTomeDefinition("armor", "TOME OF ARMOR", TomeEffect.Armor, "+1 armor per level.", 1f),
+            new InRunTomeDefinition("magnetism", "TOME OF MAGNETISM", TomeEffect.Magnetism, "Pickup radius +15% per level.", 0.15f),
+            new InRunTomeDefinition("velocity", "TOME OF VELOCITY", TomeEffect.Velocity, "Projectile speed +10% per level.", 0.10f),
+            new InRunTomeDefinition("lifesteal", "TOME OF LIFESTEAL", TomeEffect.Lifesteal, "Steal 2% of damage as health per level.", 0.02f),
+            new InRunTomeDefinition("thorns", "TOME OF THORNS", TomeEffect.Thorns, "+1 thorns per level.", 1f),
+            new InRunTomeDefinition("wind", "TOME OF WIND", TomeEffect.Wind, "Dash cooldown -8% per level.", 0.08f)
         };
 
         public static InRunTomeDefinition Get(string id)

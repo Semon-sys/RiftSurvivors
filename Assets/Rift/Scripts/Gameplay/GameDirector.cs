@@ -108,7 +108,9 @@ namespace RiftSurvivors.Gameplay
         int _tomeIndex;
         int _settingsIndex;
         string _startingWeaponId = "bolter";
-        PixelStage _pixelStage;
+
+        /// <summary>Unmutated default sheet: stat layers are measured against it (1.0x = neutral).</summary>
+        static readonly PlayerStats BaseSheet = new PlayerStats();
 
         // ---- run integration state (slots, stage clock, world interactables, powerups)
         int _tier = 1;
@@ -363,11 +365,15 @@ namespace RiftSurvivors.Gameplay
             _weaponRunner.MaxWeaponSlots = 2 + _meta.Data.WeaponSlotsLevel;
             _weaponRunner.MaxTomeSlots = 2 + _meta.Data.TomeSlotsLevel;
 
-            WeaponDefinition startingWeapon = WeaponDatabase.Get(_startingWeaponId) ?? WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)];
+            // The character's signature weapon leads (the warrior starts with the
+            // sword); the menu pick is the fallback for everyone else.
+            CharacterDefinition startingCharacter = Player.Character;
+            string startingId = startingCharacter != null && !string.IsNullOrEmpty(startingCharacter.StartingWeaponId)
+                ? startingCharacter.StartingWeaponId
+                : _startingWeaponId;
+            WeaponDefinition startingWeapon = WeaponDatabase.Get(startingId) ?? WeaponDatabase.All[_runState.NextInt(WeaponDatabase.All.Count)];
             Player.AddWeapon(startingWeapon);
             _weaponRunner.AddWeapon(startingWeapon);
-
-            ElementalDrake.DrakeSlain += OnDrakeSlain;
 
             SpawnRunWorld();
             ApplyCameraSettings();
@@ -767,6 +773,9 @@ namespace RiftSurvivors.Gameplay
         {
             if (Player == null) return;
             float rate = IsPowerupActive(PowerupType.Rage) ? 1.65f : 1f;
+            // Haste from the stat layer (Tome of Haste, items) speeds every weapon up,
+            // measured against the base sheet so 1.0x is neutral.
+            if (Player.Stats != null) rate *= Mathf.Max(0.2f, Player.Stats.FireRate / BaseSheet.FireRate);
             for (int i = 0; i < Player.Weapons.Count; i++)
             {
                 WeaponInstance weapon = Player.Weapons[i];
@@ -808,7 +817,9 @@ namespace RiftSurvivors.Gameplay
                 NearestEnemyPosition = nearest != null ? nearest.transform.position : origin + Player.Model.forward * 5f,
                 HasTarget = nearest != null,
                 EnemyPositions = _weaponPositions,
-                Damage = weapon.Damage,
+                // The stat layer (Tome of Might, items, character) layers on the
+                // weapon's own level damage; the base sheet is the 1.0x reference.
+                Damage = weapon.Damage * (Player.Stats != null ? Player.Stats.Damage / BaseSheet.Damage : 1f),
                 Cooldown = weapon.Cooldown,
                 ProjectileCount = Player.Stats.Projectiles,
                 Area = 2.8f + weapon.Level * 0.12f,

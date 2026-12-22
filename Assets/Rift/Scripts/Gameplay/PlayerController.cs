@@ -70,8 +70,26 @@ namespace RiftSurvivors.Gameplay
         Transform _model;
         Transform _camera;
         Animator _animator;
-        int _attackIndex;
-        bool _attackCombo;
+        bool _hasSpeedParam;
+        bool _hasAirborneParam;
+        bool _hasSlidingParam;
+        bool _hasAttackParam;
+        bool _hasAttackIndexParam;
+        bool _hasHitParam;
+        bool _hasDeadParam;
+        static readonly int SpeedHash = Animator.StringToHash("Speed");
+        static readonly int AirborneHash = Animator.StringToHash("Airborne");
+        static readonly int SlidingHash = Animator.StringToHash("Sliding");
+        static readonly int AttackHash = Animator.StringToHash("Attack");
+        static readonly int AttackIndexHash = Animator.StringToHash("AttackIndex");
+        static readonly int HitHash = Animator.StringToHash("Hit");
+        static readonly int DeadHash = Animator.StringToHash("Dead");
+        bool _crouchToggled;
+        bool _hasSimulatedInput;
+        Vector2 _simMove;
+        float _simYawDelta;
+        bool _simJump;
+        bool _simCrouch;
         Vector3 _moveInput;
         bool _grounded;
         float _coyote;
@@ -161,8 +179,8 @@ namespace RiftSurvivors.Gameplay
 
         /// <summary>Crouch-slide steering, braking and slope numbers (Megabonk model).</summary>
         const float SlideSteerMultiplier = 0.15f;
-        const float SlideCounterMovement = 0.12f;
-        const float SlideSlopeAccel = 35f;
+        const float SlideCounterMovement = 0.035f;
+        const float SlideSlopeAccel = 26f;
         const float SlideSteerAlignment = 0.2f;
         const float SlideSteerBleed = 2.5f;
         const float SlopeAngleThreshold = 5f;
@@ -263,11 +281,8 @@ namespace RiftSurvivors.Gameplay
                 }
             }
             if (_modelVisual != null && _animator == null)
-            {
                 _animator = _modelVisual.GetComponent<Animator>();
-                _attackCombo = _animator != null &&
-                    System.Array.Exists(_animator.parameters, p => p.name == "AttackIndex");
-            }
+            CacheAnimatorParameters();
             if (_modelVisual != null)
             {
                 _modelBaseScale = _modelVisual.localScale;
@@ -276,6 +291,65 @@ namespace RiftSurvivors.Gameplay
             }
 
             HpChanged?.Invoke(Hp, Stats.MaxHp);
+        }
+
+        void CacheAnimatorParameters()
+        {
+            _hasSpeedParam = false;
+            _hasAirborneParam = false;
+            _hasSlidingParam = false;
+            _hasAttackParam = false;
+            _hasAttackIndexParam = false;
+            _hasHitParam = false;
+            _hasDeadParam = false;
+            if (_animator == null || _animator.runtimeAnimatorController == null) return;
+            AnimatorControllerParameter[] parameters = _animator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                switch (parameters[i].name)
+                {
+                    case "Speed": _hasSpeedParam = true; break;
+                    case "Airborne": _hasAirborneParam = true; break;
+                    case "Sliding": _hasSlidingParam = true; break;
+                    case "Attack": _hasAttackParam = true; break;
+                    case "AttackIndex": _hasAttackIndexParam = true; break;
+                    case "Hit": _hasHitParam = true; break;
+                    case "Dead": _hasDeadParam = true; break;
+                }
+            }
+        }
+
+        /// <summary>Drives movement from code (QA audits and deterministic tests).</summary>
+        public void SetSimulatedInput(Vector2 move, float yawDelta, bool jump, bool crouch)
+        {
+            _hasSimulatedInput = true;
+            _simMove = move;
+            _simYawDelta = yawDelta;
+            _simJump = jump;
+            _simCrouch = crouch;
+        }
+
+        /// <summary>Returns movement control to live keyboard/mouse input.</summary>
+        public void ClearSimulatedInput()
+        {
+            _hasSimulatedInput = false;
+            _simMove = Vector2.zero;
+            _simYawDelta = 0f;
+            _simJump = false;
+            _simCrouch = false;
+        }
+
+        /// <summary>Starts a crouch-slide via the simulated input hook.</summary>
+        public void StartSlide()
+        {
+            _hasSimulatedInput = true;
+            _simCrouch = true;
+        }
+
+        /// <summary>Stops a simulated crouch-slide and returns to live input.</summary>
+        public void StopSlide()
+        {
+            ClearSimulatedInput();
         }
 
         // ------------------------------------------------------ character model
@@ -444,7 +518,42 @@ namespace RiftSurvivors.Gameplay
             _tomeMight = tomeMight;
             _tomeVitality = tomeVitality;
             _tomeHaste = tomeHaste;
+            RefreshCharacterVisual();
             RecomputeStats(true);
+        }
+
+        void RefreshCharacterVisual()
+        {
+            if (_model == null || Character == null) return;
+            string modelName = ModelLibrary.CharacterModelFor(Character.Id, out Color? tint);
+            if (modelName == "char_warrior_custom" && _modelVisual != null && _modelVisual.name == "char_warrior_custom")
+                return;
+
+            if (_modelVisual != null)
+            {
+                _modelVisual.gameObject.SetActive(false);
+                Destroy(_modelVisual.gameObject);
+                _modelVisual = null;
+                _animator = null;
+            }
+
+            if (modelName == "char_warrior_custom")
+                _modelVisual = SpawnWarriorModel(_model, Vector3.zero)?.transform;
+
+            if (_modelVisual == null)
+            {
+                GameObject spawned = ModelLibrary.Spawn(modelName, _model, Vector3.zero, 1f, tint);
+                if (spawned != null) _modelVisual = spawned.transform;
+            }
+
+            if (_modelVisual != null)
+            {
+                _animator = _modelVisual.GetComponentInChildren<Animator>();
+                CacheAnimatorParameters();
+                _modelBaseScale = _modelVisual.localScale;
+                _modelRestPosition = _modelVisual.localPosition;
+                _lastModelYaw = _model.eulerAngles.y;
+            }
         }
 
         public void RecomputeStats(bool fullHeal = false)
@@ -480,8 +589,8 @@ namespace RiftSurvivors.Gameplay
         }
 
         /// <summary>
-        /// Replaces the item inventory with a crafted id list (ForgeRunner output: components
-        /// consumed, result appended) and recomputes the sheet once.
+        /// Replaces the item inventory with a new id list (components consumed, result appended)
+        /// and recomputes the sheet once.
         /// </summary>
         public void ReplaceItems(IReadOnlyList<string> itemIds)
         {
@@ -538,26 +647,51 @@ namespace RiftSurvivors.Gameplay
                 if (_landingGrace <= 0f) _jumpStreak = 0;
             }
 
-            Keyboard kb = Keyboard.current;
-            Mouse mouse = Mouse.current;
             Vector2 input = Vector2.zero;
             bool jumpPressed = false;
             bool dashPressed = false;
             _crouching = false;
-            if (kb != null)
+            if (_hasSimulatedInput)
             {
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) input.x += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) input.y -= 1f;
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
-                jumpPressed = kb.spaceKey.wasPressedThisFrame;
-                dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
-                // Crouch-slide on Ctrl. Shift stays dash-only: holding it after a dash
-                // must not lock the player into the slide branch (which kills WASD accel).
-                _crouching = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+                input = _simMove;
+                jumpPressed = _simJump;
+                _simJump = false;
+                _crouching = _simCrouch;
+                if (Mathf.Abs(_simYawDelta) > 0.0001f && _thirdPerson != null)
+                {
+                    _thirdPerson.Yaw += _simYawDelta;
+                    _simYawDelta = 0f;
+                }
             }
-            // Scroll wheel down is a secondary jump.
-            if (mouse != null && mouse.scroll.ReadValue().y < -0.01f) jumpPressed = true;
+            else
+            {
+                Keyboard kb = Keyboard.current;
+                Mouse mouse = Mouse.current;
+                if (kb != null)
+                {
+                    if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1f;
+                    if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) input.x += 1f;
+                    if (kb.sKey.isPressed || kb.downArrowKey.isPressed) input.y -= 1f;
+                    if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1f;
+                    jumpPressed = kb.spaceKey.wasPressedThisFrame;
+                    dashPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
+                    // Crouch-slide on Ctrl (Hold or Toggle per GameSettings). Shift stays dash-only.
+                    if (GameSettings.CrouchSlideToggle)
+                    {
+                        if (kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame)
+                            _crouchToggled = !_crouchToggled;
+                        _crouching = _crouchToggled;
+                    }
+                    else
+                    {
+                        _crouchToggled = false;
+                        _crouching = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+                    }
+                }
+                // Scroll wheel down is a secondary jump when enabled.
+                if (GameSettings.ScrollWheelBhop && mouse != null && mouse.scroll.ReadValue().y < -0.01f)
+                    jumpPressed = true;
+            }
             // The Megabonk step wants the raw axis values (diagonal = full push on
             // both axes); only the facing/move direction is normalized.
             _rawInput = input;
@@ -617,9 +751,12 @@ namespace RiftSurvivors.Gameplay
             if (HasAnimator)
             {
                 Vector3 v = _rb.linearVelocity;
-                _animator.SetFloat("Speed", new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(1f, Stats.MoveSpeed));
-                _animator.SetBool("Airborne", !_grounded);
-                _animator.SetBool("Sliding", IsSliding);
+                if (_hasSpeedParam)
+                    _animator.SetFloat(SpeedHash, new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(1f, Stats.MoveSpeed));
+                if (_hasAirborneParam)
+                    _animator.SetBool(AirborneHash, !_grounded);
+                if (_hasSlidingParam)
+                    _animator.SetBool(SlidingHash, IsSliding);
             }
             else
             {
@@ -886,25 +1023,25 @@ namespace RiftSurvivors.Gameplay
 
             if (crouching)
             {
-                // Megabonk's momentum safety net: a very light brake so a mistimed
-                // jump does not dump the speed the slide just built.
-                if (speed > 0.01f)
-                {
-                    float drop = SlideCounterMovement * MoveAcceleration * dt;
-                    horizVel *= Mathf.Max(0f, speed - drop) / speed;
-                }
-
                 // Slope gravity projected onto the ground plane, scaled by steepness.
                 Vector3 normal = groundNormal.sqrMagnitude > 0.01f ? groundNormal.normalized : Vector3.up;
                 float slopeAngle = Vector3.Angle(normal, Vector3.up);
-                if (slopeAngle > SlopeAngleThreshold)
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
+                bool onSlope = slopeAngle > SlopeAngleThreshold && downhill.sqrMagnitude > 0.0001f;
+                bool movingDownhill = onSlope && (speed < 0.1f || Vector3.Dot(horizVel, downhill) >= -0.1f);
+
+                // Megabonk's momentum safety net: very light brake on flats, even lighter
+                // while slope gravity is accelerating the player downhill.
+                if (speed > 0.01f)
                 {
-                    Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
-                    if (downhill.sqrMagnitude > 0.0001f)
-                    {
-                        float steepness = Mathf.Sin(slopeAngle * Mathf.Deg2Rad);
-                        horizVel += downhill.normalized * (SlideSlopeAccel * steepness * dt);
-                    }
+                    float drop = SlideCounterMovement * MoveAcceleration * dt * (movingDownhill ? 0.25f : 1f);
+                    horizVel *= Mathf.Max(0f, speed - drop) / speed;
+                }
+
+                if (onSlope)
+                {
+                    float steepness = Mathf.Sin(slopeAngle * Mathf.Deg2Rad);
+                    horizVel += downhill.normalized * (SlideSlopeAccel * steepness * dt);
                 }
 
                 // Steering hard across the slide bleeds speed: straight slides are fastest.
@@ -1061,12 +1198,10 @@ namespace RiftSurvivors.Gameplay
         {
             _attackTimer = AttackPunchSeconds;
             if (!HasAnimator) return;
-            if (_attackCombo)
-            {
-                _attackIndex = 1 - _attackIndex;
-                _animator.SetInteger("AttackIndex", _attackIndex);
-            }
-            _animator.SetTrigger("Attack");
+            // One-direction swing: always the same cut, never an alternating combo,
+            // so the arc FX and the hit cone always agree.
+            if (_hasAttackIndexParam) _animator.SetInteger(AttackIndexHash, 0);
+            if (_hasAttackParam) _animator.SetTrigger(AttackHash);
         }
 
         /// <summary>Overrides velocity, e.g. from a jump pad.</summary>
@@ -1085,7 +1220,7 @@ namespace RiftSurvivors.Gameplay
             _risingFromJump = true;
         }
 
-        /// <summary>Extends the invulnerability window, e.g. from a summoner spell shield.</summary>
+        /// <summary>Extends the invulnerability window, e.g. from a shield pickup.</summary>
         public void SetInvulnerable(float seconds)
         {
             _invuln = Mathf.Max(_invuln, seconds);
@@ -1097,7 +1232,7 @@ namespace RiftSurvivors.Gameplay
             int final = Mathf.Max(1, amount - Stats.Armor);
             Hp = Mathf.Max(0, Hp - final);
             _invuln = 1.2f;
-            if (HasAnimator) _animator.SetTrigger("Hit");
+            if (HasAnimator && _hasHitParam) _animator.SetTrigger(HitHash);
 
             Vector3 push = transform.position - source;
             push.y = 0f;
@@ -1111,7 +1246,7 @@ namespace RiftSurvivors.Gameplay
             if (Hp <= 0)
             {
                 _dead = true;
-                if (HasAnimator) _animator.SetBool("Dead", true);
+                if (HasAnimator && _hasDeadParam) _animator.SetBool(DeadHash, true);
                 Died?.Invoke();
             }
         }
