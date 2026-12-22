@@ -40,6 +40,7 @@ namespace RiftSurvivors.World
 
         TextMesh _prompt;
         Transform _promptRoot;
+        Camera _cachedCamera;
         Color _tint;
         float _shopCooldown;
 
@@ -85,18 +86,18 @@ namespace RiftSurvivors.World
             Color wood = new Color(0.16f, 0.11f, 0.08f);
             Vector3 origin = transform.position;
 
-            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 0.45f, 1.05f),
+            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 0.45f, 1.55f),
                 new Vector3(1.8f, 0.9f, 0.65f), wood, 0.05f, transform);
-            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 0.93f, 1.05f),
+            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 0.93f, 1.55f),
                 new Vector3(1.9f, 0.08f, 0.72f), _tint, 1.3f, transform);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(side * 0.8f, 1.35f, 0.8f),
+                PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(side * 0.8f, 1.35f, 1.32f),
                     new Vector3(0.1f, 2.7f, 0.1f), wood, 0.05f, transform);
             }
 
-            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 2.72f, 0.9f),
+            PrimitiveFactory.Primitive(PrimitiveType.Cube, origin + new Vector3(0f, 2.72f, 1.42f),
                 new Vector3(2f, 0.1f, 0.9f), _tint, 0.9f, transform);
         }
 
@@ -114,6 +115,7 @@ namespace RiftSurvivors.World
             if (warrior) PlayIdle(model);
             NormalizeHeight(model, 1.65f);
             _body = model.transform;
+            _body.localPosition += new Vector3(0f, 0f, -0.25f);
             _bodyHome = _body.localPosition;
         }
 
@@ -227,8 +229,8 @@ namespace RiftSurvivors.World
         void AnimatePrompt()
         {
             if (_promptRoot == null) return;
-            Camera camera = Camera.main;
-            if (camera != null) _promptRoot.rotation = camera.transform.rotation;
+            if (_cachedCamera == null) _cachedCamera = Camera.main;
+            if (_cachedCamera != null) _promptRoot.rotation = _cachedCamera.transform.rotation;
 
             float bob = Mathf.Sin(_idle * 2f) * 0.06f;
             _promptRoot.localPosition = new Vector3(0f, 2.35f + bob, 0f);

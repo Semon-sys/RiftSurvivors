@@ -8,7 +8,7 @@ namespace RiftSurvivors.World
     /// <summary>
     /// Deterministically places a stage's worth of interactables. Positions come from
     /// the current <see cref="GenerativeMapBuilder"/>'s POI clearings (spawn, boss
-    /// portal, drake pit, rift pit, jungle camps, charge shrine pads) instead of a
+    /// portal, shop camps, charge shrine pads) instead of a
     /// blind rectangle sample; smaller props orbit those anchors. Every object is
     /// snapped onto <see cref="TerrainField"/> by its own Create method, and all
     /// randomness comes from <c>System.Random(seed)</c>.
@@ -33,10 +33,8 @@ namespace RiftSurvivors.World
             var root = new GameObject("WorldInteractables");
             if (parent != null) root.transform.SetParent(parent, false);
 
-            // A run seed regenerates the whole map; the visible terrain follows it.
+            // A run seed regenerates the whole map; subscribed TerrainBuilders follow automatically.
             TerrainField.Rebuild(seed);
-            TerrainBuilder terrain = UnityEngine.Object.FindAnyObjectByType<TerrainBuilder>();
-            if (terrain != null) terrain.RebuildFromField();
 
             var rng = new System.Random(seed);
             var placed = new List<Vector3>();
@@ -129,19 +127,11 @@ namespace RiftSurvivors.World
                 PowerupPickup.Create(point, root.transform, powerups[i % powerups.Length]);
             }
 
-            // Cycle 4 objectives (stealth brush, rift pit, jungle camps, elemental
-            // drakes) are fully retired: their classes stay for compatibility, but
-            // nothing places them in a run any more.
-
-            // In-run gold vendors stand at each shop camp plaza plus one by spawn.
+            // Two in-run vendors per stage: a cheap gold vendor by spawn and an item vendor at camp 1.
             Vector3 spawnCenter = Ground(Poi(pois, "Spawn").Position);
             ShopNpc.Create(spawnCenter + new Vector3(7f, 0f, 5f), root.transform, ShopNpc.GoldShopId);
-            for (int i = 0; i < 5; i++)
-            {
-                PoiPlacement camp = Poi(pois, "ShopCamp" + (i + 1));
-                string id = i == 0 ? ShopNpc.ItemShopId : ShopNpc.GoldShopId;
-                ShopNpc.Create(Ground(camp.Position), root.transform, id);
-            }
+            PoiPlacement camp = Poi(pois, "ShopCamp1");
+            ShopNpc.Create(Ground(camp.Position), root.transform, ShopNpc.ItemShopId);
 
             // Weather lives with the run world so it is torn down between runs.
             Sandstorm.Create(root.transform);

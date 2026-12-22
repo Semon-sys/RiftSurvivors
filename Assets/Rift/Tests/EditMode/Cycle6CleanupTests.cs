@@ -30,71 +30,48 @@ namespace RiftSurvivors.Tests
             return items;
         }
 
-        // ------------------------------------------------------------- Forge
+        // --------------------------------------------------- RebuildRunStats / Snapshot
 
         [Test]
-        public void ForgeCraftThroughRunnerPreservesTomeBonuses()
+        public void ItemPurchaseRebuildPreservesTomeBonuses()
         {
             CharacterDefinition character = CharacterDatabase.Get("knight");
-            var owned = new List<string> { "magnet_core", "magnet_charm", "sharp_rounds" };
+            var items = new List<ItemDefinition> { ItemDatabase.Get("sharp_rounds") };
             var tomes = new List<TomeInstance>
             {
                 new TomeInstance { Def = TomeDatabase.Get("might"), Level = 2 }
             };
 
-            // Tome-boosted block: pipeline (base + character + meta tome + items), then the
-            // in-run tome layer - exactly what GameDirector.RebuildRunStats produces.
             PlayerStats tomeBoosted = GameDirector.ApplyRunStatLayers(
-                StatPipeline.Compute(new PlayerStats(), character, ItemsOf(owned), 1, 0, 0), tomes, null);
+                StatPipeline.Compute(new PlayerStats(), character, items, 1, 0, 0), tomes, null);
             float expectedDamage = tomeBoosted.Damage;
 
-            int gold = 40;
-            ForgeRecipe recipe = ForgeDatabase.Get("magnet_array");
-            Assert.IsNotNull(recipe);
-            Assert.IsTrue(ForgeRunner.TryCraft(recipe, ref gold, owned), "the forge craft should succeed");
-            Assert.AreEqual(25, gold);
+            items.Add(ItemDatabase.Get("plating"));
+            PlayerStats rebuilt = StatPipeline.Compute(new PlayerStats(), character, items, 1, 0, 0);
+            Assert.Less(rebuilt.Damage, expectedDamage, "raw pipeline omits the in-run tome layer");
 
-            // The craft rebuilds from the pipeline alone: that raw block no longer carries
-            // the in-run tome layer, which is exactly the wipe bug this test pins.
-            PlayerStats rebuilt = StatPipeline.Compute(new PlayerStats(), character, ItemsOf(owned), 1, 0, 0);
-            Assert.Less(rebuilt.Damage, expectedDamage, "the raw pipeline must not already carry the tome layer");
-
-            // Re-applying the same tome layer (the director's post-craft rebuild) restores it.
             GameDirector.ApplyRunStatLayers(rebuilt, tomes, null);
-
-            Assert.GreaterOrEqual(rebuilt.Damage, expectedDamage, "a forge must never wipe in-run tome bonuses");
-            Assert.AreEqual(expectedDamage, rebuilt.Damage, Eps, "the tome layer applies exactly once");
+            Assert.AreEqual(expectedDamage, rebuilt.Damage, Eps, "re-applying restores the tome layer exactly once");
         }
 
         [Test]
-        public void ForgeRunnerTryCraftSpendsGoldAndAddsResult()
+        public void StageSnapshotRoundTripsGoldAndShrinePicks()
         {
-            ForgeRecipe recipe = ForgeDatabase.Get("magnet_array");
-            Assert.IsNotNull(recipe);
-            var owned = new List<string> { "magnet_core", "magnet_charm", "sharp_rounds" };
-            int gold = 40;
-
-            Assert.IsTrue(ForgeRunner.TryCraft(recipe, ref gold, owned));
-
-            Assert.AreEqual(40 - recipe.GoldCost, gold, "exactly the recipe cost is spent");
-            CollectionAssert.AreEqual(new[] { "sharp_rounds", "gravity_well" }, owned,
-                "one copy of each component is consumed and the result is appended");
+            var picks = new List<string> { "damage", "crit" };
+            StageSnapshot snap = StageSnapshot.Capture(5, 140, true, 0, null, null, null, picks);
+            var restoredPicks = new List<string>();
+            snap.RestoreShrineStatPicks(restoredPicks);
+            Assert.AreEqual(5, snap.Level);
+            Assert.AreEqual(140, snap.Gold);
+            CollectionAssert.AreEqual(picks, restoredPicks);
         }
 
         [Test]
-        public void ForgeRunnerRejectsWhenMissingComponents()
+        public void StageSnapshotDetectsGoldMismatch()
         {
-            ForgeRecipe recipe = ForgeDatabase.Get("magnet_array");
-            Assert.IsNotNull(recipe);
-            var owned = new List<string> { "magnet_core", "sharp_rounds" }; // magnet_charm is missing
-            int gold = 40;
-
-            Assert.IsFalse(ForgeRunner.TryCraft(recipe, ref gold, owned));
-
-            Assert.AreEqual(40, gold, "a rejected craft spends no gold");
-            CollectionAssert.AreEqual(new[] { "magnet_core", "sharp_rounds" }, owned,
-                "a rejected craft consumes no components");
-            Assert.IsFalse(owned.Contains(recipe.ResultItemId), "a rejected craft grants no result");
+            StageSnapshot a = StageSnapshot.Capture(3, 50, true, 0, null, null, null, null);
+            StageSnapshot b = StageSnapshot.Capture(3, 60, true, 0, null, null, null, null);
+            Assert.IsFalse(a.Matches(b));
         }
 
         // --------------------------------------------------------- Announcer
@@ -135,49 +112,32 @@ namespace RiftSurvivors.Tests
             }
         }
 
-        // ------------------------------------------------------- Ability bar
+        // ------------------------------------------------------- TabStatsData
 
         [Test]
-        public void KeystoneStacksFeedAbilityBar()
+        public void TabStatsDataRoundTripsPureMegabonkFields()
         {
-            var data = new AbilityBarData
+            var data = new TabStatsData
             {
-                Primary = new AbilitySlotStatus
-                {
-                    Key = "Q", Name = "Rift Slash", Remaining = 1.5f, Total = 4f, Unlocked = true
-                },
-                Secondary = new AbilitySlotStatus
-                {
-                    Key = "RMB", Name = "Arc Bolt", Remaining = 0f, Total = 3f, Unlocked = true
-                },
-                Ultimate = new AbilitySlotStatus
-                {
-                    Key = "R", Name = "Event Horizon", Remaining = 2f, Total = 12f, Unlocked = true
-                },
-                Spell1 = "Blink",
-                Spell2 = "Bulwark",
-                Level = 11,
-                Keystone = "Soul Harvest",
-                KeystoneStacks = 7,
-                SmiteCharges = 2
+                Damage = 12.5f,
+                AttackSpeed = 3.2f,
+                CritChance = 0.25f,
+                Luck = 1.4f,
+                MoveSpeed = 8.5f,
+                Armor = 3,
+                Difficulty = 2,
+                Banished = "void_orb",
+                Kills = 99,
+                Wave = 4,
+                Biome = "VERDANT RUINS"
             };
-
-            // A struct copy is a full value copy: every field, keystone stacks included,
-            // must survive the snapshot the director hands to the bar.
-            AbilityBarData copy = data;
-            Assert.AreEqual(data, copy, "the whole snapshot round-trips by value");
-            Assert.AreEqual("Q", copy.Primary.Key);
-            Assert.AreEqual("Event Horizon", copy.Ultimate.Name);
-            Assert.AreEqual("Blink", copy.Spell1);
-            Assert.AreEqual("Bulwark", copy.Spell2);
-            Assert.AreEqual(11, copy.Level);
-            Assert.AreEqual("Soul Harvest", copy.Keystone);
-            Assert.AreEqual(7, copy.KeystoneStacks, "keystone stacks must survive the snapshot copy");
-            Assert.AreEqual(2, copy.SmiteCharges);
-
-            copy.KeystoneStacks = 9;
-            Assert.AreEqual(7, data.KeystoneStacks,
-                "AbilityBarData is a value type: editing the copy does not edit the original");
+            TabStatsData copy = data;
+            Assert.AreEqual(12.5f, copy.Damage, Eps);
+            Assert.AreEqual(2, copy.Difficulty);
+            Assert.AreEqual("void_orb", copy.Banished);
+            Assert.AreEqual("VERDANT RUINS", copy.Biome);
+            copy.Difficulty = 3;
+            Assert.AreEqual(2, data.Difficulty, "TabStatsData is a value type");
         }
 
         // ---------------------------------------------------- Meta progression

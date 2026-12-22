@@ -76,6 +76,8 @@ namespace RiftSurvivors.UI
         public System.Action<int> TomeClicked;
         /// <summary>Raised with the unlock row index when clicked; map it with <see cref="Catalog"/>.</summary>
         public System.Action<int> UnlockClicked;
+        /// <summary>Raised when BACK is clicked on either Tomes or Unlocks.</summary>
+        public System.Action BackClicked;
 
         public void Build(Transform parent, Font font)
         {
@@ -134,9 +136,13 @@ namespace RiftSurvivors.UI
                 _tomeRows.Add(option);
             }
 
-            MakeTextAt(_tomes.transform, "TomeHint", "CLICK TO BUY    ENTER BUY    ESC BACK", 18,
-                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -340), new Vector2(900, 30));
+            Image tomeBack = UiPrimitives.Button(_tomes.transform, "TomeBack", "BACK", _font,
+                new Vector2(260, 56), () => BackClicked?.Invoke(), primary: false);
+            Anchor(tomeBack.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 54), new Vector2(260, 56));
+
+            MakeTextAt(_tomes.transform, "TomeHint", "CLICK A TOME TO BUY", 16,
+                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0),
+                new Vector2(0, 102), new Vector2(600, 24));
         }
 
         public void RefreshTomes(MetaProgression meta, int selected)
@@ -172,7 +178,8 @@ namespace RiftSurvivors.UI
             AddGlow(title, UiTheme.Accent);
 
             Image silverChip = MakeSliced(_unlocks.transform, "UnlockSilverChip", "panel_dark", Color.white);
-            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(360, 44));
+            Place(silverChip.rectTransform, new Vector2(1, 1), new Vector2(1, 1),
+                new Vector2(-40, -150), new Vector2(300, 44));
             MakeIcon(silverChip.transform, "Icon", "icon_silver", new Color(0.82f, 0.90f, 1f),
                 new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
             _unlockSilver = MakeText(silverChip.transform, "UnlockSilver", "SILVER 000", 26,
@@ -208,9 +215,13 @@ namespace RiftSurvivors.UI
                 new Vector2(660, 34));
             MakeClickable(_itemToggle, ToggleItemDrops);
 
-            MakeTextAt(_unlocks.transform, "UnlockHint", "CLICK TO BUY    ESC BACK", 18,
-                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -350), new Vector2(900, 30));
+            Image unlockBack = UiPrimitives.Button(_unlocks.transform, "UnlockBack", "BACK", _font,
+                new Vector2(260, 56), () => BackClicked?.Invoke(), primary: false);
+            Anchor(unlockBack.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 48), new Vector2(260, 56));
+
+            MakeTextAt(_unlocks.transform, "UnlockHint", "CLICK TO BUY OR TOGGLE", 16,
+                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0),
+                new Vector2(0, 96), new Vector2(600, 24));
         }
 
         void EnsureUnlockRows(int count) => _unlockScroll.EnsureCount(count, BuildUnlockRow);

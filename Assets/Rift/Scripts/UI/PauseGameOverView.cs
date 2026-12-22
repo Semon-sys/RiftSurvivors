@@ -17,6 +17,10 @@ namespace RiftSurvivors.UI
         Text _goHint;
         Text _pauseHint;
 
+        public System.Action ResumeClicked;
+        public System.Action QuitClicked;
+        public System.Action RedeployClicked;
+
         /// <summary>Pause overlay root, for the screen stack.</summary>
         public GameObject PauseRoot => _pause;
         /// <summary>Game over overlay root, for the screen stack.</summary>
@@ -49,9 +53,13 @@ namespace RiftSurvivors.UI
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1000, 320));
             AddDepth(_goStats, UiTheme.Ink, false);
 
-            _goHint = MakeMenuRow(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 30, font,
-                new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(560, 64),
-                "button_gold", Color.white, UiTheme.Ink, null);
+            _goHint = MakeMenuRow(_gameOver.transform, "GoHint", "REDEPLOY", 30, font,
+                new Vector2(0.5f, 0.5f), new Vector2(-180, -240), new Vector2(340, 64),
+                "button_gold", Color.white, UiTheme.Ink, () => RedeployClicked?.Invoke());
+
+            MakeMenuRow(_gameOver.transform, "GoMenu", "MAIN MENU", 26, font,
+                new Vector2(0.5f, 0.5f), new Vector2(180, -240), new Vector2(340, 64),
+                "button_cyan", Color.white, UiTheme.Text, () => QuitClicked?.Invoke());
         }
 
         void BuildPause(Transform parent, Font font)
@@ -70,13 +78,13 @@ namespace RiftSurvivors.UI
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 112), new Vector2(1200, 100));
             AddGlow(title, UiTheme.Accent);
 
-            _pauseHint = MakeMenuRow(_pause.transform, "PauseResume", "ESC   RESUME", 28, font,
+            _pauseHint = MakeMenuRow(_pause.transform, "PauseResume", "RESUME", 28, font,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(420, 58),
-                "button_gold", Color.white, UiTheme.Ink, null);
+                "button_gold", Color.white, UiTheme.Ink, () => ResumeClicked?.Invoke());
 
-            MakeMenuRow(_pause.transform, "PauseQuit", "Q   QUIT TO MENU", 28, font,
+            MakeMenuRow(_pause.transform, "PauseQuit", "QUIT TO MENU", 28, font,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -110), new Vector2(420, 58),
-                "button_danger", Color.white, Color.white, null);
+                "button_danger", Color.white, Color.white, () => QuitClicked?.Invoke());
         }
 
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,

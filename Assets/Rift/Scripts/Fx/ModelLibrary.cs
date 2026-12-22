@@ -105,6 +105,50 @@ namespace RiftSurvivors.Fx
         }
 
         /// <summary>
+        /// Maps every playable character id in CharacterDatabase to a valid Resources model name
+        /// plus a subtle class tint so all 10 classes render distinctly and never return null.
+        /// </summary>
+        public static string CharacterModelFor(string characterId, out Color? tint)
+        {
+            switch (characterId)
+            {
+                case "knight":
+                    tint = null;
+                    return "char_warrior_custom";
+                case "ranger":
+                    tint = new Color(0.55f, 0.92f, 0.58f);
+                    return "char_fox";
+                case "mage":
+                    tint = new Color(0.62f, 0.78f, 1f);
+                    return "char_mage";
+                case "berserker":
+                    tint = new Color(1f, 0.52f, 0.48f);
+                    return "char_brawler";
+                case "cleric":
+                    tint = new Color(1f, 0.94f, 0.74f);
+                    return "char_climber";
+                case "ninja":
+                    tint = new Color(0.42f, 0.54f, 0.82f);
+                    return "char_fox";
+                case "gunslinger":
+                    tint = new Color(0.96f, 0.74f, 0.44f);
+                    return "char_climber";
+                case "druid":
+                    tint = new Color(0.46f, 0.88f, 0.52f);
+                    return "char_mage";
+                case "sentinel":
+                    tint = new Color(0.68f, 0.80f, 0.96f);
+                    return "char_knight";
+                case "warlock":
+                    tint = new Color(0.78f, 0.52f, 1f);
+                    return "char_skelly";
+                default:
+                    tint = null;
+                    return "char_knight";
+            }
+        }
+
+        /// <summary>
         /// True when a restyled or legacy model exists for <paramref name="name"/>.
         /// </summary>
         public static bool HasModel(string name)

@@ -93,7 +93,7 @@ namespace RiftSurvivors.Gameplay
         /// </summary>
         void ApplySettings(bool resetDistance)
         {
-            float sensitivity = Mathf.Clamp(GameSettings.Sensitivity, 0.5f, 3f);
+            float sensitivity = Mathf.Clamp(GameSettings.Sensitivity, 0.2f, 3f);
             if (!Mathf.Approximately(sensitivity, _lastSettingsSensitivity))
             {
                 _lastSettingsSensitivity = sensitivity;
@@ -118,11 +118,12 @@ namespace RiftSurvivors.Gameplay
                 {
                     Vector2 delta = mouse.delta.ReadValue();
                     Yaw += delta.x * Sensitivity;
-                    Pitch -= delta.y * Sensitivity;
+                    float ySign = GameSettings.InvertY ? 1f : -1f;
+                    Pitch += delta.y * Sensitivity * ySign;
                 }
 
                 float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+                if (!GameSettings.ScrollWheelBhop && Mathf.Abs(scroll) > 0.01f)
                     Distance = Mathf.Clamp(Distance - scroll * ZoomStep, MinDistance, MaxDistance);
             }
 
@@ -163,7 +164,7 @@ namespace RiftSurvivors.Gameplay
 
             _smoothedPosition = Vector3.Lerp(_smoothedPosition, desired, t);
 
-            transform.position = _smoothedPosition + Juice.TickShake(dt);
+            transform.position = _smoothedPosition + Juice.TickShake(dt) * Mathf.Clamp01(GameSettings.ScreenShake);
             transform.rotation = Quaternion.Slerp(transform.rotation,
                 Quaternion.LookRotation(_pivot - _smoothedPosition), t);
         }
@@ -188,10 +189,14 @@ namespace RiftSurvivors.Gameplay
                 : 0f;
             rush = Mathf.SmoothStep(0f, 1f, rush);
 
+            float baseFov = BaseFov > 0f ? BaseFov : Mathf.Clamp(GameSettings.BaseFov, 65f, 105f);
+            _baseFov = baseFov;
+            float fovKick = GameSettings.HighSpeedFovKick ? FovKick : 0f;
+
             // One smoothed rush drives both the FOV and the speed dolly, so the
             // zoom-out and the field-of-view widen together and never pop.
             _speedRush = Mathf.Lerp(_speedRush, rush, 1f - Mathf.Exp(-FovSmooth * dt));
-            float targetFov = _baseFov + FovKick * _speedRush;
+            float targetFov = _baseFov + fovKick * _speedRush;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, 1f - Mathf.Exp(-FovSmooth * dt));
         }
     }

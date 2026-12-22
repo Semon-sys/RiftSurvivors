@@ -12,6 +12,9 @@ namespace RiftSurvivors.Visuals
     {
         static GenerativeMapBuilder _current;
 
+        /// <summary>Raised after <see cref="Rebuild"/> replaces the active height field.</summary>
+        public static event System.Action<int> Rebuilt;
+
         /// <summary>The builder backing every sample; created lazily with seed 0.</summary>
         public static GenerativeMapBuilder Current
         {
@@ -32,6 +35,7 @@ namespace RiftSurvivors.Visuals
         public static void Rebuild(int seed)
         {
             _current = new GenerativeMapBuilder(seed);
+            Rebuilt?.Invoke(seed);
         }
 
         /// <summary>Legacy alias, identical to <see cref="SampleHeight"/>; kept so existing call sites compile.</summary>

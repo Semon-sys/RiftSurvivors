@@ -16,8 +16,6 @@ namespace RiftSurvivors.UI
     {
         const int TexSize = 110;
         const int PatternSize = 128;
-        /// <summary>Radar zoom: 110 px over a ~130-unit radius keeps landmarks readable on the 420-unit map.</summary>
-        const float PixelsPerWorldUnit = 0.42f;
         const float UpdateInterval = 1f / 12f;
         static readonly Vector3 OverviewLight = new Vector3(-0.5f, 0.75f, -0.4f).normalized;
 
@@ -26,6 +24,7 @@ namespace RiftSurvivors.UI
         static readonly Color32 Grid = new Color32(56, 46, 74, 255);
         static readonly Color32 Clear = new Color32(0, 0, 0, 0);
 
+        GameObject _frameRoot;
         RawImage _image;
         Texture2D _texture;
         Color32[] _pixels;
@@ -46,9 +45,15 @@ namespace RiftSurvivors.UI
             if (on) _overviewTerrain = null;
         }
 
+        public void SetVisible(bool visible)
+        {
+            if (_frameRoot != null && _frameRoot.activeSelf != visible) _frameRoot.SetActive(visible);
+        }
+
         public void Build(Transform hudRoot, Font font)
         {
             RectTransform frame = MakeRect("Minimap", hudRoot);
+            _frameRoot = frame.gameObject;
             Anchor(frame, new Vector2(1, 1), new Vector2(-28, -76), new Vector2(236, 236));
             frame.pivot = new Vector2(1, 1);
 
@@ -145,7 +150,7 @@ namespace RiftSurvivors.UI
             if (_overview && _overviewTerrain == null) BuildOverviewTerrain();
 
             const int center = TexSize / 2;
-            float scale = _overview ? TexSize / Mathf.Max(1f, TerrainField.WorldSize) : PixelsPerWorldUnit;
+            float scale = _overview ? TexSize / Mathf.Max(1f, TerrainField.WorldSize) : Systems.GameSettings.MinimapPixelsPerUnit;
             float inverseScale = 1f / scale;
             float near = 10f * scale;
             float far = 20f * scale;

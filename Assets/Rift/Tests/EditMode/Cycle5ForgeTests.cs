@@ -20,111 +20,68 @@ namespace RiftSurvivors.Tests
     {
         const float Eps = 0.0001f;
 
-        // ------------------------------------------------------------ ForgeRunner
+        // ------------------------------------------------------------ Economy / Shop
 
         [Test]
-        public void CanCraftRequiresEveryComponentAndEnoughGold()
+        public void ChestCostStartsAtThirtyAndScalesUp()
         {
-            var recipe = new ForgeRecipe("test", "result", 10, "a", "b");
-
-            Assert.IsFalse(ForgeRunner.CanCraft(recipe, 9, new[] { "a", "b" }), "9 gold is not enough");
-            Assert.IsFalse(ForgeRunner.CanCraft(recipe, 10, new[] { "a" }), "component b is missing");
-            Assert.IsFalse(ForgeRunner.CanCraft(recipe, 10, new[] { "b" }), "component a is missing");
-            Assert.IsTrue(ForgeRunner.CanCraft(recipe, 10, new[] { "a", "b" }), "exact gold and components");
-            Assert.IsTrue(ForgeRunner.CanCraft(recipe, 100, new[] { "extra", "b", "a" }),
-                "extra items and extra gold do not hurt");
+            Assert.AreEqual(30, GameDirector.ChestCost(0));
+            Assert.AreEqual(50, GameDirector.ChestCost(1));
+            Assert.AreEqual(80, GameDirector.ChestCost(2));
+            Assert.Greater(GameDirector.ChestCost(4), GameDirector.ChestCost(3));
         }
 
         [Test]
-        public void CanCraftRejectsNullRecipesAndInvalidIds()
+        public void ChestThresholdGrowsLinearlyByTwentyFive()
         {
-            Assert.IsFalse(ForgeRunner.CanCraft(null, 100, new[] { "a" }));
-
-            var invalid = new ForgeRecipe("invalid", "result", 0, "a", "");
-            Assert.IsFalse(ForgeRunner.CanCraft(invalid, 0, new[] { "a", "" }),
-                "an empty component id can never be satisfied");
-
-            Assert.IsFalse(ForgeRunner.CanCraft(new ForgeRecipe("test", "result", 0, "a"), 0, null),
-                "a component recipe needs an inventory");
-
-            var free = new ForgeRecipe("free", "result", 5);
-            Assert.IsTrue(ForgeRunner.CanCraft(free, 5, null), "a component-less recipe only needs its gold");
-            Assert.IsFalse(ForgeRunner.CanCraft(free, 4, null), "the gold cost still applies");
+            Assert.AreEqual(50, GameDirector.ChestThreshold(0));
+            Assert.AreEqual(75, GameDirector.ChestThreshold(1));
+            Assert.AreEqual(100, GameDirector.ChestThreshold(2));
+            Assert.AreEqual(150, GameDirector.ChestThreshold(4));
         }
 
         [Test]
-        public void TryCraftConsumesComponentsAddsResultAndSubtractsGold()
+        public void ApplyRunStatLayersStacksTomesAndShrinePicks()
         {
-            var recipe = new ForgeRecipe("test", "result", 10, "a", "b");
-            var owned = new List<string> { "a", "b", "a", "other" };
-            int gold = 25;
-
-            Assert.IsTrue(ForgeRunner.TryCraft(recipe, ref gold, owned));
-
-            Assert.AreEqual(15, gold, "exactly one gold cost is paid");
-            CollectionAssert.AreEquivalent(new[] { "a", "other", "result" }, owned,
-                "one copy of each component is consumed and the result is added");
-
-            Assert.IsFalse(ForgeRunner.TryCraft(recipe, ref gold, owned),
-                "the remaining single a and no b cannot craft again");
-            Assert.AreEqual(15, gold, "a failed craft costs nothing");
+            var stats = new PlayerStats();
+            float baseDamage = stats.Damage;
+            var tomes = new List<TomeInstance>
+            {
+                new TomeInstance { Def = TomeDatabase.Get("might"), Level = 2 }
+            };
+            GameDirector.ApplyRunStatLayers(stats, tomes, new[] { "damage" });
+            Assert.Greater(stats.Damage, baseDamage * 1.2f);
         }
 
         [Test]
-        public void TryCraftLeavesGoldAndInventoryUntouchedWhenNotCraftable()
+        public void ApplyRunStatLayersHandlesNullInputsSafely()
         {
-            var recipe = new ForgeRecipe("test", "result", 10, "a", "a");
-            var owned = new List<string> { "a" };
-            int gold = 10;
-
-            Assert.IsFalse(ForgeRunner.TryCraft(recipe, ref gold, owned));
-            Assert.AreEqual(10, gold);
-            CollectionAssert.AreEqual(new[] { "a" }, owned);
-
-            owned = new List<string> { "a", "a" };
-            gold = 9;
-            Assert.IsFalse(ForgeRunner.TryCraft(recipe, ref gold, owned), "not enough gold");
-            Assert.AreEqual(9, gold);
-            CollectionAssert.AreEqual(new[] { "a", "a" }, owned);
+            var stats = new PlayerStats();
+            float baseDamage = stats.Damage;
+            Assert.IsNull(GameDirector.ApplyRunStatLayers(null, null, null));
+            Assert.AreSame(stats, GameDirector.ApplyRunStatLayers(stats, null, null));
+            Assert.AreEqual(baseDamage, stats.Damage, Eps);
         }
 
         [Test]
-        public void AvailableRecipesFiltersByGoldAndComponents()
+        public void ItemDatabaseHasValidNonTomeShopItems()
         {
-            ForgeRecipe magnet = ForgeDatabase.Get("magnet_array");
-            Assert.IsNotNull(magnet);
-            string[] owned = { "magnet_core", "magnet_charm" };
-
-            CollectionAssert.DoesNotContain(ForgeRunner.AvailableRecipes(14, owned), magnet,
-                "the recipe is hidden one gold short");
-            List<ForgeRecipe> affordable = ForgeRunner.AvailableRecipes(15, owned);
-            Assert.AreEqual(1, affordable.Count, "only the recipe whose components are owned is listed");
-            CollectionAssert.Contains(affordable, magnet);
-
-            Assert.AreEqual(0, ForgeRunner.AvailableRecipes(1000, new string[0]).Count,
-                "gold alone crafts nothing");
-            Assert.AreEqual(0, ForgeRunner.AvailableRecipes(0, owned).Count, "components alone craft nothing");
-
-            var everyComponent = new List<string>();
-            for (int i = 0; i < ForgeDatabase.All.Count; i++)
-                everyComponent.AddRange(ForgeDatabase.All[i].ComponentItemIds);
-            Assert.AreEqual(ForgeDatabase.All.Count, ForgeRunner.AvailableRecipes(60, everyComponent).Count,
-                "owning every component with the top cost makes every recipe available");
+            int nonTome = 0;
+            for (int i = 0; i < ItemDatabase.All.Count; i++)
+            {
+                ItemDefinition item = ItemDatabase.All[i];
+                if (item != null && item.Tag != "tome") nonTome++;
+            }
+            Assert.GreaterOrEqual(nonTome, 5, "gold shops need a healthy non-tome pool");
         }
 
         [Test]
-        public void DuplicateComponentIdRequiresTwoCopies()
+        public void AllTenCharactersExistWithUniqueIds()
         {
-            var recipe = new ForgeRecipe("double", "result", 0, "a", "a");
-
-            Assert.IsFalse(ForgeRunner.CanCraft(recipe, 0, new[] { "a" }), "one copy is not two");
-            Assert.IsTrue(ForgeRunner.CanCraft(recipe, 0, new[] { "a", "a" }));
-
-            var owned = new List<string> { "a", "a", "a" };
-            int gold = 0;
-            Assert.IsTrue(ForgeRunner.TryCraft(recipe, ref gold, owned));
-            CollectionAssert.AreEqual(new[] { "a", "result" }, owned,
-                "both copies of the component are consumed");
+            Assert.AreEqual(10, CharacterDatabase.All.Count);
+            var ids = new HashSet<string>();
+            for (int i = 0; i < CharacterDatabase.All.Count; i++)
+                Assert.IsTrue(ids.Add(CharacterDatabase.All[i].Id), "duplicate id " + CharacterDatabase.All[i].Id);
         }
 
         // ------------------------------------------------------- IconicPassives

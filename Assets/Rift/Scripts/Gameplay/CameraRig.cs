@@ -10,6 +10,7 @@ namespace RiftSurvivors.Gameplay
     public sealed class CameraRig : MonoBehaviour
     {
         public Transform Target;
+        public Vector3 PivotOffset;
         public float Distance = 11f;
         public float MinDistance = 6f;
         public float MaxDistance = 20f;
@@ -48,8 +49,9 @@ namespace RiftSurvivors.Gameplay
 
         void LateUpdate()
         {
-            Vector3 pivot = Target != null ? Target.position + Vector3.up * 1.2f : new Vector3(0f, 1.2f, 0f);
             Quaternion rotation = Quaternion.Euler(Pitch, Yaw, 0f);
+            Vector3 pivot = (Target != null ? Target.position + Vector3.up * 1.2f : new Vector3(0f, 1.2f, 0f))
+                + rotation * PivotOffset;
             Vector3 desired = pivot - rotation * Vector3.forward * Distance;
 
             // Pull in only for static geometry; dynamic objects sit on the Ignore Raycast layer.

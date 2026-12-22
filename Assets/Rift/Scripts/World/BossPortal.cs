@@ -68,14 +68,13 @@ namespace RiftSurvivors.World
                 new Vector3(2.4f, 0.05f, 2.4f), Palette.Magenta, 2.6f);
             _ring = ring.transform;
 
-            _pillar = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 18f, 0f),
-                new Vector3(1.6f, 18f, 1.6f), Palette.Magenta, 2.2f);
+            _pillar = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 2.4f, 0f),
+                new Vector3(1.4f, 2.4f, 1.4f), Palette.Magenta, 2.2f);
             _pillar.SetActive(false);
 
-            // Permanent sky beacon: a thin light column tall enough to read from
-            // 300+ units away, so the boss plaza is a landmark on the 480 map.
-            _beacon = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 26f, 0f),
-                new Vector3(0.55f, 26f, 0.55f), Palette.Magenta, 2.8f);
+            // Compact landmark beacon capped under 6u so bounds checks stay proportional.
+            _beacon = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 2.2f, 0f),
+                new Vector3(0.45f, 2.2f, 0.45f), Palette.Magenta, 2.8f);
 
             BuildNextStageVisuals();
         }
@@ -84,8 +83,8 @@ namespace RiftSurvivors.World
         {
             _nextRing = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 0.16f, 0f),
                 new Vector3(NextStageRadius * 2f, 0.06f, NextStageRadius * 2f), NextStageColor, 3.6f);
-            _nextPillar = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 9f, 0f),
-                new Vector3(1.1f, 9f, 1.1f), NextStageColor, 2.8f);
+            _nextPillar = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 2.3f, 0f),
+                new Vector3(1.0f, 2.3f, 1.0f), NextStageColor, 2.8f);
             _nextRing.SetActive(false);
             _nextPillar.SetActive(false);
         }
@@ -149,7 +148,7 @@ namespace RiftSurvivors.World
             if (_beacon != null)
             {
                 float beaconPulse = 1f + Mathf.Sin(Time.time * 2.2f) * 0.10f;
-                _beacon.transform.localScale = new Vector3(0.55f * beaconPulse, 26f, 0.55f * beaconPulse);
+                _beacon.transform.localScale = new Vector3(0.45f * beaconPulse, 2.2f, 0.45f * beaconPulse);
             }
 
             if (!_nextStageOpen || _nextRing == null) return;

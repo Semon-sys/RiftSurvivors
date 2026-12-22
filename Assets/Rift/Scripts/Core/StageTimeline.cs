@@ -12,14 +12,6 @@ namespace RiftSurvivors.Core
         Overtime
     }
 
-    /// <summary>Map objectives scheduled inside one stage.</summary>
-    public enum ObjectiveEvent
-    {
-        JungleCamp,
-        Drake,
-        RiftPit
-    }
-
     /// <summary>
     /// Pure clock for the stage script: each stage lasts ten minutes and fires a
     /// fixed event schedule. A run has <see cref="Tier"/> stages (1-3); the final
@@ -41,21 +33,9 @@ namespace RiftSurvivors.Core
 
         static readonly float[] ScheduleTimes = { 180f, 240f, 420f, 480f, 600f };
 
-        /// <summary>Map objective order inside one stage: camp, first drake, rift pit.</summary>
-        static readonly ObjectiveEvent[] ObjectiveSchedule =
-        {
-            ObjectiveEvent.JungleCamp,
-            ObjectiveEvent.Drake,
-            ObjectiveEvent.RiftPit
-        };
-
-        static readonly float[] ObjectiveTimes = { 90f, 150f, 300f };
-
         float _clock;
         float _stageStart;
         int _next;
-        int _nextObjective;
-        int _objectivesSpawned;
 
         public StageTimeline(int tier)
         {
@@ -85,29 +65,6 @@ namespace RiftSurvivors.Core
             ? Math.Max(0f, ScheduleTimes[_next] - StageElapsed)
             : 0f;
 
-        /// <summary>Objectives fired so far in the current stage; NextStage resets it.</summary>
-        public int ObjectivesSpawned => _objectivesSpawned;
-
-        /// <summary>
-        /// Feeds the run clock in and returns the next map objective once its
-        /// time has been reached, exactly once each per stage: the jungle camp
-        /// at 90s, the first drake at 150s and the rift pit at 300s. Null while
-        /// nothing is due. Shares the stage clock with <see cref="Consume"/>.
-        /// </summary>
-        public ObjectiveEvent? ConsumeObjective(float elapsed)
-        {
-            if (float.IsNaN(elapsed) || float.IsInfinity(elapsed)) return null;
-            if (elapsed > _clock) _clock = elapsed;
-            if (_nextObjective >= ObjectiveSchedule.Length) return null;
-
-            if (_clock - _stageStart < ObjectiveTimes[_nextObjective]) return null;
-
-            ObjectiveEvent next = ObjectiveSchedule[_nextObjective];
-            _nextObjective++;
-            _objectivesSpawned++;
-            return next;
-        }
-
         /// <summary>
         /// Feeds the run clock in and returns the next scheduled event once its
         /// time has been reached, exactly once per event. Null while nothing is due.
@@ -135,8 +92,6 @@ namespace RiftSurvivors.Core
             if (IsFinalStage) return;
             StageIndex++;
             _next = 0;
-            _nextObjective = 0;
-            _objectivesSpawned = 0;
             _stageStart = _clock;
             IsOvertime = false;
         }

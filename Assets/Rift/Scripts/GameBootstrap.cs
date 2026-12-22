@@ -17,13 +17,15 @@ namespace RiftSurvivors
             Application.targetFrameRate = 144;
             QualitySettings.vSyncCount = 0;
 
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.30f, 0.34f, 0.48f);
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.68f, 0.84f, 0.98f);
+            RenderSettings.ambientEquatorColor = new Color(0.58f, 0.66f, 0.54f);
+            RenderSettings.ambientGroundColor = new Color(0.38f, 0.36f, 0.28f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Palette.Bg;
-            RenderSettings.fogStartDistance = 110f;
-            RenderSettings.fogEndDistance = 400f;
+            RenderSettings.fogColor = new Color(0.56f, 0.78f, 0.94f);
+            RenderSettings.fogStartDistance = 125f;
+            RenderSettings.fogEndDistance = 420f;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -31,25 +33,21 @@ namespace RiftSurvivors
             camGo.transform.LookAt(new Vector3(0f, 1f, 0f));
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Bg;
+            cam.backgroundColor = new Color(0.56f, 0.78f, 0.94f);
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 550f;
             camGo.AddComponent<AudioListener>();
             UniversalAdditionalCameraData cameraData = cam.GetUniversalAdditionalCameraData();
             cameraData.renderPostProcessing = true;
 
-            // Native resolution: the world camera renders straight to the screen. The
-            // optional PixelStage downscaler is not created (its Canvas/RawImage overlay
-            // and low-res RenderTexture would soften the whole world), while 3D textures
-            // and UI sprites keep their FilterMode.Point look. PixelStage stays in the
-            // project with SetNative()/Enabled so the retro downscale can be reused later.
+            // Native resolution rendering with Point-filtered textures and UI sprites.
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.color = new Color(0.75f, 0.8f, 1f);
-            light.intensity = 1.15f;
+            light.color = new Color(1f, 0.95f, 0.82f);
+            light.intensity = 1.65f;
             light.shadows = LightShadows.Soft;
-            lightGo.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
+            lightGo.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
 
             TerrainBuilder terrain = TerrainBuilder.Create(transform);
 
@@ -84,7 +82,7 @@ namespace RiftSurvivors
             AudioDirector audio = new GameObject("Audio").AddComponent<AudioDirector>();
             Hud hud = Hud.Create();
             var director = gameObject.AddComponent<GameDirector>();
-            director.Initialize(cam, hud, audio, rig, terrain, null);
+            director.Initialize(cam, hud, audio, rig, terrain);
         }
     }
 }

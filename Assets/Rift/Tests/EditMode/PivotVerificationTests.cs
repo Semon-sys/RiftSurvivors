@@ -28,33 +28,14 @@ namespace RiftSurvivors.Tests
         // ------------------------------------------------------ native resolution
 
         [Test]
-        public void PixelStageNativeModeLeavesTheCameraAtNativeResolution()
+        public void NativeCameraHasNoLowResTargetTexture()
         {
-            var go = new GameObject("PivotPixelStage", typeof(Camera), typeof(RawImage));
+            var go = new GameObject("PivotNativeCamera", typeof(Camera));
             try
             {
                 var camera = go.GetComponent<Camera>();
-                var display = go.GetComponent<RawImage>();
-                var stage = go.AddComponent<PixelStage>();
-
-                Assert.IsTrue(display.raycastTarget, "RawImage starts as a raycast target");
-                stage.Bind(camera, display);
-                Assert.IsFalse(display.raycastTarget, "the full-screen stage must never eat UI clicks");
-
-                stage.SetLevel(1);
-                Assert.IsTrue(stage.Enabled);
-                Assert.IsNotNull(stage.CurrentTexture, "level mode renders into the low-res texture");
-                Assert.AreSame(stage.CurrentTexture, camera.targetTexture);
-
-                stage.SetNative();
-                Assert.IsFalse(stage.Enabled, "native mode is the default look");
-                Assert.IsNull(stage.CurrentTexture, "the low-res texture is released");
                 Assert.IsNull(camera.targetTexture, "the world camera renders straight to the screen");
-                Assert.IsFalse(display.enabled, "the overlay display is hidden in native mode");
-
-                stage.SetLevel(1);
-                Assert.IsTrue(stage.Enabled, "the pixel look can be turned back on");
-                Assert.AreSame(stage.CurrentTexture, camera.targetTexture);
+                Assert.IsNull(FindType("PixelStage"), "PixelStage must be purged");
             }
             finally
             {

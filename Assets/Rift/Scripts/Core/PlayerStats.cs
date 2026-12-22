@@ -7,7 +7,6 @@ namespace RiftSurvivors.Core
     {
         public float Damage = 1.5f;
         public float FireRate = 2.2f; // volleys per second
-        public float AbilityHaste; // flat MOBA haste: cooldown x 100 / (100 + haste)
         public float MoveSpeed = 6.5f;
         public float ProjectileSpeed = 22f;
         public int Projectiles = 1;

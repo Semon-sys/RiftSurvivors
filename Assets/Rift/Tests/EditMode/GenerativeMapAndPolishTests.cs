@@ -307,32 +307,13 @@ namespace RiftSurvivors.Tests
             }
         }
 
-        // ----------------------------------------------------------------- forge
+        // --------------------------------------------------- shop / rebuild
 
         [Test]
-        public void ForgeResetAndTryCraftIntegration()
+        public void GoldShopAndTomePreservingRebuildIntegration()
         {
-            ForgeRecipe recipe = ForgeDatabase.All[0];
-            Assert.IsNotNull(recipe);
-            var owned = new List<string>(recipe.ComponentItemIds);
-            const string spare = "plating";
-            owned.Add(spare);
-            int gold = recipe.GoldCost + 10;
-
-            Assert.IsTrue(ForgeRunner.TryCraft(recipe, ref gold, owned));
-
-            Assert.AreEqual(10, gold, "exactly the recipe cost is spent");
-            Assert.AreEqual(2, owned.Count, "components are consumed and the result is appended");
-            Assert.IsTrue(owned.Contains(recipe.ResultItemId), "the forged item is added");
-            Assert.IsTrue(owned.Contains(spare), "an unrelated spare copy survives");
-            for (int i = 0; i < recipe.ComponentItemIds.Length; i++)
-                Assert.IsFalse(owned.Contains(recipe.ComponentItemIds[i]),
-                    "component " + recipe.ComponentItemIds[i] + " is removed");
-
-            // A tome-boosted stat must survive the post-craft pipeline rebuild: recompute
-            // from items, then reapply the in-run tome layer exactly like the director does.
             CharacterDefinition character = CharacterDatabase.Get("knight");
-            var items = new List<ItemDefinition> { ItemDatabase.Get(recipe.ResultItemId) };
+            var items = new List<ItemDefinition> { ItemDatabase.Get("sharp_rounds") };
             var tomes = new List<TomeInstance>
             {
                 new TomeInstance { Def = TomeDatabase.Get("might"), Level = 2 }

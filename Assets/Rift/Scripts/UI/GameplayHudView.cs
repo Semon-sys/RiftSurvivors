@@ -40,7 +40,13 @@ namespace RiftSurvivors.UI
         Text _wave;
         Text _elapsed;
         Text _stageTimer;
+        Image _stageInfoPill;
         Text _stageInfo;
+        GameObject _fpsChip;
+        Text _fpsText;
+        float _fpsTimer;
+        int _fpsFrames;
+        int _lastFps = -1;
         GameObject _bossRoot;
         Image _bossFill;
         Text _bossLabel;
@@ -136,6 +142,16 @@ namespace RiftSurvivors.UI
             _best = MakeTextAt(killChip.transform, "Best", "BEST 000", 13, Palette.A(Palette.Cyan, 0.85f),
                 TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
             Place(_best.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(16, 4), new Vector2(180, 16));
+
+            // Optional live FPS counter pill controlled by Settings -> GAMEPLAY -> FPS COUNTER.
+            Image fpsChip = MakeSliced(hudRoot, "FpsChip", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(fpsChip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-252, -16), new Vector2(124, 38));
+            _fpsChip = fpsChip.gameObject;
+            _fpsText = MakeTextAt(fpsChip.transform, "FpsText", "FPS --", 18, Palette.Lime, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(110, 26));
+            _fpsText.fontStyle = FontStyle.Bold;
+            AddDepth(_fpsText, UiTheme.Ink, false);
+            _fpsChip.SetActive(GameSettings.FpsCounter);
         }
 
         void BuildStageHeader(Transform hudRoot, Font font)
@@ -147,8 +163,8 @@ namespace RiftSurvivors.UI
             _stageTimer.fontStyle = FontStyle.Bold;
             AddDepth(_stageTimer, UiTheme.Ink);
 
-            Image infoPill = MakeSliced(hudRoot, "StageInfoPill", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
-            Place(infoPill.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(660, 30));
+            _stageInfoPill = MakeSliced(hudRoot, "StageInfoPill", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(_stageInfoPill.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(660, 30));
 
             _stageInfo = MakeTextAt(hudRoot, "StageInfo", "", 17, Palette.A(Palette.Cyan, 0.98f),
                 TextAnchor.MiddleCenter, font, Vector2.zero, Vector2.zero, Vector2.zero);
@@ -603,7 +619,37 @@ namespace RiftSurvivors.UI
                 if (_boost != null) _boost.gameObject.SetActive(showSpeed);
             }
 
-            if (_stageTimer == null) return;
+            bool showTimer = GameSettings.ShowStageTimer;
+            if (_stageTimer != null && _stageTimer.gameObject.activeSelf != showTimer)
+                _stageTimer.gameObject.SetActive(showTimer);
+            if (_stageInfoPill != null && _stageInfoPill.gameObject.activeSelf != showTimer)
+                _stageInfoPill.gameObject.SetActive(showTimer);
+            if (_stageInfo != null && _stageInfo.gameObject.activeSelf != showTimer)
+                _stageInfo.gameObject.SetActive(showTimer);
+
+            if (_fpsChip != null)
+            {
+                bool showFps = GameSettings.FpsCounter;
+                if (_fpsChip.activeSelf != showFps) _fpsChip.SetActive(showFps);
+                if (showFps)
+                {
+                    _fpsFrames++;
+                    _fpsTimer += Time.unscaledDeltaTime;
+                    if (_fpsTimer >= 0.25f)
+                    {
+                        int fps = Mathf.RoundToInt(_fpsFrames / _fpsTimer);
+                        _fpsFrames = 0;
+                        _fpsTimer = 0f;
+                        if (fps != _lastFps)
+                        {
+                            _lastFps = fps;
+                            _fpsText.text = "FPS " + fps;
+                        }
+                    }
+                }
+            }
+
+            if (_stageTimer == null || !showTimer) return;
 
             bool warning = _overtime || _remaining <= 60f;
             if (!warning)

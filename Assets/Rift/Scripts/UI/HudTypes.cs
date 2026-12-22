@@ -17,11 +17,7 @@ namespace RiftSurvivors.UI
         public float Size;
     }
 
-    /// <summary>
-    /// Snapshot drawn by the Tab stats overlay. The fields after <see cref="Banished"/> are
-    /// optional additions: call sites that only set the originals keep compiling and the
-    /// overlay simply hides (or falls back from) values that were never filled in.
-    /// </summary>
+    /// <summary>Snapshot drawn by the Tab stats overlay.</summary>
     public struct TabStatsData
     {
         public float Damage, AttackSpeed, CritChance, Luck, MoveSpeed;
@@ -37,15 +33,5 @@ namespace RiftSurvivors.UI
         public int Wave;
         /// <summary>Biome label shown next to the difficulty; empty hides it.</summary>
         public string Biome;
-        /// <summary>Ultimate rank badge (for example "R2"); empty hides the line.</summary>
-        public string UltimateRank;
-        /// <summary>Equipped keystone name; empty hides the line.</summary>
-        public string Keystone;
-        /// <summary>Summoner spells (for example "F BLINK  V BULWARK"); empty hides the line.</summary>
-        public string Summoners;
-        /// <summary>Drake / objective counts line; empty hides the line.</summary>
-        public string Drakes;
-        /// <summary>Forge status line; empty hides the line.</summary>
-        public string Forge;
     }
 }

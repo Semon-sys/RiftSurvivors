@@ -78,6 +78,7 @@ namespace RiftSurvivors.Fx
         bool _hasLocomotion;
         bool _hasSpeedParameter;
         bool _hasAirborneParameter;
+        bool _hasSlidingParameter;
         bool _hasAttackTrigger;
         bool _hasHitTrigger;
         bool _hasDeadParameter;
@@ -114,6 +115,7 @@ namespace RiftSurvivors.Fx
                 EnsureParameters();
                 if (_hasSpeedParameter) Animator.SetFloat("Speed", _speedRatio);
                 if (_hasAirborneParameter) Animator.SetBool("Airborne", !grounded);
+                if (_hasSlidingParameter) Animator.SetBool("Sliding", isSliding);
             }
         }
 
@@ -200,6 +202,7 @@ namespace RiftSurvivors.Fx
 
             if (_hasSpeedParameter) Animator.SetFloat("Speed", _speedRatio, SpeedDamping, dt);
             if (_hasAirborneParameter) Animator.SetBool("Airborne", !_grounded);
+            if (_hasSlidingParameter) Animator.SetBool("Sliding", _sliding);
 
             if (_crossFadeCooldown > 0f)
             {
@@ -262,6 +265,7 @@ namespace RiftSurvivors.Fx
                 {
                     case "Speed": _hasSpeedParameter = true; break;
                     case "Airborne": _hasAirborneParameter = true; break;
+                    case "Sliding": _hasSlidingParameter = true; break;
                     case "Attack": _hasAttackTrigger = true; break;
                     case "Hit": _hasHitTrigger = true; break;
                     case "Dead": _hasDeadParameter = true; break;

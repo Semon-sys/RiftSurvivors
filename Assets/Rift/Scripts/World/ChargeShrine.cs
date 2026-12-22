@@ -189,7 +189,10 @@ namespace RiftSurvivors.World
             steps = Mathf.Clamp(steps, 0, RingSegments);
             if (steps == _progressSteps || _progressMesh == null) return;
             _progressSteps = steps;
-            _progressMesh.SetTriangles(_progressTriangles, 0, 0, steps * 6, false);
+            if (steps <= 0)
+                _progressMesh.SetTriangles(System.Array.Empty<int>(), 0, false);
+            else
+                _progressMesh.SetTriangles(_progressTriangles, 0, steps * 6, 0, false);
             _progressMesh.RecalculateNormals();
             _progressMesh.RecalculateBounds();
         }

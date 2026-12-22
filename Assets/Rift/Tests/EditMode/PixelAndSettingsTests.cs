@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using RiftSurvivors.Fx;
 using RiftSurvivors.Systems;
 using UnityEngine;
 
@@ -9,89 +8,128 @@ namespace RiftSurvivors.Tests
     {
         static readonly string[] TestKeys =
         {
-            "RiftTest.Master", "RiftTest.Music", "RiftTest.Sfx", "RiftTest.Pixel", "RiftTest.Fullscreen"
+            "RiftTest.DamageNumbers", "RiftTest.Speedometer", "RiftTest.FpsCounter",
+            "RiftTest.ShowStageTimer", "RiftTest.ShowMinimap", "RiftTest.ScreenShake",
+            "RiftTest.HighSpeedFovKick", "RiftTest.MinimapZoom",
+            "RiftTest.DisplayMode", "RiftTest.Fullscreen", "RiftTest.ResolutionIndex",
+            "RiftTest.FpsCap", "RiftTest.VSync", "RiftTest.BaseFov", "RiftTest.Shadows", "RiftTest.UiScale",
+            "RiftTest.Master", "RiftTest.Music", "RiftTest.Sfx",
+            "RiftTest.MasterMuted", "RiftTest.MusicMuted", "RiftTest.SfxMuted",
+            "RiftTest.UiClickSounds", "RiftTest.MuteWhenUnfocused",
+            "RiftTest.Sensitivity", "RiftTest.InvertY", "RiftTest.CameraDistance",
+            "RiftTest.CrouchSlideToggle", "RiftTest.ScrollWheelBhop",
+            "RiftTest.TelegraphColor", "RiftTest.ItemDrops"
         };
 
         [Test]
-        public void GameSettingsRoundTripPersistsAllFields()
+        public void GameSettingsRoundTripPersistsAllFourTabFields()
         {
             string savedPrefix = GameSettings.Prefix;
-            float master = GameSettings.Master;
-            float music = GameSettings.Music;
-            float sfx = GameSettings.Sfx;
-            int pixel = GameSettings.PixelScale;
-            bool fullscreen = GameSettings.Fullscreen;
             GameSettings.Prefix = "RiftTest.";
             try
             {
+                GameSettings.DamageNumbers = false;
+                GameSettings.Speedometer = false;
+                GameSettings.FpsCounter = true;
+                GameSettings.ShowStageTimer = false;
+                GameSettings.ShowMinimap = false;
+                GameSettings.ScreenShake = 0.35f;
+                GameSettings.HighSpeedFovKick = false;
+                GameSettings.MinimapZoom = 2;
+
+                GameSettings.DisplayMode = 0; // Fullscreen
+                GameSettings.ResolutionIndex = 2;
+                GameSettings.FpsCap = 165;
+                GameSettings.VSync = true;
+                GameSettings.BaseFov = 92f;
+                GameSettings.Shadows = 1;
+                GameSettings.UiScale = 2;
+
                 GameSettings.Master = 0.2f;
                 GameSettings.Music = 0.4f;
                 GameSettings.Sfx = 0.6f;
-                GameSettings.PixelScale = 2;
-                GameSettings.Fullscreen = true;
+                GameSettings.MasterMuted = true;
+                GameSettings.MusicMuted = true;
+                GameSettings.SfxMuted = true;
+                GameSettings.UiClickSounds = false;
+                GameSettings.MuteWhenUnfocused = true;
+
+                GameSettings.Sensitivity = 2.1f;
+                GameSettings.InvertY = true;
+                GameSettings.CameraDistance = 7.5f;
+                GameSettings.CrouchSlideToggle = true;
+                GameSettings.ScrollWheelBhop = false;
                 GameSettings.Save();
 
-                // Wipe the in-memory values back to their defaults before loading.
+                GameSettings.ResetToDefaults();
+                Assert.IsTrue(GameSettings.DamageNumbers);
+                Assert.AreEqual(2, GameSettings.DisplayMode);
+                Assert.IsFalse(GameSettings.Fullscreen);
+                Assert.AreEqual(1f, GameSettings.Master, 0.0001f);
+
+                // Verify Load reads back values we explicitly saved after setting them again.
+                GameSettings.DisplayMode = 1;
+                GameSettings.FpsCounter = true;
+                GameSettings.BaseFov = 95f;
+                GameSettings.Master = 0.3f;
+                GameSettings.InvertY = true;
+                GameSettings.Save();
+
+                GameSettings.DisplayMode = 2;
+                GameSettings.FpsCounter = false;
+                GameSettings.BaseFov = 70f;
                 GameSettings.Master = 1f;
-                GameSettings.Music = 0.32f;
-                GameSettings.Sfx = 1f;
-                GameSettings.PixelScale = 1;
-                GameSettings.Fullscreen = false;
+                GameSettings.InvertY = false;
                 GameSettings.Load();
 
-                Assert.AreEqual(0.2f, GameSettings.Master, 0.0001f);
-                Assert.AreEqual(0.4f, GameSettings.Music, 0.0001f);
-                Assert.AreEqual(0.6f, GameSettings.Sfx, 0.0001f);
-                Assert.AreEqual(2, GameSettings.PixelScale);
+                Assert.AreEqual(1, GameSettings.DisplayMode);
                 Assert.IsTrue(GameSettings.Fullscreen);
+                Assert.IsTrue(GameSettings.FpsCounter);
+                Assert.AreEqual(95f, GameSettings.BaseFov, 0.0001f);
+                Assert.AreEqual(0.3f, GameSettings.Master, 0.0001f);
+                Assert.IsTrue(GameSettings.InvertY);
             }
             finally
             {
                 foreach (string key in TestKeys) PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
                 GameSettings.Prefix = savedPrefix;
-                GameSettings.Master = master;
-                GameSettings.Music = music;
-                GameSettings.Sfx = sfx;
-                GameSettings.PixelScale = pixel;
-                GameSettings.Fullscreen = fullscreen;
+                GameSettings.ResetToDefaults();
             }
         }
     }
 
-    public class PixelStageTests
+    public class NativeResolutionSettingsTests
     {
         [Test]
-        public void PixelStageSetLevelReleasesPreviousRenderTexture()
+        public void ApplyWiresDisplayModeAndAudioVolume()
         {
-            var cameraGo = new GameObject("TestCamera");
+            string savedPrefix = GameSettings.Prefix;
+            GameSettings.Prefix = "RiftTest.";
             try
             {
-                Camera camera = cameraGo.AddComponent<Camera>();
-                // Create() builds the RawImage-backed stage, binds it to the camera and sets level 1.
-                PixelStage stage = PixelStage.Create(camera);
-                try
-                {
-                    stage.SetLevel(0);
-                    RenderTexture previous = stage.CurrentTexture;
-                    Assert.IsTrue(previous != null);
-                    Assert.AreEqual(180, previous.height);
+                GameSettings.ResetToDefaults();
+                GameSettings.Master = 0.5f;
+                GameSettings.MasterMuted = false;
+                GameSettings.Apply(null);
+                Assert.AreEqual(0.5f, AudioListener.volume, 0.0001f);
 
-                    stage.SetLevel(2);
-                    Assert.IsTrue(previous == null, "the previous RenderTexture must be destroyed");
-                    Assert.IsTrue(stage.CurrentTexture != null, "a new RenderTexture must be live");
-                    Assert.AreNotSame(previous, stage.CurrentTexture);
-                    Assert.AreEqual(405, stage.CurrentTexture.height);
-                    Assert.AreSame(stage.CurrentTexture, camera.targetTexture);
-                }
-                finally
-                {
-                    Object.DestroyImmediate(stage.gameObject);
-                }
+                GameSettings.MasterMuted = true;
+                GameSettings.Apply(null);
+                Assert.AreEqual(0f, AudioListener.volume, 0.0001f);
+
+                GameSettings.DisplayMode = 0;
+                Assert.IsTrue(GameSettings.Fullscreen);
+                Assert.AreEqual(FullScreenMode.ExclusiveFullScreen, GameSettings.TargetFullScreenMode);
+                GameSettings.DisplayMode = 2;
+                Assert.IsFalse(GameSettings.Fullscreen);
+                Assert.AreEqual(FullScreenMode.Windowed, GameSettings.TargetFullScreenMode);
             }
             finally
             {
-                Object.DestroyImmediate(cameraGo);
+                GameSettings.Prefix = savedPrefix;
+                GameSettings.ResetToDefaults();
+                GameSettings.Apply(null);
             }
         }
     }

@@ -47,6 +47,8 @@ namespace RiftSurvivors.Gameplay
         readonly System.Collections.Generic.List<Shrine> _shrines = new System.Collections.Generic.List<Shrine>();
         Transform _enemiesRoot;
         Transform _projectilesRoot;
+        Transform _propsRoot;
+        readonly List<GameObject> _jumpPads = new List<GameObject>();
 
         readonly List<Enemy> _enemies = new List<Enemy>();
         readonly List<Projectile> _projectiles = new List<Projectile>();
@@ -76,6 +78,7 @@ namespace RiftSurvivors.Gameplay
         // baked into the player's source stats, so a later pipeline recompute can never lose them.
         readonly List<string> _shrineStatPicks = new List<string>();
         bool _grantingShrineReward;
+        bool _inOfferResolution;
         int _rerolls;
         int _banishes;
         int _characterIndex;
@@ -92,9 +95,6 @@ namespace RiftSurvivors.Gameplay
         int _killStreak;
         float _streakTimer;
         float _leashTimer;
-        bool _forgeOpen;
-        int _forgeIndex;
-        int _forgeCrafts;
         int _best;
         int _killsSinceChest;
         int _chestsOpened;
@@ -138,15 +138,24 @@ namespace RiftSurvivors.Gameplay
         bool _overtimeAnnounced;
         bool _stageClearedAnnounced;
         bool _sovereignAnnounced;
-        bool _drakeObjectiveAnnounced;
-        bool _drakeSlainAnnounced;
-
-        System.Action<int> _forgeRecipeHandler;
 
         QuestTracker _questTracker;
         readonly HashSet<Enemy> _stageBosses = new HashSet<Enemy>();
         int _lastBossCopies;
         bool _bossMusicPlaying;
+
+        // Cached HUD strings to eliminate per-frame and 10 Hz string allocations.
+        int _lastStageTimerSeconds = -1;
+        bool _lastStageOvertime;
+        int _cachedStageSeed = -1;
+        int _cachedStageIndex = -1;
+        int _cachedStageTier = -1;
+        string _cachedStageInfo = "";
+        int _lastLegendShrines = -1;
+        int _lastLegendChests = -1;
+        string _lastBuffsText = "";
+        readonly System.Text.StringBuilder _hudSb = new System.Text.StringBuilder(128);
+        bool _appFocused = true;
 
         // Menu character turntable (shown in Menu states, hidden during a run).
         Transform _menuStageRoot;
@@ -213,7 +222,7 @@ namespace RiftSurvivors.Gameplay
 
         // -------------------------------------------------------------- setup
 
-        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig, TerrainBuilder terrain, PixelStage pixelStage)
+        public void Initialize(Camera cam, Hud hud, AudioDirector audio, CameraRig cameraRig, TerrainBuilder terrain)
         {
             I = this;
             Camera = cam;
@@ -221,11 +230,18 @@ namespace RiftSurvivors.Gameplay
             _hud.MainOptionClicked += OnMainOptionClicked;
             // Additive UI wiring: the big PLAY button on the character screen starts the run.
             _hud.PlayRequested += StartRun;
+            _hud.BackRequested += OnBackRequested;
+            _hud.PauseResumeRequested += Resume;
+            _hud.PauseQuitRequested += OnPauseQuitRequested;
+            _hud.RedeployRequested += StartRun;
             _hud.TomeRowClicked += OnTomeRowClicked;
             _hud.SettingsRowClicked += OnSettingsRowClicked;
+            _hud.SettingsChanged += OnSettingsChanged;
+            _hud.SettingsResetRequested += OnSettingsResetRequested;
             _hud.OfferClicked += OnOfferClicked;
             _hud.UnlockRowClicked += OnUnlockRowClicked;
             _hud.CharacterRowClicked += OnCharacterRowClicked;
+            _hud.WeaponCycleRequested += OnWeaponCycleRequested;
             _hud.SettingsToggleClicked += OnSettingsToggleClicked;
             _hud.BiomeSelected += OnBiomeSelected;
             _hud.TierSelected += OnTierSelected;
@@ -235,7 +251,6 @@ namespace RiftSurvivors.Gameplay
             _audio = audio;
             _cameraRig = cameraRig;
             _terrain = terrain;
-            _pixelStage = pixelStage;
             _thirdPerson = cam.GetComponent<ThirdPersonCamera>();
 
             _enemiesRoot = new GameObject("Enemies").transform;
@@ -257,35 +272,58 @@ namespace RiftSurvivors.Gameplay
             _damageNumbers = DamageNumbers.Create(transform);
             SpawnProps();
             GameSettings.Load();
-            GameSettings.Apply(_audio, _pixelStage);
+            GameSettings.Apply(_audio);
+            _hud.ApplyUiScale();
             SyncSettingsToUi();
             EnterMenu();
         }
 
         void SpawnProps()
         {
-            var propsRoot = new GameObject("Props").transform;
+            _propsRoot = new GameObject("Props").transform;
+            _jumpPads.Clear();
             for (int i = 0; i < 5; i++)
             {
                 float angle = (i * 72f + 20f) * Mathf.Deg2Rad;
                 float radius = 13f + (i % 3) * 4f;
                 Vector3 pos = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-                JumpPad.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), propsRoot);
+                _jumpPads.Add(JumpPad.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), _propsRoot).gameObject);
             }
             for (int i = 0; i < 3; i++)
             {
                 float angle = (i * 120f + 60f) * Mathf.Deg2Rad;
                 Vector3 pos = new Vector3(Mathf.Cos(angle) * 19f, 0f, Mathf.Sin(angle) * 19f);
-                _shrines.Add(Shrine.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), propsRoot));
+                _shrines.Add(Shrine.Create(RiftSurvivors.Visuals.TerrainField.Snap(pos), _propsRoot));
+            }
+            _propsRoot.gameObject.SetActive(false);
+        }
+
+        void PlacePropsOnTerrain()
+        {
+            if (_propsRoot == null) return;
+            _propsRoot.gameObject.SetActive(true);
+            for (int i = 0; i < _jumpPads.Count; i++)
+            {
+                if (_jumpPads[i] == null) continue;
+                Vector3 p = _jumpPads[i].transform.position;
+                _jumpPads[i].transform.position = TerrainField.Snap(p);
+            }
+            for (int i = 0; i < _shrines.Count; i++)
+            {
+                if (_shrines[i] == null) continue;
+                Vector3 p = _shrines[i].transform.position;
+                _shrines[i].transform.position = TerrainField.Snap(p);
+                _shrines[i].ResetShrine();
             }
         }
 
         void EnterMenu()
         {
             ClearWorld();
+            if (_propsRoot != null) _propsRoot.gameObject.SetActive(false);
             Current = State.Menu;
             Time.timeScale = 1f;
-            // Menu camera: CameraRig frames the turntable stage; the gameplay camera is parked.
+            // Menu camera: CameraRig frames the turntable stage right-of-center so the left dock never overlaps it.
             if (_thirdPerson != null)
             {
                 _thirdPerson.Target = null;
@@ -295,8 +333,9 @@ namespace RiftSurvivors.Gameplay
             if (_cameraRig != null)
             {
                 _cameraRig.Target = _menuStageRoot;
+                _cameraRig.PivotOffset = new Vector3(-1.35f, 0f, 0f);
                 _cameraRig.Distance = Mathf.Clamp(7.5f, _cameraRig.MinDistance, _cameraRig.MaxDistance);
-                _cameraRig.Pitch = 28f;
+                _cameraRig.Pitch = 24f;
                 _cameraRig.enabled = true;
             }
             _audio.PlayMusic("bgm_menu");
@@ -308,7 +347,6 @@ namespace RiftSurvivors.Gameplay
         void StartRun()
         {
             ClearWorld();
-            SubscribeForgeRecipes();
             _wave.Reset();
             _xp.Reset();
             _kills = 0;
@@ -324,8 +362,12 @@ namespace RiftSurvivors.Gameplay
             _tabOpen = false;
             _hudFeedTimer = 0f;
             _powerupTimers.Clear();
-            _forgeCrafts = 0;
             ResetAnnouncerFlags();
+            _lastStageTimerSeconds = -1;
+            _cachedStageSeed = -1;
+            _lastLegendShrines = -1;
+            _lastLegendChests = -1;
+            _lastBuffsText = "";
             _baseMagnet = -1f;
             _baseMoveSpeed = -1f;
             _runSeed = Random.Range(100000, 999999);
@@ -342,12 +384,13 @@ namespace RiftSurvivors.Gameplay
             if (_terrain != null)
                 _terrain.SetBiome(BiomeOrder[Mathf.Clamp(_biomeIndex, 0, BiomeOrder.Length - 1)]);
             ApplyTerrainSeed(_stageSeed);
-            foreach (Shrine shrine in _shrines) shrine.ResetShrine();
+            PlacePropsOnTerrain();
 
             Player = PlayerController.Create(this, new Vector3(0f, RiftSurvivors.Visuals.TerrainField.HeightAt(0f, 0f) + 1.2f, 0f));
             if (_cameraRig != null)
             {
                 _cameraRig.Target = null;
+                _cameraRig.PivotOffset = Vector3.zero;
                 _cameraRig.enabled = false;
             }
             if (_thirdPerson != null)
@@ -437,40 +480,46 @@ namespace RiftSurvivors.Gameplay
             return kb != null && check(kb);
         }
 
+        void OnApplicationFocus(bool hasFocus)
+        {
+            _appFocused = hasFocus;
+            if (GameSettings.MuteWhenUnfocused)
+                AudioListener.volume = hasFocus && !GameSettings.MasterMuted ? GameSettings.Master : 0f;
+        }
+
         void HandleMenuInput()
         {
-            Keyboard kb = Keyboard.current;
-            if (kb == null) return;
-            bool up = kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame;
-            bool down = kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame;
-            bool left = kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame;
-            bool right = kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
-            bool enter = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame;
-            bool esc = kb.escapeKey.wasPressedThisFrame;
+            // Frontend menus are 100% mouse-driven (no arrow/WASD/Enter navigation).
+            // Escape may still step back from sub-screens or resume pause.
+            if (Pressed(k => k.escapeKey.wasPressedThisFrame) && _menuScreen != UiScreen.Main)
+                ShowMenuScreen(UiScreen.Main);
+        }
 
-            switch (_menuScreen)
+        void OnBackRequested()
+        {
+            if (Current == State.Menu && _menuScreen != UiScreen.Main)
             {
-                case UiScreen.Characters: HandleCharacterScreen(up, down, left, right, enter, esc); break;
-                case UiScreen.Tomes: HandleTomeScreen(up, down, enter, esc); break;
-                case UiScreen.Unlocks: HandleUnlocksScreen(up, down, enter, esc); break;
-                case UiScreen.Quests: if (esc) ShowMenuScreen(UiScreen.Main); break;
-                case UiScreen.Settings: HandleSettingsScreen(up, down, left, right, enter, esc); break;
-                default: HandleMainScreen(up, down, enter); break;
+                PlayUiClick();
+                ShowMenuScreen(UiScreen.Main);
             }
         }
 
-        void HandleMainScreen(bool up, bool down, bool enter)
+        void OnPauseQuitRequested()
         {
-            const int count = 6;
-            if (up || down)
-            {
-                _mainIndex = (_mainIndex + (down ? 1 : count - 1)) % count;
-                _hud.SetMainSelection(_mainIndex);
-                PlayAudio("pickup", 0.15f);
-            }
-            if (!enter) return;
-            PlayAudio("levelup", 0.2f);
-            switch (_mainIndex)
+            PlayUiClick();
+            _hud.HidePause();
+            EnterMenu();
+        }
+
+        void PlayUiClick()
+        {
+            if (GameSettings.UiClickSounds) PlayAudio("pickup", 0.2f);
+        }
+
+        void ActivateMainOption(int index)
+        {
+            PlayUiClick();
+            switch (index)
             {
                 case 0: StartRun(); break;
                 case 1: ShowMenuScreen(UiScreen.Characters); break;
@@ -479,79 +528,6 @@ namespace RiftSurvivors.Gameplay
                 case 4: ShowMenuScreen(UiScreen.Settings); break;
                 default: Application.Quit(); break;
             }
-        }
-
-        void HandleCharacterScreen(bool up, bool down, bool left, bool right, bool enter, bool esc)
-        {
-            int charCount = CharacterDatabase.All.Count;
-            int weaponCount = WeaponDatabase.All.Count;
-            if (up) _characterIndex = (_characterIndex + charCount - 1) % charCount;
-            if (down) _characterIndex = (_characterIndex + 1) % charCount;
-            if (left) _weaponIndex = (_weaponIndex + weaponCount - 1) % weaponCount;
-            if (right) _weaponIndex = (_weaponIndex + 1) % weaponCount;
-            if (up || down || left || right)
-            {
-                _startingWeaponId = WeaponDatabase.All[_weaponIndex].Id;
-                _hud.RefreshCharacters(_characterIndex, _weaponIndex, WeaponDatabase.All);
-                PlayAudio("pickup", 0.15f);
-            }
-            if (enter || esc) ShowMenuScreen(UiScreen.Main);
-        }
-
-        void HandleTomeScreen(bool up, bool down, bool enter, bool esc)
-        {
-            if (up) _tomeIndex = (_tomeIndex + 2) % 3;
-            if (down) _tomeIndex = (_tomeIndex + 1) % 3;
-            if (up || down) _hud.RefreshTomes(_meta, _tomeIndex);
-            if (enter && _meta.BuyTome(_tomeIndex))
-            {
-                _meta.Save();
-                PlayAudio("levelup", 0.5f);
-                _hud.RefreshTomes(_meta, _tomeIndex);
-            }
-            if (Pressed(k => k.tKey.wasPressedThisFrame))
-            {
-                ShowMenuScreen(UiScreen.Unlocks);
-                return;
-            }
-            if (esc) ShowMenuScreen(UiScreen.Main);
-        }
-
-        void HandleSettingsScreen(bool up, bool down, bool left, bool right, bool enter, bool esc)
-        {
-            int baseCount = GameSettings.Labels.Length;
-            int count = baseCount + SettingsView.ExtraLabels.Length;
-            if (up) _settingsIndex = (_settingsIndex + count - 1) % count;
-            if (down) _settingsIndex = (_settingsIndex + 1) % count;
-
-            bool changed = false;
-            if (_settingsIndex < baseCount)
-            {
-                if (left) changed = GameSettings.Adjust(_settingsIndex, -1);
-                if (right) changed = GameSettings.Adjust(_settingsIndex, 1);
-                if (enter && _settingsIndex == 4) changed = GameSettings.Adjust(4, 1);
-                if (changed)
-                {
-                    GameSettings.Save();
-                    GameSettings.Apply(_audio, _pixelStage);
-                }
-            }
-            else
-            {
-                int extra = _settingsIndex - baseCount;
-                if (left) changed = UiSettings.Adjust(extra, -1);
-                if (right || enter) changed = UiSettings.Adjust(extra, 1);
-                if (changed)
-                {
-                    PersistExtraSetting(extra);
-                    GameSettings.Save();
-                    ApplyCameraSettings();
-                }
-            }
-
-            if (up || down || changed) _hud.RefreshSettings(_settingsIndex);
-            if (changed) PlayAudio("pickup", 0.2f);
-            if (esc) ShowMenuScreen(UiScreen.Main);
         }
 
         void ShowMenuScreen(UiScreen screen)
@@ -587,7 +563,7 @@ namespace RiftSurvivors.Gameplay
             if (Current != State.Menu || _menuScreen != UiScreen.Main) return;
             _mainIndex = index;
             _hud.SetMainSelection(index);
-            HandleMainScreen(false, false, true);
+            ActivateMainOption(index);
         }
 
         void OnTomeRowClicked(int index)
@@ -602,24 +578,34 @@ namespace RiftSurvivors.Gameplay
         {
             if (Current != State.Menu || _menuScreen != UiScreen.Settings) return;
             _settingsIndex = index;
-            GameSettings.Adjust(index, 1);
-            GameSettings.Save();
-            GameSettings.Apply(_audio, _pixelStage);
-            _hud.RefreshSettings(index);
-            PlayAudio("pickup", 0.2f);
+            OnSettingsChanged();
         }
 
         void OnSettingsToggleClicked(int index)
         {
             if (Current != State.Menu || _menuScreen != UiScreen.Settings) return;
-            int extra = index - GameSettings.Labels.Length;
-            if (extra < 0) return;
             _settingsIndex = index;
-            PersistExtraSetting(extra);
+            OnSettingsChanged();
+        }
+
+        void OnSettingsChanged()
+        {
             GameSettings.Save();
+            GameSettings.Apply(_audio);
+            if (!_appFocused && GameSettings.MuteWhenUnfocused) AudioListener.volume = 0f;
+            _hud.ApplyUiScale();
             ApplyCameraSettings();
-            _hud.RefreshSettings(index);
-            PlayAudio("pickup", 0.2f);
+            PlayUiClick();
+        }
+
+        void OnSettingsResetRequested()
+        {
+            GameSettings.ResetToDefaults();
+            GameSettings.Apply(_audio);
+            _hud.ApplyUiScale();
+            ApplyCameraSettings();
+            _hud.RefreshSettings(0);
+            PlayUiClick();
         }
 
         void OnUnlockRowClicked(int index)
@@ -634,23 +620,19 @@ namespace RiftSurvivors.Gameplay
             if (Current != State.Menu || _menuScreen != UiScreen.Characters) return;
             _characterIndex = Mathf.Clamp(index, 0, CharacterDatabase.All.Count - 1);
             _hud.RefreshCharacters(_characterIndex, _weaponIndex, WeaponDatabase.All);
-            PlayAudio("pickup", 0.2f);
+            RefreshMenuCharacter();
+            PlayUiClick();
         }
 
-        void HandleUnlocksScreen(bool up, bool down, bool enter, bool esc)
+        void OnWeaponCycleRequested(int delta)
         {
-            List<UnlockEntry> catalog = UnlocksShopView.Catalog(_meta);
-            int count = Mathf.Max(1, catalog.Count);
-            if (up) _unlockIndex = (_unlockIndex + count - 1) % count;
-            if (down) _unlockIndex = (_unlockIndex + 1) % count;
-            if (up || down) _hud.RefreshUnlocks(_meta, _unlockIndex);
-            if (enter) BuyUnlock(_unlockIndex);
-            if (Pressed(k => k.tKey.wasPressedThisFrame))
-            {
-                ShowMenuScreen(UiScreen.Tomes);
-                return;
-            }
-            if (esc) ShowMenuScreen(UiScreen.Main);
+            if (Current != State.Menu || _menuScreen != UiScreen.Characters) return;
+            int weaponCount = WeaponDatabase.All.Count;
+            if (weaponCount == 0) return;
+            _weaponIndex = ((_weaponIndex + delta) % weaponCount + weaponCount) % weaponCount;
+            _startingWeaponId = WeaponDatabase.All[_weaponIndex].Id;
+            _hud.RefreshCharacters(_characterIndex, _weaponIndex, WeaponDatabase.All);
+            PlayUiClick();
         }
 
         void BuyUnlock(int index)
@@ -700,28 +682,24 @@ namespace RiftSurvivors.Gameplay
         void OnSkipRequested()
         {
             if (Current != State.LevelUp) return;
-            List<Offer> skipped = OfferSystem.Skip(1);
-            for (int i = 0; i < skipped.Count; i++) ApplyOffer(skipped[i]);
-            CompleteOfferSelection();
+            _inOfferResolution = true;
+            try
+            {
+                List<Offer> skipped = OfferSystem.Skip(1);
+                for (int i = 0; i < skipped.Count; i++) ApplyOffer(skipped[i]);
+                CompleteOfferSelection();
+            }
+            finally
+            {
+                _inOfferResolution = false;
+            }
         }
 
         void TickPlaying(float dt)
         {
-            // The forge owns Escape while it is open (TickForge closes it); pausing first
-            // would leave the overlay up behind the pause screen.
-            if (_forgeOpen)
-            {
-                TickForge();
-                return;
-            }
             if (Pressed(k => k.escapeKey.wasPressedThisFrame))
             {
                 Pause();
-                return;
-            }
-            if (Pressed(k => k.bKey.wasPressedThisFrame))
-            {
-                OpenForge();
                 return;
             }
 
@@ -1262,7 +1240,6 @@ namespace RiftSurvivors.Gameplay
         void EndRun(bool victory)
         {
             if (Current == State.GameOver || Current == State.Victory) return;
-            HideForgeView();
             Current = OutcomeState(victory);
             Time.timeScale = 1f;
             _hud.HideBossHp();
@@ -1544,7 +1521,7 @@ namespace RiftSurvivors.Gameplay
                 if (enemy.Body != null)
                 {
                     enemy.Body.position = spot + Vector3.up * 0.6f;
-                    enemy.Body.linearVelocity = Vector3.zero;
+                    if (!enemy.Body.isKinematic) enemy.Body.linearVelocity = Vector3.zero;
                 }
                 else
                 {
@@ -1589,8 +1566,6 @@ namespace RiftSurvivors.Gameplay
             _overtimeAnnounced = false;
             _stageClearedAnnounced = false;
             _sovereignAnnounced = false;
-            _drakeObjectiveAnnounced = false;
-            _drakeSlainAnnounced = false;
         }
 
         public static int ChestThreshold(int chestsOpened) => 50 + 25 * chestsOpened;
@@ -1768,138 +1743,22 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
-        // -------------------------------------------------------------- forge
-
-        void OpenForge()
-        {
-            _forgeOpen = true;
-            _forgeIndex = 0;
-            Time.timeScale = 0f;
-            _hud.ShowForge(true);
-            RefreshForge();
-            PlayAudio("levelup", 0.2f);
-        }
-
-        void CloseForge()
-        {
-            HideForgeView();
-            Time.timeScale = 1f;
-            PlayAudio("dash", 0.2f);
-        }
-
-        /// <summary>Hides the Forge overlay and clears its input state without touching the clock.</summary>
-        void HideForgeView()
-        {
-            _forgeOpen = false;
-            _forgeIndex = 0;
-            _hud?.ShowForge(false);
-        }
-
-        void RefreshForge()
-        {
-            var owned = new List<string>();
-            if (Player != null)
-                foreach (ItemDefinition item in Player.Items) owned.Add(item.Id);
-            _hud.RefreshForge(Gold, owned, _forgeIndex);
-        }
-
-        void TickForge()
-        {
-            Keyboard kb = Keyboard.current;
-            if (kb == null) return;
-            int count = ForgeDatabase.All.Count;
-            if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
-            {
-                _forgeIndex = (_forgeIndex + count - 1) % count;
-                RefreshForge();
-            }
-            if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
-            {
-                _forgeIndex = (_forgeIndex + 1) % count;
-                RefreshForge();
-            }
-            if (kb.escapeKey.wasPressedThisFrame || kb.bKey.wasPressedThisFrame)
-            {
-                CloseForge();
-                return;
-            }
-            if (kb.enterKey.wasPressedThisFrame) TryForgeSelected();
-        }
-
-        void TryForgeSelected()
-        {
-            if (Player == null || _forgeIndex < 0 || _forgeIndex >= ForgeDatabase.All.Count) return;
-            ForgeRecipe recipe = ForgeDatabase.All[_forgeIndex];
-            var owned = new List<string>();
-            foreach (ItemDefinition item in Player.Items) owned.Add(item.Id);
-
-            int gold = Gold;
-            if (!ForgeRunner.TryCraft(recipe, ref gold, owned))
-            {
-                PlayAudio("hurt", 0.2f);
-                return;
-            }
-            SpendGold(recipe.GoldCost);
-
-            // ForgeRunner owns the recipe math: its crafted id list (components consumed,
-            // result appended) is handed straight to the player instead of editing the
-            // item list by hand here.
-            Player.ReplaceItems(owned);
-            _forgeCrafts++;
-            RebuildRunStats();
-            PlayAudio("levelup", 0.6f);
-            ItemDefinition result = ItemDatabase.Get(recipe.ResultItemId);
-            if (result != null) _hud.Announce("FORGED", result.Name, Palette.Amber);
-            RefreshForge();
-        }
-
-        void SubscribeForgeRecipes()
-        {
-            if (_forgeRecipeHandler != null) return;
-            _forgeRecipeHandler = OnForgeRecipeClicked;
-            _hud.ForgeRecipeClicked += _forgeRecipeHandler;
-        }
-
-        void UnsubscribeForgeRecipes()
-        {
-            if (_forgeRecipeHandler == null) return;
-            _hud.ForgeRecipeClicked -= _forgeRecipeHandler;
-            _forgeRecipeHandler = null;
-        }
-
-        void OnForgeRecipeClicked(int index)
-        {
-            if (!_forgeOpen) return;
-            _forgeIndex = index;
-            TryForgeSelected();
-        }
-
-        void OnDrakeSlain(DrakeType type, Vector3 position)
-        {
-            CombatFx.SpawnNova(position, 4f, ElementalDrake.TintFor(type));
-            PlayAudio("levelup", 0.6f);
-            Juice.AddShake(0.2f);
-            if (!_drakeSlainAnnounced)
-            {
-                _drakeSlainAnnounced = true;
-                _hud.Announce("DRAKE SLAIN", type + " essence absorbed", ElementalDrake.TintFor(type));
-            }
-        }
-
-        /// <summary>Mirrors a slain drake into the meta save so the collection survives the run.</summary>
-        public void RecordDrakeCollected(DrakeType type)
-        {
-            if (_meta == null) return;
-            if (_meta.Data.DrakesCollected == null) _meta.Data.DrakesCollected = new List<string>();
-            _meta.Data.DrakesCollected.Add(type.ToString());
-            _meta.Save();
-        }
+        // ---------------------------------------------------------- rewards
 
         void GrantChest()
         {
             OfferContext ctx = BuildOfferContext();
             List<Offer> offers = OfferSystem.Roll(_runState?.Rng ?? new System.Random(), ctx, _upgradePool, 1, _banished);
-            if (offers.Count > 0) ApplyOffer(offers[0]);
+            if (offers.Count == 0) return;
+            _inOfferResolution = true;
+            try
+            {
+                ApplyOffer(offers[0]);
+            }
+            finally
+            {
+                _inOfferResolution = false;
+            }
         }
 
         public void GrantShrineReward(Vector3 pos)
@@ -1996,8 +1855,16 @@ namespace RiftSurvivors.Gameplay
         void ChooseOffer(int index)
         {
             if (_currentOffers == null || index < 0 || index >= _currentOffers.Count) return;
-            ApplyOffer(_currentOffers[index]);
-            CompleteOfferSelection();
+            _inOfferResolution = true;
+            try
+            {
+                ApplyOffer(_currentOffers[index]);
+                CompleteOfferSelection();
+            }
+            finally
+            {
+                _inOfferResolution = false;
+            }
         }
 
         /// <summary>Closes the offer row, then either opens the next level-up or resumes play.</summary>
@@ -2067,6 +1934,10 @@ namespace RiftSurvivors.Gameplay
             _hud.SetWeapons(Player.Weapons);
             _hud.SetHp(Player.Hp, Player.MaxHp);
             RefreshLoadout();
+
+            // Direct callers during LevelUp (e.g., QA probes invoking ApplyOffer directly)
+            // still advance and exit the level-up queue cleanly instead of soft-locking.
+            if (!_inOfferResolution && Current == State.LevelUp) CompleteOfferSelection();
         }
 
         /// <summary>
@@ -2190,7 +2061,10 @@ namespace RiftSurvivors.Gameplay
 
             if (_worldRoot != null)
             {
-                Destroy(_worldRoot.gameObject);
+                GameObject oldWorld = _worldRoot.gameObject;
+                oldWorld.SetActive(false);
+                oldWorld.transform.SetParent(null, false);
+                Destroy(oldWorld);
                 _worldRoot = null;
             }
             _mapGreedShrines = System.Array.Empty<GreedShrine>();
@@ -2213,7 +2087,6 @@ namespace RiftSurvivors.Gameplay
             }
             _currentOffers = null;
             _weaponRunner = null;
-            ElementalDrake.DrakeSlain -= OnDrakeSlain;
             _timeline = null;
             _difficulty = 0f;
             _gold = 0;
@@ -2226,8 +2099,6 @@ namespace RiftSurvivors.Gameplay
             _tabOpen = false;
             _hud.SetTabOverlay(false, default);
             _hud.HideBossHp();
-            HideForgeView();
-            UnsubscribeForgeRecipes();
             ResetAnnouncerFlags();
             Juice.Reset();
             Time.timeScale = 1f;
@@ -2411,11 +2282,11 @@ namespace RiftSurvivors.Gameplay
         /// <summary>
         /// In-run gold shop: pressing E at a shop keeper buys a random item for gold.
         /// The gold vendor is cheap and sells commons, the item vendor is pricier and
-        /// skews to rare/epic stock. No Forge or Unlocks screen is involved.
+        /// skews to rare/epic stock.
         /// </summary>
         void OnShopOpened(string shopId)
         {
-            if (Current != State.Playing || Player == null || _forgeOpen) return;
+            if (Current != State.Playing || Player == null) return;
 
             bool premium = shopId == ShopNpc.ItemShopId;
             int cost = premium ? 45 : 20;
@@ -2490,11 +2361,18 @@ namespace RiftSurvivors.Gameplay
             StageEvent? next = _timeline.Consume(_elapsed);
             if (next.HasValue) HandleStageEvent(next.Value);
 
-            ObjectiveEvent? objective = _timeline.ConsumeObjective(_elapsed);
-            if (objective.HasValue) HandleObjectiveEvent(objective.Value);
-
-            _hud.SetStageTimer(StageTimeline.StageSeconds - _timeline.StageElapsed, _timeline.IsOvertime);
-            _hud.SetStageInfo(StageInfoText(), _tier);
+            float remaining = StageTimeline.StageSeconds - _timeline.StageElapsed;
+            int seconds = Mathf.Max(0, Mathf.CeilToInt(remaining));
+            if (seconds != _lastStageTimerSeconds || _timeline.IsOvertime != _lastStageOvertime)
+            {
+                _lastStageTimerSeconds = seconds;
+                _lastStageOvertime = _timeline.IsOvertime;
+                _hud.SetStageTimer(remaining, _timeline.IsOvertime);
+            }
+            if (_cachedStageSeed != _stageSeed || _cachedStageIndex != _timeline.StageIndex || _cachedStageTier != _tier)
+            {
+                _hud.SetStageInfo(StageInfoText(), _tier);
+            }
         }
 
         void HandleStageEvent(StageEvent stageEvent)
@@ -2525,28 +2403,6 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
-        /// <summary>
-        /// A scheduled map objective came due. The objective is logged and reinforced
-        /// through the normal spawn path: a Warden joins the drake surge.
-        /// </summary>
-        void HandleObjectiveEvent(ObjectiveEvent objective)
-        {
-            Debug.Log("Stage objective due: " + objective);
-            switch (objective)
-            {
-                case ObjectiveEvent.Drake:
-                    SpawnEnemy(EnemyKind.Warden);
-                    if (!_drakeObjectiveAnnounced)
-                    {
-                        _drakeObjectiveAnnounced = true;
-                        _hud.Announce("RIFT SURGE", "A warden enters the rift", Palette.Cyan);
-                    }
-                    PlayAudio("sfx_boss_roar", 0.6f);
-                    Juice.AddShake(0.2f);
-                    break;
-            }
-        }
-
         string StageName()
         {
             if (_terrain == null) return "RIFT";
@@ -2560,15 +2416,17 @@ namespace RiftSurvivors.Gameplay
             };
         }
 
-        /// <summary>
-        /// Stage info line with the current world seed. SetStageInfo only has the stage-name
-        /// string to carry it (no spare parameter and Hud.cs is out of scope), so the seed is
-        /// appended there; it is also Debug.Logged by <see cref="ApplyTerrainSeed"/>.
-        /// </summary>
         string StageInfoText()
         {
+            int idx = _timeline != null ? _timeline.StageIndex : 0;
+            if (_cachedStageSeed == _stageSeed && _cachedStageIndex == idx && _cachedStageTier == _tier)
+                return _cachedStageInfo;
+            _cachedStageSeed = _stageSeed;
+            _cachedStageIndex = idx;
+            _cachedStageTier = _tier;
             string name = StageName();
-            return _runSeed != 0 ? name + "   SEED #" + _stageSeed : name;
+            _cachedStageInfo = _runSeed != 0 ? name + "   SEED #" + _stageSeed : name;
+            return _cachedStageInfo;
         }
 
         /// <summary>Deterministic per-stage seed derived from the run seed.</summary>
@@ -2601,7 +2459,6 @@ namespace RiftSurvivors.Gameplay
         {
             if (_timeline == null) return;
             if (Current != State.Playing && Current != State.LevelUp) return;
-            HideForgeView();
             if (Current == State.LevelUp)
             {
                 // The ring was used while the offer row was open: close it without spending
@@ -2697,7 +2554,10 @@ namespace RiftSurvivors.Gameplay
 
             if (_worldRoot != null)
             {
-                Destroy(_worldRoot.gameObject);
+                GameObject oldWorld = _worldRoot.gameObject;
+                oldWorld.SetActive(false);
+                oldWorld.transform.SetParent(null, false);
+                Destroy(oldWorld);
                 _worldRoot = null;
             }
             _mapGreedShrines = System.Array.Empty<GreedShrine>();
@@ -2919,26 +2779,53 @@ namespace RiftSurvivors.Gameplay
             UpdateBossMusic();
         }
 
-        /// <summary>One compact buff line: active powerups and iconic passives.</summary>
+        /// <summary>One compact buff line: active powerups and iconic passives (dirty-checked to avoid 10 Hz churn).</summary>
         void FeedBuffs()
         {
-            _buffParts.Clear();
+            _hudSb.Clear();
+            bool any = false;
             foreach (KeyValuePair<PowerupType, float> pair in _powerupTimers)
             {
                 if (pair.Value <= 0f) continue;
-                _buffParts.Add(PowerupName(pair.Key) + " " + Mathf.CeilToInt(pair.Value) + "s");
+                if (any) _hudSb.Append("  ");
+                _hudSb.Append(PowerupName(pair.Key)).Append(' ').Append(Mathf.CeilToInt(pair.Value)).Append('s');
+                any = true;
             }
             if (Player != null)
             {
+                _buffParts.Clear();
                 for (int i = 0; i < Player.Items.Count; i++)
                 {
                     IconicPassive? passive = IconicPassives.PassiveFor(Player.Items[i] != null ? Player.Items[i].Id : null);
                     if (!passive.HasValue) continue;
                     string label = passive.Value.ToString().ToUpperInvariant();
-                    if (!_buffParts.Contains(label)) _buffParts.Add(label);
+                    if (_buffParts.Contains(label)) continue;
+                    _buffParts.Add(label);
+                    if (any) _hudSb.Append("  ");
+                    _hudSb.Append(label);
+                    any = true;
                 }
             }
-            _hud.SetBuffs(string.Join("  ", _buffParts));
+            if (_hudSb.Length == 0)
+            {
+                if (_lastBuffsText.Length != 0)
+                {
+                    _lastBuffsText = "";
+                    _hud.SetBuffs("");
+                }
+                return;
+            }
+            bool same = _hudSb.Length == _lastBuffsText.Length;
+            if (same)
+            {
+                for (int i = 0; i < _hudSb.Length; i++)
+                    if (_hudSb[i] != _lastBuffsText[i]) { same = false; break; }
+            }
+            if (!same)
+            {
+                _lastBuffsText = _hudSb.ToString();
+                _hud.SetBuffs(_lastBuffsText);
+            }
         }
 
         void FeedMinimap()
@@ -2990,12 +2877,12 @@ namespace RiftSurvivors.Gameplay
             }
 
             float yaw = _thirdPerson != null ? _thirdPerson.Yaw : (_cameraRig != null ? _cameraRig.Yaw : 0f);
-            _hud.SetMinimapLegend(BuildMinimapLegend());
+            UpdateMinimapLegendIfChanged();
             _hud.UpdateMinimap(p, yaw, _blips);
         }
 
-        /// <summary>Short legend under the radar: how much of each marked thing is left.</summary>
-        string BuildMinimapLegend()
+        /// <summary>Short legend under the radar: rebuilds only when counts change.</summary>
+        void UpdateMinimapLegendIfChanged()
         {
             int shrines = 0;
             for (int i = 0; i < _mapGreedShrines.Length; i++)
@@ -3007,7 +2894,10 @@ namespace RiftSurvivors.Gameplay
             for (int i = 0; i < _mapChests.Length; i++)
                 if (_mapChests[i] != null && _mapChests[i].gameObject.activeSelf) chests++;
 
-            return "SHRINE " + shrines + "  CHEST " + chests;
+            if (shrines == _lastLegendShrines && chests == _lastLegendChests) return;
+            _lastLegendShrines = shrines;
+            _lastLegendChests = chests;
+            _hud.SetMinimapLegend("SHRINE " + shrines + "  CHEST " + chests);
         }
 
         void AddBlip(float x, float z, Color color, float size)
@@ -3156,21 +3046,33 @@ namespace RiftSurvivors.Gameplay
         {
             if (_menuTurntable == null || _menuCharacterIndex == _characterIndex) return;
             _menuCharacterIndex = _characterIndex;
-            if (_menuCharacter != null) Destroy(_menuCharacter);
+            if (_menuCharacter != null)
+            {
+                _menuCharacter.SetActive(false);
+                Destroy(_menuCharacter);
+                _menuCharacter = null; // deferred Destroy leaves the old ref non-null this frame
+            }
 
-            // The knight shows the imported custom warrior; the turntable keeps spinning it.
-            bool knight = CharacterDatabase.All.Count > 0 &&
-                          CharacterDatabase.All[Mathf.Clamp(_characterIndex, 0, CharacterDatabase.All.Count - 1)].Id == "knight";
-            if (knight)
+            string id = CharacterDatabase.All.Count > 0
+                ? CharacterDatabase.All[Mathf.Clamp(_characterIndex, 0, CharacterDatabase.All.Count - 1)].Id
+                : "knight";
+            string modelName = ModelLibrary.CharacterModelFor(id, out Color? tint);
+            if (modelName == "char_warrior_custom")
+            {
                 _menuCharacter = PlayerController.SpawnWarriorModel(_menuTurntable, Vector3.zero, PlayerController.WarriorHeight);
+            }
 
             if (_menuCharacter == null)
             {
-                _menuCharacter = ModelLibrary.Spawn(CharacterModelName(_characterIndex), _menuTurntable,
-                    Vector3.zero, 1f, null);
-                if (_menuCharacter != null) FitMenuModel(_menuCharacter, 1.8f);
+                _menuCharacter = ModelLibrary.Spawn(modelName, _menuTurntable, Vector3.zero, 1f, tint);
+                if (_menuCharacter != null && _menuCharacter.GetComponentInChildren<CharacterAnimDriver>() == null)
+                    _menuCharacter.AddComponent<CharacterAnimDriver>();
             }
-            if (_menuCharacter != null) return;
+            if (_menuCharacter != null)
+            {
+                _menuCharacter.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                return;
+            }
 
             _menuCharacter = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             _menuCharacter.name = "CharacterFallback";
@@ -3181,81 +3083,12 @@ namespace RiftSurvivors.Gameplay
             _menuCharacter.GetComponent<MeshRenderer>().sharedMaterial = PrimitiveFactory.Material(Palette.Cyan, 1.2f);
         }
 
-        /// <summary>Normalizes a menu model to the showcase height and drops its feet onto the turntable.</summary>
-        static void FitMenuModel(GameObject model, float targetHeight)
-        {
-            if (model == null) return;
-            if (!MeasureMenuBounds(model, out Bounds bounds) || bounds.size.y <= 0.001f) return;
-
-            model.transform.localScale *= targetHeight / bounds.size.y;
-            if (!MeasureMenuBounds(model, out bounds)) return;
-
-            float baseY = model.transform.parent != null ? model.transform.parent.position.y : 0f;
-            model.transform.localPosition -= Vector3.up * (bounds.min.y - baseY);
-        }
-
-        static bool MeasureMenuBounds(GameObject root, out Bounds bounds)
-        {
-            bounds = default;
-            bool has = false;
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (!renderers[i].enabled) continue;
-                if (!has)
-                {
-                    bounds = renderers[i].bounds;
-                    has = true;
-                }
-                else
-                {
-                    bounds.Encapsulate(renderers[i].bounds);
-                }
-            }
-            return has;
-        }
-
-        /// <summary>Maps a character row to the generated model set; the roster is larger, so some share a model.</summary>
-        static string CharacterModelName(int index)
-        {
-            string id = CharacterDatabase.All.Count > 0
-                ? CharacterDatabase.All[Mathf.Clamp(index, 0, CharacterDatabase.All.Count - 1)].Id
-                : "knight";
-            switch (id)
-            {
-                case "ranger": return "char_fox";
-                case "mage": return "char_mage";
-                case "berserker": return "char_brawler";
-                case "ninja": return "char_fox";
-                case "cleric": return "char_climber";
-                case "warlock": return "char_skelly";
-                default: return index % 2 == 0 ? "char_knight" : "char_skelly";
-            }
-        }
-
         // --------------------------------------------------------- settings
 
         /// <summary>Copies persisted settings into the UI-side values the settings screen edits.</summary>
         void SyncSettingsToUi()
         {
-            UiSettings.Sensitivity = Mathf.Clamp(GameSettings.Sensitivity * 0.14f, 0.02f, 0.6f);
-            UiSettings.CameraDistance = Mathf.Clamp(GameSettings.CameraDistance, 4f, 20f);
-            UiSettings.DamageNumbers = GameSettings.DamageNumbers;
-            UiSettings.Speedometer = GameSettings.Speedometer;
-            UiSettings.TelegraphColorIndex = Mathf.Clamp(GameSettings.TelegraphColorIndex, 0, 4);
-        }
-
-        /// <summary>Writes one edited extra setting back into the persisted settings.</summary>
-        void PersistExtraSetting(int extra)
-        {
-            switch (extra)
-            {
-                case 0: GameSettings.Sensitivity = Mathf.Clamp(UiSettings.Sensitivity / 0.14f, 0.5f, 3f); break;
-                case 1: GameSettings.CameraDistance = Mathf.Clamp(UiSettings.CameraDistance, 6f, 18f); break;
-                case 2: GameSettings.DamageNumbers = UiSettings.DamageNumbers; break;
-                case 3: GameSettings.Speedometer = UiSettings.Speedometer; break;
-                case 4: GameSettings.TelegraphColorIndex = Mathf.Clamp(UiSettings.TelegraphColorIndex, 0, 2); break;
-            }
+            _ = GameSettings.Fullscreen;
         }
 
         void ApplyCameraSettings()
@@ -3265,7 +3098,7 @@ namespace RiftSurvivors.Gameplay
             if (_thirdPerson != null)
             {
                 _thirdPerson.Distance = Mathf.Clamp(GameSettings.CameraDistance, _thirdPerson.MinDistance, _thirdPerson.MaxDistance);
-                _thirdPerson.Sensitivity = 0.14f * Mathf.Clamp(GameSettings.Sensitivity, 0.5f, 3f);
+                _thirdPerson.Sensitivity = 0.14f * Mathf.Clamp(GameSettings.Sensitivity, 0.2f, 3f);
             }
             ApplyTelegraphColor();
         }

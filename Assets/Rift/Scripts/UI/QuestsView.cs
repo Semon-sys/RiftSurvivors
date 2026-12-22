@@ -33,13 +33,15 @@ namespace RiftSurvivors.UI
         }
 
         const int Columns = 3;
-        static readonly Vector2 CellSize = new Vector2(560f, 52f);
+        static readonly Vector2 CellSize = new Vector2(532f, 54f);
 
         readonly List<QuestRow> _rows = new List<QuestRow>();
         GameObject _root;
         Font _font;
         Text _summary;
         UiScrollGrid _grid;
+
+        public System.Action BackClicked;
 
         public void Build(Transform parent, Font font)
         {
@@ -58,13 +60,17 @@ namespace RiftSurvivors.UI
             _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 22, Palette.A(UiTheme.Accent, 0.95f),
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 356), new Vector2(800, 32));
 
-            // Pooled scroll grid: 3 columns, any number of quests.
+            // Pooled scroll grid: 3 columns with generous horizontal margin so rewards never clip screen edges.
             _grid = new UiScrollGrid(_root.transform, Vector2.zero, Vector2.one,
-                new Vector2(80, 120), new Vector2(-80, -200),
-                CellSize, new Vector2(20, 12), Columns, new RectOffset(12, 12, 12, 12));
+                new Vector2(96, 130), new Vector2(-96, -200),
+                CellSize, new Vector2(18, 12), Columns, new RectOffset(16, 16, 12, 12));
 
-            MakeTextAt(_root.transform, "QuestHint", "ESC BACK    SCROLL FOR MORE", 18, Palette.A(Color.white, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -500), new Vector2(600, 30));
+            Image backBtn = UiPrimitives.Button(_root.transform, "QuestsBack", "BACK", font,
+                new Vector2(260, 56), () => BackClicked?.Invoke(), primary: false);
+            Anchor(backBtn.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 48), new Vector2(260, 56));
+
+            MakeTextAt(_root.transform, "QuestHint", "SCROLL TO BROWSE", 16, Palette.A(Color.white, 0.7f),
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0), new Vector2(0, 96), new Vector2(600, 24));
 
             EnsureRows(QuestCatalog.All.Count);
         }
@@ -94,8 +100,8 @@ namespace RiftSurvivors.UI
 
             row.Badge = MakeText(rowRt, "Badge", "", 13, Palette.Amber, TextAnchor.MiddleRight, _font);
             Place((RectTransform)row.Badge.transform, new Vector2(1, 1), new Vector2(1, 1),
-                new Vector2(-12, -8), new Vector2(180, 22));
-            row.Badge.horizontalOverflow = HorizontalWrapMode.Overflow;
+                new Vector2(-18, -8), new Vector2(170, 22));
+            row.Badge.horizontalOverflow = HorizontalWrapMode.Wrap;
             AddDepth(row.Badge, UiTheme.Ink, false);
 
             RectTransform barBgRt = MakeRect("BarBg", rowRt);

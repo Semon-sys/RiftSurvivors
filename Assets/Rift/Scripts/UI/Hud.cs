@@ -3,6 +3,7 @@ using RiftSurvivors.Content;
 using RiftSurvivors.Gameplay;
 using RiftSurvivors.Systems;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
 
@@ -20,12 +21,13 @@ namespace RiftSurvivors.UI
 
     /// <summary>
     /// Facade over the modular UI views (menus, in-run HUD, minimap, tab stats, offers,
-    /// pause and game over). GameDirector talks to this class only; the views stay plain
-    /// C# builders that own their slice of the canvas.
+    /// pause and game over). Enforces 100% mouse-only frontend menus (sendNavigationEvents = false
+    /// and Navigation.Mode.None on all Selectables).
     /// </summary>
     public sealed class Hud : MonoBehaviour
     {
         Font _font;
+        CanvasScaler _scaler;
         RectTransform _hudRoot;
         readonly UiScreenStack _modals = new UiScreenStack();
 
@@ -39,27 +41,34 @@ namespace RiftSurvivors.UI
         TabStatsOverlayView _tabStats;
         OfferModalView _offers;
         PauseGameOverView _pauseGameOver;
+        AnnouncerView _announcer;
 
         /// <summary>Main menu option index (0-5) clicked with the mouse.</summary>
         public event System.Action<int> MainOptionClicked;
+        /// <summary>Back button clicked on any frontend sub-screen.</summary>
+        public event System.Action BackRequested;
+        /// <summary>Resume clicked on pause screen.</summary>
+        public event System.Action PauseResumeRequested;
+        /// <summary>Quit to menu clicked on pause/game-over screen.</summary>
+        public event System.Action PauseQuitRequested;
+        /// <summary>Redeploy clicked on game-over screen.</summary>
+        public event System.Action RedeployRequested;
         /// <summary>Tome row index (0-2) clicked with the mouse.</summary>
         public event System.Action<int> TomeRowClicked;
         /// <summary>Settings row index clicked with the mouse.</summary>
         public event System.Action<int> SettingsRowClicked;
+        /// <summary>Raised whenever any 4-tab settings control changes.</summary>
+        public event System.Action SettingsChanged;
+        /// <summary>Raised when RESET DEFAULTS is clicked in Settings.</summary>
+        public event System.Action SettingsResetRequested;
         /// <summary>Level-up offer card index (0-2) clicked with the mouse.</summary>
         public event System.Action<int> OfferClicked;
-        /// <summary>Biome selector index changed on the character screen (see <see cref="CharacterSelectView.BiomeNames"/>).</summary>
+        /// <summary>Biome selector index changed on the character screen.</summary>
         public event System.Action<int> BiomeSelected;
-        /// <summary>Tier selector index changed on the character screen (see <see cref="CharacterSelectView.TierNames"/>).</summary>
+        /// <summary>Tier selector index changed on the character screen.</summary>
         public event System.Action<int> TierSelected;
-        /// <summary>Keystone selector index changed on the character screen (0-5, see <see cref="RiftSurvivors.Content.KeystoneDatabase"/>).</summary>
-        public event System.Action<int> KeystoneSelected;
-        /// <summary>Character loadout changed: keystone index, summoner F index and summoner V index.</summary>
-        public event System.Action<int, int, int> LoadoutSelected;
-        /// <summary>Forge recipe row index clicked with the mouse.</summary>
-        public event System.Action<int> ForgeRecipeClicked;
-        /// <summary>Forge close hint clicked with the mouse.</summary>
-        public event System.Action ForgeClosedRequested;
+        /// <summary>Starting weapon cycle button clicked (-1 or +1).</summary>
+        public event System.Action<int> WeaponCycleRequested;
         /// <summary>Refresh requested from the level-up offer row (button or R).</summary>
         public event System.Action RefreshRequested;
         /// <summary>Banish requested from the level-up offer row (button or B).</summary>
@@ -73,7 +82,7 @@ namespace RiftSurvivors.UI
         public event System.Action<int> UnlockRowClicked;
         /// <summary>Character row index clicked with the mouse.</summary>
         public event System.Action<int> CharacterRowClicked;
-        /// <summary>Extra settings row index (5+) clicked with the mouse.</summary>
+        /// <summary>Extra settings row index clicked with the mouse.</summary>
         public event System.Action<int> SettingsToggleClicked;
 
         public static Hud Create()
@@ -94,27 +103,13 @@ namespace RiftSurvivors.UI
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            _scaler = canvasGo.GetComponent<CanvasScaler>();
+            _scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            _scaler.referenceResolution = new Vector2(1920, 1080);
+            _scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            if (UnityEngine.EventSystems.EventSystem.current == null)
-            {
-                var eventSystem = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
-                    typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
-                // The module ships with no actions bound; without this real OS mouse clicks never reach uGUI.
-                eventSystem.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
-            }
-            else
-            {
-                // The scene may already own an EventSystem whose UI module has no action asset;
-                // assigning the defaults there is what makes OS mouse clicks reach the buttons.
-                var module = UnityEngine.EventSystems.EventSystem.current
-                    .GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
-                if (module != null && module.actionsAsset == null) module.AssignDefaultActions();
-            }
+            EnforceMouseOnlyEventSystem();
 
             Transform root = canvasGo.transform;
 
@@ -126,10 +121,6 @@ namespace RiftSurvivors.UI
             _minimap = new MinimapView();
             _minimap.Build(_hudRoot, _font);
             _announcer = new AnnouncerView(root, _font);
-            _forge = new CraftingShopView(root, _font);
-            _forge.SetVisible(false);
-            _forge.RecipeClicked = index => ForgeRecipeClicked?.Invoke(index);
-            _forge.CloseRequested = () => ForgeClosedRequested?.Invoke();
 
             // Menu screens.
             _mainMenu = new MainMenuView();
@@ -141,22 +132,27 @@ namespace RiftSurvivors.UI
             _characters.RowClicked = index => CharacterRowClicked?.Invoke(index);
             _characters.BiomeChanged = index => BiomeSelected?.Invoke(index);
             _characters.TierChanged = index => TierSelected?.Invoke(index);
-            _characters.KeystoneChanged = index => KeystoneSelected?.Invoke(index);
-            _characters.LoadoutChanged = (keystone, spellF, spellV) => LoadoutSelected?.Invoke(keystone, spellF, spellV);
+            _characters.WeaponCycleClicked = delta => WeaponCycleRequested?.Invoke(delta);
             _characters.PlayClicked = () => PlayRequested?.Invoke();
+            _characters.BackClicked = () => BackRequested?.Invoke();
 
             _unlocks = new UnlocksShopView();
             _unlocks.Build(root, _font);
             _unlocks.TomeClicked = index => TomeRowClicked?.Invoke(index);
             _unlocks.UnlockClicked = index => UnlockRowClicked?.Invoke(index);
+            _unlocks.BackClicked = () => BackRequested?.Invoke();
 
             _quests = new QuestsView();
             _quests.Build(root, _font);
+            _quests.BackClicked = () => BackRequested?.Invoke();
 
             _settings = new SettingsView();
             _settings.Build(root, _font);
             _settings.RowClicked = index => SettingsRowClicked?.Invoke(index);
             _settings.ExtraClicked = index => SettingsToggleClicked?.Invoke(index);
+            _settings.Changed = () => SettingsChanged?.Invoke();
+            _settings.ResetClicked = () => SettingsResetRequested?.Invoke();
+            _settings.BackClicked = () => BackRequested?.Invoke();
 
             // Overlays, in draw order.
             _tabStats = new TabStatsOverlayView();
@@ -171,14 +167,55 @@ namespace RiftSurvivors.UI
 
             _pauseGameOver = new PauseGameOverView();
             _pauseGameOver.Build(root, _font);
+            _pauseGameOver.ResumeClicked = () => PauseResumeRequested?.Invoke();
+            _pauseGameOver.QuitClicked = () => PauseQuitRequested?.Invoke();
+            _pauseGameOver.RedeployClicked = () => RedeployRequested?.Invoke();
 
-            // One authority for every modal: opening / closing goes through this stack so a
-            // quit-to-menu or stage change can never leave a stale modal or unlocked cursor.
             _modals.Register("offers", _offers.Root);
             _modals.Register("pause", _pauseGameOver.PauseRoot);
             _modals.Register("gameover", _pauseGameOver.GameOverRoot);
-            _modals.Register("forge", _forge.Root);
             _modals.Register("tab", _tabStats.Root, false);
+
+            DisableSelectableNavigation(root);
+        }
+
+        /// <summary>Ensures an EventSystem with InputSystem defaults and keyboard navigation turned off.</summary>
+        static void EnforceMouseOnlyEventSystem()
+        {
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem == null)
+            {
+                var go = new GameObject("EventSystem", typeof(EventSystem),
+                    typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+                eventSystem = go.GetComponent<EventSystem>();
+                go.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
+            }
+            else
+            {
+                var module = eventSystem.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+                if (module != null && module.actionsAsset == null) module.AssignDefaultActions();
+            }
+            eventSystem.sendNavigationEvents = false;
+        }
+
+        /// <summary>Disables keyboard focus navigation on every Selectable under the given root.</summary>
+        public static void DisableSelectableNavigation(Transform root)
+        {
+            if (root == null) return;
+            foreach (Selectable selectable in root.GetComponentsInChildren<Selectable>(true))
+            {
+                Navigation nav = selectable.navigation;
+                nav.mode = Navigation.Mode.None;
+                selectable.navigation = nav;
+            }
+        }
+
+        /// <summary>Applies the user-chosen UI scale (85% / 100% / 115%) to the CanvasScaler.</summary>
+        public void ApplyUiScale()
+        {
+            if (_scaler == null) return;
+            float scale = Mathf.Max(0.5f, GameSettings.UiScaleFactor);
+            _scaler.referenceResolution = new Vector2(1920f / scale, 1080f / scale);
         }
 
         // ------------------------------------------------------------ menus
@@ -191,6 +228,7 @@ namespace RiftSurvivors.UI
 
         public void ShowScreen(UiScreen screen)
         {
+            EnforceMouseOnlyEventSystem();
             _mainMenu.SetVisible(screen == UiScreen.Main);
             _characters.SetVisible(screen == UiScreen.Characters);
             _unlocks.SetTomesVisible(screen == UiScreen.Tomes);
@@ -214,10 +252,6 @@ namespace RiftSurvivors.UI
         public void RefreshSelectors(int biomeIndex, int tierIndex) =>
             _characters.RefreshSelectors(biomeIndex, tierIndex);
 
-        /// <summary>Updates the keystone / summoner selector display without raising the change events.</summary>
-        public void RefreshCharacterLoadout(int keystoneIndex, int summonerF, int summonerV) =>
-            _characters.RefreshLoadout(keystoneIndex, summonerF, summonerV);
-
         public void RefreshTomes(MetaProgression meta, int selected) => _unlocks.RefreshTomes(meta, selected);
 
         /// <summary>Fills the Unlocks shop rows from meta progression.</summary>
@@ -231,6 +265,7 @@ namespace RiftSurvivors.UI
 
         public void ShowHud()
         {
+            EnforceMouseOnlyEventSystem();
             _mainMenu.SetVisible(false);
             _characters.SetVisible(false);
             _unlocks.SetTomesVisible(false);
@@ -246,35 +281,20 @@ namespace RiftSurvivors.UI
         }
 
         public void SetKills(int kills) => _gameHud.SetKills(kills);
-
         public void SetBest(int best) => _gameHud.SetBest(best);
-
         public void SetWave(int wave, float elapsed) => _gameHud.SetWave(wave, elapsed);
-
         public void SetWeapons(List<WeaponInstance> weapons) => _gameHud.SetWeapons(weapons);
-
         public void SetHp(int hp, int max) => _gameHud.SetHp(hp, max);
-
         public void SetLevel(int level, float progress) => _gameHud.SetLevel(level, progress);
-
-        /// <summary>Big top-center stage countdown; red and pulsing in overtime.</summary>
         public void SetStageTimer(float remainingSeconds, bool overtime) =>
             _gameHud.SetStageTimer(remainingSeconds, overtime);
-
         public void SetStageInfo(string stageName, int tier) => _gameHud.SetStageInfo(stageName, tier);
-
         public void SetBossHp(float current, float max) => _gameHud.SetBossHp(current, max);
-
         public void HideBossHp() => _gameHud.HideBossHp();
-
         public void SetCurrency(int gold, int silver) => _gameHud.SetCurrency(gold, silver);
-
         public void SetChestCost(int cost) => _gameHud.SetChestCost(cost);
-
-        /// <summary>Feeds the debug speedometer; it turns yellow above the base walk speed.</summary>
         public void SetSpeed(float speed, float baseSpeed) => _gameHud.SetSpeed(speed, baseSpeed);
 
-        /// <summary>Shows or hides the debug speedometer.</summary>
         public bool SpeedometerVisible
         {
             get => _gameHud.SpeedometerVisible;
@@ -282,33 +302,18 @@ namespace RiftSurvivors.UI
         }
 
         public void SetPowerups(IReadOnlyList<PowerupStatus> powerups) => _gameHud.SetPowerups(powerups);
-
-        /// <summary>Jungle buff / drake / iconic badge line; empty hides it.</summary>
         public void SetBuffs(string text) => _gameHud.SetBuffs(text);
-
-        /// <summary>Stealth indicator while hidden in brush.</summary>
         public void SetStealth(bool inBrush) => _gameHud.SetStealth(inBrush);
-
-        /// <summary>Shield / invulnerability indicator.</summary>
         public void SetDefense(bool shielded) => _gameHud.SetDefense(shielded);
-
         public void SetLoadout(List<WeaponInstance> weapons, List<TomeInstance> tomes) =>
             _gameHud.SetLoadout(weapons, tomes);
-
-        /// <summary>Contextual bottom-centre [E] prompt; empty hides it.</summary>
         public void SetPrompt(string text) => _gameHud.SetPrompt(text);
 
-        /// <summary>Feeds the top-right radar: player world position, camera yaw and world blips.</summary>
         public void UpdateMinimap(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips) =>
             _minimap.Update(player, yaw, blips);
-
-        /// <summary>Objective-count legend shown under the minimap; empty hides it.</summary>
         public void SetMinimapLegend(string text) => _minimap.SetLegend(text);
-
-        /// <summary>Switches the radar to the full-world overview while held (Tab).</summary>
         public void SetMinimapOverview(bool on) => _minimap.SetOverview(on);
 
-        /// <summary>Shows or hides the Tab stats overlay and refreshes its values.</summary>
         public void SetTabOverlay(bool visible, TabStatsData stats)
         {
             _tabStats.Refresh(stats);
@@ -318,13 +323,11 @@ namespace RiftSurvivors.UI
 
         // ----------------------------------------------------------- offers
 
-        /// <summary>
-        /// Shows the three offer cards. Mouse picks are ignored for
-        /// <see cref="OfferModalView.InputGrace"/> seconds so a held key cannot
-        /// immediately choose a card.
-        /// </summary>
         public void ShowOffers(IReadOnlyList<Offer> offers, bool canReroll, bool canBanish)
         {
+            EnforceMouseOnlyEventSystem();
+            // Prevent toast banners from overlapping the level-up pick hint.
+            _announcer?.SetVisible(false);
             _offers.Show(offers, canReroll, canBanish);
             _modals.Open("offers");
         }
@@ -333,6 +336,7 @@ namespace RiftSurvivors.UI
         {
             _offers.Hide();
             _modals.Close("offers");
+            _announcer?.SetVisible(true);
         }
 
         // ------------------------------------------------------- end states
@@ -340,6 +344,8 @@ namespace RiftSurvivors.UI
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,
             List<QuestDefinition> quests, MetaProgression meta)
         {
+            EnforceMouseOnlyEventSystem();
+            _announcer?.SetVisible(false);
             _pauseGameOver.ShowGameOver(kills, best, wave, elapsed, silverEarned, quests, meta);
             _modals.Close("pause");
             _modals.Open("gameover");
@@ -347,6 +353,7 @@ namespace RiftSurvivors.UI
 
         public void ShowPause()
         {
+            EnforceMouseOnlyEventSystem();
             _pauseGameOver.ShowPause();
             _modals.Open("pause");
         }
@@ -359,44 +366,18 @@ namespace RiftSurvivors.UI
 
         // ------------------------------------------------------------- loop
 
-        AnnouncerView _announcer;
-        CraftingShopView _forge;
-
-        public void ShowForge(bool visible)
-        {
-            _forge?.SetVisible(visible);
-            if (visible) _modals.Open("forge"); else _modals.Close("forge");
-        }
-
-        public void RefreshForge(int gold, System.Collections.Generic.IReadOnlyCollection<string> ownedItemIds, int selected)
-        {
-            _forge?.Refresh(gold, ownedItemIds, selected);
-        }
-
         public void Announce(string title, string subtitle, Color color)
         {
-            // Scrub stale MOBA vocabulary at the facade so no LoL label can reach the screen,
-            // while AnnouncerView itself stays a faithful display (its tests feed raw strings).
             _announcer?.Announce(UiFactory.Sanitize(title), UiFactory.Sanitize(subtitle), color);
-        }
-
-        /// <summary>
-        /// Kept for API compatibility. The ability bar is no longer part of the HUD,
-        /// so the snapshot is ignored; the class itself stays in the project.
-        /// </summary>
-        public void SetAbilityBar(AbilityBarData data)
-        {
-            _ = data;
         }
 
         void Update()
         {
-            // Views are plain C# objects built lazily by Build(); guard so a Hud added to a
-            // GameObject but not yet built (tests, scene bootstrap order) never throws.
             _announcer?.Tick();
             _mainMenu?.Tick();
             _characters?.Tick();
             _gameHud?.Tick();
+            _minimap?.SetVisible(GameSettings.ShowMinimap && _hudRoot != null && _hudRoot.gameObject.activeSelf);
             _offers?.Tick();
             _pauseGameOver?.Tick();
         }
