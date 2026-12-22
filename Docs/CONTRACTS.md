@@ -200,3 +200,32 @@ plus `sfx_overtime_horn`, shrine charging -> `SetShrineHum(true, progress)`.
 - **Tests**: `Tests/EditMode/WarriorMechanicsTests.cs` (signature sword, Size-scaled reach,
   generic tome stats). Live probe: knight run starts with `blade`, Might/Haste/Size move the
   context damage 4.20 -> 4.62, rate 2.20 -> 2.38, reach 2.92 -> 3.21, swing punch 0.32.
+
+## FX contracts (Chat 2 - Assets, Models & Animation)
+
+`CombatFx` (`Assets/Rift/Scripts/Fx/CombatFx.cs`) is the FX entry point. Its original signatures are unchanged:
+
+```csharp
+CombatFx.SpawnArc(Vector3 position, Vector3 forward, float radius, Color color);
+CombatFx.SpawnNova(Vector3 position, float radius, Color color);
+CombatFx.SpawnImpact(Vector3 position, Color color, float scale = 1f);
+CombatFx.CreateOrbitBlades(Transform owner, int count, Color color); // returns the orbit root
+```
+
+New optional effects (safe to call; no gameplay file has to change):
+
+| Method | When |
+|---|---|
+| `SpawnShield(position, radius, color)` | dash / invulnerability |
+| `SpawnHeal(position, large)` | hp gain |
+| `SpawnPlayerHit(position)` | player damage |
+| `SpawnDeath(position)` | player death |
+| `SpawnChargeAura(position, color)` | charge shrine build (returns a `ChargeFx`; set progress, destroy when done) |
+
+`WarriorVfxDirector` and `ShrineVfxBinder` are attached at runtime by `RiftVfxBootstrap`
+(`RuntimeInitializeOnLoadMethod`), so no scene or gameplay script needs to change. Effects are pooled
+(`RiftFxPool`) with per-effect caps; a spawn allocates nothing after warm-up.
+
+Art rules: pixel textures with `FilterMode.Point` under `Assets/Rift/Resources/Fx/Textures/`; materials are
+`Rift/PaintedFX` or `Rift/FxShell` (URP, see `Assets/Rift/Vfx/THIRD_PARTY_NOTICES.md`); body colours come from
+`Palette` / weapon colours with a warm-white core and an ink backing.

@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+# Unique, lowercase, underscores only. Never change it after publishing.
+id = "agent_blender_bridge"
+version = "1.0.0"
+name = "Agent Blender Bridge"
+tagline = "Lets the local AI agent model inside this Blender session"
+maintainer = "RiftSurvivors Agent <agent@localhost>"
+type = "add-on"
+
+tags = ["Development", "Pipeline"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+network = "Receive modeling commands from the local AI agent"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "/.git/", "/tests/", "*.zip"]

@@ -1,0 +1,11 @@
+update 0                 cur=Idle            next=Locomotion sliding=True airborne=False
+update 1                 cur=Locomotion      next=- sliding=True airborne=False
+update 2                 cur=Locomotion      next=Slide_Enter sliding=True airborne=False
+update 3                 cur=Slide_Enter     next=- sliding=True airborne=False
+update 4                 cur=Slide_Loop      next=- sliding=True airborne=False
+update 5                 cur=Slide_Loop      next=- sliding=True airborne=False
+airborne=true            cur=Slide_Loop      next=Slide_Hop_Launch sliding=True airborne=True
++0.4s                    cur=Slide_Hop_Launch next=- sliding=True airborne=True
+airborne=false           cur=Slide_Hop_Launch next=Air_Fall sliding=True airborne=False
++0.4s                    cur=Air_Fall        next=- sliding=True airborne=False
+sliding=false            cur=Air_Fall        next=Land sliding=False airborne=False
