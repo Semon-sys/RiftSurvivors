@@ -1,0 +1,3 @@
+[submodule "Tools/ThirdParty/recastnavigation"]
+	path = Tools/ThirdParty/recastnavigation
+	url = https://github.com/recastnavigation/recastnavigation
