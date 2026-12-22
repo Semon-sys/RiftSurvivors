@@ -26,38 +26,38 @@ namespace RiftSurvivors.UI
         public static readonly Color PanelFaceHud = Hex(0x1B, 0x16, 0x24, 209);
         /// <summary>Darker inset well for slots, pedestals and scroll viewports: #110D18.</summary>
         public static readonly Color PanelWell = Hex(0x11, 0x0D, 0x18);
-        /// <summary>2px inner bevel, top / left: #4F4466.</summary>
-        public static readonly Color BevelLight = Hex(0x4F, 0x44, 0x66);
+        /// <summary>2px inner bevel, top / left: knight steel #96A0B2.</summary>
+        public static readonly Color BevelLight = Hex(0x96, 0xA0, 0xB2);
         /// <summary>2px inner bevel, bottom / right (and the outer border): #09070D.</summary>
         public static readonly Color BevelDark = Hex(0x09, 0x07, 0x0D);
-        /// <summary>Bevel highlight on gold / hover surfaces: #FFF0A6.</summary>
-        public static readonly Color BevelGold = Hex(0xFF, 0xF0, 0xA6);
+        /// <summary>Bevel highlight on gold / hover surfaces: #FFEAAA.</summary>
+        public static readonly Color BevelGold = Hex(0xFF, 0xEA, 0xAA);
 
-        /// <summary>Primary CTA fill (PLAY): molten gold #FFB82E.</summary>
-        public static readonly Color CtaFace = Hex(0xFF, 0xB8, 0x2E);
-        public static readonly Color CtaTop = Hex(0xFF, 0xF3, 0xB0);
-        public static readonly Color CtaBottom = Hex(0x9E, 0x53, 0x00);
-        /// <summary>Secondary button face: #2D263D.</summary>
-        public static readonly Color SecondaryFace = Hex(0x2D, 0x26, 0x3D);
-        /// <summary>Secondary hover face: #3E3454.</summary>
-        public static readonly Color SecondaryHoverFace = Hex(0x3E, 0x34, 0x54);
-        /// <summary>Secondary hover border: #38E8FF.</summary>
-        public static readonly Color SecondaryHoverBorder = Hex(0x38, 0xE8, 0xFF);
+        /// <summary>Primary CTA fill (PLAY): warm knight gold #E8B24A.</summary>
+        public static readonly Color CtaFace = Hex(0xE8, 0xB2, 0x4A);
+        public static readonly Color CtaTop = Hex(0xFF, 0xEA, 0xAA);
+        public static readonly Color CtaBottom = Hex(0x8C, 0x56, 0x0C);
+        /// <summary>Secondary button face: dark steel #2A2F42.</summary>
+        public static readonly Color SecondaryFace = Hex(0x2A, 0x2F, 0x42);
+        /// <summary>Secondary hover face: #3A425C.</summary>
+        public static readonly Color SecondaryHoverFace = Hex(0x3A, 0x42, 0x5C);
+        /// <summary>Secondary hover border: royal cape blue #5684E2.</summary>
+        public static readonly Color SecondaryHoverBorder = Hex(0x56, 0x84, 0xE2);
 
         /// <summary>Antique bronze / gold trim.</summary>
         public static readonly Color Bronze = Hex(0xB8, 0x88, 0x3E);
         /// <summary>Arcade parchment for light labels.</summary>
         public static readonly Color Parchment = Hex(0xF4, 0xF1, 0xEA);
-        /// <summary>Primary accent: molten gold.</summary>
-        public static readonly Color Primary = Hex(0xFF, 0xB8, 0x2E);
+        /// <summary>Primary accent: knight gold.</summary>
+        public static readonly Color Primary = Hex(0xE8, 0xB2, 0x4A);
         /// <summary>Reward / gold accent.</summary>
         public static readonly Color Accent = Hex(0xFF, 0xD0, 0x36);
-        /// <summary>Arcade cyan, used for secondary hover and XP.</summary>
-        public static readonly Color Cyan = Hex(0x38, 0xE8, 0xFF);
+        /// <summary>Royal cape blue, used for secondary hover and XP.</summary>
+        public static readonly Color Cyan = Hex(0x56, 0x84, 0xE2);
         /// <summary>Positive change.</summary>
         public static readonly Color Positive = Hex(0x38, 0xE5, 0x6B);
-        /// <summary>Destructive / danger: crimson #D93848.</summary>
-        public static readonly Color Danger = Hex(0xD9, 0x38, 0x48);
+        /// <summary>Destructive / danger: plume crimson #C93A46.</summary>
+        public static readonly Color Danger = Hex(0xC9, 0x3A, 0x46);
         /// <summary>Danger top bevel: #FF7A85.</summary>
         public static readonly Color DangerLight = Hex(0xFF, 0x7A, 0x85);
         /// <summary>Arcane / rare accent.</summary>
@@ -72,7 +72,7 @@ namespace RiftSurvivors.UI
         /// <summary>Speedometer: walking / normal.</summary>
         public static readonly Color SpeedBase = Hex(0xF4, 0xF1, 0xEA);
         /// <summary>Speedometer: 1.2x - 1.75x.</summary>
-        public static readonly Color SpeedFast = Hex(0x38, 0xE8, 0xFF);
+        public static readonly Color SpeedFast = Hex(0x56, 0x84, 0xE2);
         /// <summary>Speedometer: above 1.75x.</summary>
         public static readonly Color SpeedMax = Hex(0xFF, 0xD0, 0x36);
 

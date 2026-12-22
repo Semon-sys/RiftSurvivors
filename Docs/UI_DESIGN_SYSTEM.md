@@ -24,16 +24,21 @@ tokens, component kit, screen stack, and a matrix of every live feature to its U
 
 ## 2. Tokens (`Assets/Rift/Scripts/UI/Core/UiTheme.cs`)
 
-Visual direction: **Sunlit Arcade Dungeon** - warm obsidian-plum panels, chunky ink outlines,
-molten-gold CTAs and rarity-coloured card frames. No flat dark-gray boxes.
+Visual direction: **Sunlit Arcade Dungeon**, now speaking the warrior's material language -
+steel bevels, crimson plume accents, royal-cape blue highlights and warm knight gold on the
+same warm obsidian-plum base. No flat dark-gray boxes.
+
+The component taxonomy borrows from the open-source Unity UI Toolkit design system
+(`sinanata/unity-ui-toolkit-design-system`, MIT), but this project stays on uGUI: tokens and
+components are implemented in `UiTheme` / `UiPrimitives`, not UXML/USS.
 
 | Group | Tokens |
 |---|---|
 | Surface | `PanelFace #1B1624` (94% modal), `PanelFaceHud` (82%), `PanelWell #110D18`, `Ink #09070D` |
-| Bevel | `BevelLight #4F4466` top/left, `BevelDark #09070D` bottom/right, `BevelGold #FFF0A6` on gold/hover |
-| CTA | `CtaFace #FFB82E`, `CtaTop #FFF3B0`, `CtaBottom #9E5300`, ink label, 1.35x height |
-| Secondary | `SecondaryFace #2D263D` -> hover `SecondaryHoverFace #3E3454` + `SecondaryHoverBorder #38E8FF`, 1.05x |
-| Danger | `Danger #D93848`, `DangerLight #FF7A85` top bevel |
+| Bevel | `BevelLight #96A0B2` knight steel top/left, `BevelDark #09070D` bottom/right, `BevelGold #FFEAAA` on gold/hover |
+| CTA | `CtaFace #E8B24A`, `CtaTop #FFEAAA`, `CtaBottom #8C560C`, ink label, 1.35x height |
+| Secondary | `SecondaryFace #2A2F42` -> hover `SecondaryHoverFace #3A425C` + `SecondaryHoverBorder #5684E2`, 1.05x |
+| Danger | `Danger #C93A46` (plume crimson), `DangerLight #FF7A85` top bevel |
 | Rarity | `Rarity(tier)` / `RarityDeep(tier)` - Common `#D8DEE9/#4C566A`, Uncommon `#38E56B/#176B33`, Rare `#3AA6FF/#154D8C`, Epic `#C85CFF/#5E1D85`, Legendary `#FFD036/#8F5600` + pixel corner gems |
 | Type scale | `H1 46`, `H2 34`, `H3 26`, `Body 20`, `Caption 16`, `Num 30`, `Delta 54` - numbers/deltas larger and brighter than labels |
 | Spacing | `S1 4`, `S2 8`, `S3 12`, `S4 16`, `S5 24`, `S6 32`, `OfferCardGap 28` |
@@ -110,9 +115,13 @@ Sources: live `GameDirector`, `Content/**`, `Systems/**`, `World/**`, `UI/**` (D
   `STAGE · TIER · #SEED` pill, boss bar and announcer; top-right kill counter + square
   minimap + powerups; bottom-left crimson HP bar, cyan/gold XP + LV shield, gold/silver/chest
   strip, three-tier speedometer; bottom-centre only contextual `[E]` prompts; bottom-right empty.
-- **Main menu**: left dock at 29.2% with title ribbon, six-button stack and character line;
-  the right 70% has no dimmer and stays clear for the 3D turntable; top-right only the
-  silver and best-kills pills.
+- **Main menu**: Megabonk-style centred shell - huge title and subtitle top-centre, the
+  primary PLAY / CHARACTERS / UNLOCKS stack in the middle, small utility nodes (QUESTS /
+  SETTINGS / QUIT) down the left edge and a RUN RECORD panel on the right; footer holds the
+  operative line, hint and build version. No full-screen dimmer.
+- **Menu camera**: `MenuCameraOrbit` (UI-owned) keeps the warrior framed right of the centred
+  stack and orbits the camera 360 degrees around it while the director is in the Menu state;
+  gameplay camera is untouched.
 - **Character select**: left character / weapon / passive cards; bottom biome colour chips,
   tier pills and the huge molten-gold PLAY button; centre-right clear for the warrior.
 - **Modals**: plum backdrop, ribbon header, centred content, action pills at the bottom.
