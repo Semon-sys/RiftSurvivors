@@ -822,9 +822,11 @@ namespace RiftSurvivors.Gameplay
 
             float crouch = sliding ? -0.30f : 0f;
             Vector3 position = _modelRestPosition + new Vector3(0f, bob + crouch, 0f);
+            // One-direction sword sweep: the yaw cut always goes the same way, never
+            // an alternating backhand, and the forward pitch sells the weight.
             Quaternion rotation = Quaternion.Euler(
-                _slideTilt - attack * 22f,
-                0f,
+                _slideTilt - attack * 18f,
+                attack * -32f,
                 _lean + Mathf.Sin(_bobPhase) * 2f * (walking ? 1f : 0f));
             Vector3 scale = new Vector3(
                 _modelBaseScale.x * stretchXz * (1f + attack * 0.12f),

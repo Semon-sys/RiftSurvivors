@@ -188,3 +188,13 @@ plus `sfx_overtime_horn`, shrine charging -> `SetShrineHum(true, progress)`.
   key hints should say Shift = DASH, Ctrl = SLIDE (hold or toggle per
   `GameSettings.CrouchSlideToggle`), Space/Scroll = JUMP.
 - Character select copy for the knight now says "starts with the sword".
+
+### Follow-up pass - live swing path
+- **Swing animation on the live path**: the handler registry is the only fire path, so
+  `TickWeapons` now calls `Player.PlayAttack()` for Cleave weapons (the legacy archetype
+  switch never runs). The model's one-direction slash yaw is driven from the same punch timer.
+- **Hit lobes match the arc**: cleave near/far damage lobes stop exactly at the visible radius
+  (`0.72 + 0.28 = 1.0` reach), so nothing is hit outside the swing.
+- **Tests**: `Tests/EditMode/WarriorMechanicsTests.cs` (signature sword, Size-scaled reach,
+  generic tome stats). Live probe: knight run starts with `blade`, Might/Haste/Size move the
+  context damage 4.20 -> 4.62, rate 2.20 -> 2.38, reach 2.92 -> 3.21, swing punch 0.32.

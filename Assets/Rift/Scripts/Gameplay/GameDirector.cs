@@ -783,7 +783,13 @@ namespace RiftSurvivors.Gameplay
                 if (weapon.Timer > 0f) continue;
                 weapon.Timer = weapon.Cooldown / rate;
 
-                if (_weaponRunner != null && _weaponRunner.TryFire(weapon, BuildWeaponContext(weapon))) continue;
+                if (_weaponRunner != null && _weaponRunner.TryFire(weapon, BuildWeaponContext(weapon)))
+                {
+                    // The handler registry is the live fire path, so the warrior's swing
+                    // animation is driven from here for melee weapons.
+                    if (weapon.Def.Behavior == WeaponBehavior.Cleave) Player.PlayAttack();
+                    continue;
+                }
 
                 switch (weapon.Def.Archetype)
                 {
