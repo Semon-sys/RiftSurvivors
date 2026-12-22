@@ -175,8 +175,8 @@ namespace RiftSurvivors.Gameplay
         const float OverSpeedPullSeconds = 0.18f;
 
         /// <summary>Above this multiple a gentle quadratic drag starts; the hard bound is <see cref="SafetySpeedMultiplier"/>.</summary>
-        const float DragStartMultiplier = 2.2f;
-        const float QuadraticAirDrag = 0.05f;
+        const float DragStartMultiplier = 2.4f;
+        const float QuadraticAirDrag = 0.02f;
 
         /// <summary>Hard ceiling multiple over MoveSpeed: physics can never leave this.</summary>
         public const float SafetySpeedMultiplier = 4f;
@@ -619,6 +619,7 @@ namespace RiftSurvivors.Gameplay
                 Vector3 v = _rb.linearVelocity;
                 _animator.SetFloat("Speed", new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(1f, Stats.MoveSpeed));
                 _animator.SetBool("Airborne", !_grounded);
+                _animator.SetBool("Sliding", IsSliding);
             }
             else
             {

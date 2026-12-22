@@ -44,6 +44,8 @@ namespace RiftSurvivors.Gameplay
         [Tooltip("Extra degrees at full speed (MoveSpeed and beyond).")]
         public float FovKick = 5f;
         public float FovSmooth = 8f;
+        [Tooltip("Extra metres of third-person distance at full speed rush: the world opens up as you zoom.")]
+        public float SpeedDolly = 2.2f;
 
         [Header("Cursor")]
         public bool LockCursorOnStart;
@@ -58,6 +60,7 @@ namespace RiftSurvivors.Gameplay
         Vector3 _pivot;
         bool _initialized;
         float _baseFov;
+        float _speedRush;
         float _lastSettingsSensitivity = float.NaN;
 
         void Awake()
@@ -142,12 +145,13 @@ namespace RiftSurvivors.Gameplay
             _pivot = _initialized ? Vector3.Lerp(_pivot, desiredPivot, t) : desiredPivot;
 
             Quaternion rotation = Quaternion.Euler(Pitch, Yaw, 0f);
-            Vector3 desired = _pivot - rotation * Vector3.forward * Distance;
+            float distance = Distance + SpeedDolly * _speedRush;
+            Vector3 desired = _pivot - rotation * Vector3.forward * distance;
 
             // Only static geometry pushes the camera in; the player sits on Ignore Raycast.
             if (Physics.Linecast(_pivot, desired, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                float allowed = Mathf.Clamp((hit.point - _pivot).magnitude - CollisionPadding, MinCollisionDistance, Distance);
+                float allowed = Mathf.Clamp((hit.point - _pivot).magnitude - CollisionPadding, MinCollisionDistance, distance);
                 desired = _pivot - rotation * Vector3.forward * allowed;
             }
 
@@ -168,7 +172,7 @@ namespace RiftSurvivors.Gameplay
         const float RushSpeedMultiplier = 1.15f;
 
         /// <summary>Full kick at this multiple; the safety ceiling bounds the rest.</summary>
-        const float RushFullMultiplier = 2.2f;
+        const float RushFullMultiplier = 1.9f;
 
         void UpdateFov(float dt)
         {
@@ -179,14 +183,15 @@ namespace RiftSurvivors.Gameplay
                 speedRatio = Target.CurrentHorizontalSpeed / Mathf.Max(1f, Target.BaseMoveSpeed);
 
             // Nothing below 1.15x: a plain walk or first jump never widens the view.
-            // The rush eases in smoothly and the FOV itself is exponentially
-            // smoothed, so it never pops.
             float rush = speedRatio > RushSpeedMultiplier
                 ? Mathf.Clamp01((speedRatio - RushSpeedMultiplier) / (RushFullMultiplier - RushSpeedMultiplier))
                 : 0f;
             rush = Mathf.SmoothStep(0f, 1f, rush);
 
-            float targetFov = _baseFov + FovKick * rush;
+            // One smoothed rush drives both the FOV and the speed dolly, so the
+            // zoom-out and the field-of-view widen together and never pop.
+            _speedRush = Mathf.Lerp(_speedRush, rush, 1f - Mathf.Exp(-FovSmooth * dt));
+            float targetFov = _baseFov + FovKick * _speedRush;
             _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, 1f - Mathf.Exp(-FovSmooth * dt));
         }
     }

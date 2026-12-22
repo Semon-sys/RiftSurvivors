@@ -13,10 +13,10 @@ namespace RiftSurvivors.Fx
     public sealed class SpeedLinesFx : MonoBehaviour
     {
         /// <summary>Walk-speed multiple where streaks start appearing.</summary>
-        public const float SpeedThreshold = 1.6f;
+        public const float SpeedThreshold = 1.45f;
 
         /// <summary>Streaks reach full intensity at this multiple of walk speed.</summary>
-        const float FullIntensitySpeed = 2.6f;
+        const float FullIntensitySpeed = 2.2f;
 
         const int MaxStreaks = 24;
         const float MinLifetime = 0.16f;
