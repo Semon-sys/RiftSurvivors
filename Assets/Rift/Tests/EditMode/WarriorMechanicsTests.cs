@@ -65,6 +65,27 @@ namespace RiftSurvivors.Tests
         }
 
         [Test]
+        public void CleaveAimsAtTheNearestEnemyEvenBehind()
+        {
+            var calls = new List<(Vector3 center, float radius, float damage)>();
+            var context = new WeaponFireContext
+            {
+                Origin = Vector3.zero,
+                AimDirection = Vector3.forward,
+                NearestEnemyPosition = new Vector3(0f, 0f, -8f), // behind the facing
+                HasTarget = true,
+                Damage = 10f,
+                Area = 3f,
+                Size = 1f,
+                DamageArea = (center, radius, damage) => calls.Add((center, radius, damage))
+            };
+            new CleaveHandler().Fire(context);
+            Assert.AreEqual(2, calls.Count);
+            foreach ((Vector3 center, float radius, float damage) call in calls)
+                Assert.Less(call.center.z, 0f, "the swing turns toward the nearest enemy");
+        }
+
+        [Test]
         public void GenericTomesEachMoveTheirStat()
         {
             var stats = new PlayerStats();
