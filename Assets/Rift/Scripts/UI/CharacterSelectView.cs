@@ -9,9 +9,10 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Character picker: a roster column on the left, a stats slab on the right and the
-    /// biome / tier selectors at the bottom left, leaving the centre clear for the turntable.
-    /// The retired keystone / summoner loadout members are kept for API compatibility.
+    /// Character picker: a left column of character / weapon / passive cards, biome colour chips,
+    /// tier pills and the huge molten-gold PLAY button along the bottom. The centre-right of the
+    /// frame is deliberately empty so the spinning 3D warrior is never covered.
+    /// The retired keystone / summoner members are kept for API compatibility only.
     /// </summary>
     public sealed class CharacterSelectView
     {
@@ -27,16 +28,26 @@ namespace RiftSurvivors.UI
             "TIER 1 - 1 STAGE", "TIER 2 - 2 STAGES", "TIER 3 - 3 STAGES"
         };
 
+        static readonly string[] BiomeShort = { "FOREST", "DESERT", "CANYON", "ASHEN" };
+        static readonly Color[] BiomeColors =
+        {
+            new Color(0.30f, 0.82f, 0.36f), new Color(0.94f, 0.68f, 0.22f),
+            new Color(0.55f, 0.48f, 1.00f), new Color(0.82f, 0.34f, 0.36f)
+        };
+
         readonly List<Text> _rows = new List<Text>();
         readonly List<RectTransform> _rowRoots = new List<RectTransform>();
+        readonly List<Image> _biomeChips = new List<Image>();
+        readonly List<Text> _biomeLabels = new List<Text>();
+        readonly List<Image> _tierPills = new List<Image>();
+        readonly List<Text> _tierLabels = new List<Text>();
+
         GameObject _root;
         Transform _rowsRoot;
         Font _font;
         Text _details;
         Text _weapon;
         Text _count;
-        Text _biomeRow;
-        Text _tierRow;
         Text _loadout;
 
         string _characterName = "-";
@@ -55,10 +66,12 @@ namespace RiftSurvivors.UI
         public System.Action<int> BiomeChanged;
         /// <summary>Raised with the new tier index (see <see cref="TierNames"/>).</summary>
         public System.Action<int> TierChanged;
-        /// <summary>Raised with the new keystone index (0-5, see KeystoneDatabase).</summary>
+        /// <summary>Raised with the new keystone index (kept for API compatibility).</summary>
         public System.Action<int> KeystoneChanged;
         /// <summary>Raised with (keystone, summoner F, summoner V) whenever the loadout changes.</summary>
         public System.Action<int, int, int> LoadoutChanged;
+        /// <summary>Raised by the big PLAY button; the Hud facade forwards it to the director.</summary>
+        public System.Action PlayClicked;
 
         public int BiomeIndex => _biomeIndex;
         public int TierIndex => _tierIndex;
@@ -71,62 +84,114 @@ namespace RiftSurvivors.UI
             _font = font;
             _root = MakeRect("CharactersRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
-            MakeBackdrop(_root.transform, new Color(0.008f, 0.010f, 0.028f, 0.72f));
 
-            // Title banner, top centre.
+            // No backdrop: the 3D warrior owns the centre-right of the screen.
             Image ribbon = MakeSliced(_root.transform, "CharRibbon", "banner", Color.white);
-            Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 424), new Vector2(660, 104));
+            TopLeft(ribbon.rectTransform, 24, -18, 520, 96);
 
-            Text title = MakeHeadingAt(_root.transform, "CharTitle", "CHARACTERS", 46, Color.white,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
+            Text title = MakeHeadingAt(_root.transform, "CharTitle", "CHARACTERS", 38, Color.white,
+                TextAnchor.MiddleCenter, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(title.rectTransform, 36, -34, 496, 54);
             AddGlow(title, Palette.Cyan);
 
-            _count = MakeTextAt(_root.transform, "CharCount", "", 20, Palette.A(Palette.Cyan, 0.7f),
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 352), new Vector2(600, 30));
+            _count = MakeTextAt(_root.transform, "CharCount", "", 18, Palette.A(Palette.Cyan, 0.8f),
+                TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(_count.rectTransform, 44, -118, 500, 26);
 
-            _rowsRoot = MakeRect("CharRows", _root.transform);
-            Stretch((RectTransform)_rowsRoot);
+            // ---------------------------------------------------- character card
+            Image charPanel = MakeSliced(_root.transform, "CharacterPanel", "panel_dark", Color.white);
+            TopLeft(charPanel.rectTransform, 36, -150, 524, 390);
 
-            // Left roster slab.
-            Image rosterPanel = MakeSliced(_root.transform, "RosterPanel", "panel_dark", Color.white);
-            Anchor(rosterPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-690, -40), new Vector2(470, 540));
+            Text charHeader = MakeHeadingAt(charPanel.transform, "CharacterHeader", "CHARACTER", 22,
+                UiTheme.Accent, TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(charHeader.rectTransform, 20, -16, 480, 28);
+            _rowsRoot = charPanel.transform;
 
-            MakeHeadingAt(rosterPanel.transform, "RosterTitle", "OPERATIVES", 24, Palette.Cyan,
-                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -26), new Vector2(420, 30));
+            // ------------------------------------------------------- weapon card
+            Image weaponPanel = MakeSliced(_root.transform, "WeaponPanel", "panel_dark", Color.white);
+            TopLeft(weaponPanel.rectTransform, 36, -552, 524, 92);
+            Text weaponHeader = MakeHeadingAt(weaponPanel.transform, "WeaponHeader", "STARTING WEAPON", 18,
+                UiTheme.Accent, TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(weaponHeader.rectTransform, 20, -14, 480, 24);
 
-            // Right stats slab, clear of the centre turntable.
-            Image detailsPanel = MakeSliced(_root.transform, "DetailsPanel", "panel_wood", Color.white);
-            Anchor(detailsPanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(690, 90), new Vector2(470, 460));
+            _weapon = MakeHeadingAt(weaponPanel.transform, "CharWeapon", "", 24, UiTheme.Text,
+                TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(500, 34));
 
-            _details = MakeTextAt(_root.transform, "CharDetails", "", 20, Color.white, TextAnchor.UpperLeft,
-                font, new Vector2(0.5f, 0.5f), new Vector2(690, 95), new Vector2(420, 400));
+            // ------------------------------------------------------ passive card
+            Image passivePanel = MakeSliced(_root.transform, "PassivePanel", "panel_dark", Color.white);
+            TopLeft(passivePanel.rectTransform, 36, -656, 524, 188);
+            Text passiveHeader = MakeHeadingAt(passivePanel.transform, "PassiveHeader", "PASSIVE", 18,
+                UiTheme.Accent, TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(passiveHeader.rectTransform, 20, -14, 480, 24);
+
+            _details = MakeTextAt(passivePanel.transform, "CharDetails", "", 16, UiTheme.Text,
+                TextAnchor.UpperLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(_details.rectTransform, new Vector2(0, 1), new Vector2(0, 1),
+                new Vector2(20, -48), new Vector2(484, 116));
             _details.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _details.verticalOverflow = VerticalWrapMode.Overflow;
+            _details.verticalOverflow = VerticalWrapMode.Truncate;
             _details.supportRichText = true;
 
-            _weapon = MakeHeadingAt(_root.transform, "CharWeapon", "", 24, Palette.Lime, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(690, -170), new Vector2(460, 36));
+            _loadout = MakeTextAt(passivePanel.transform, "CharLoadout", "", 14, Palette.A(Palette.Amber, 0.9f),
+                TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(_loadout.rectTransform, new Vector2(0, 0), new Vector2(0, 0),
+                new Vector2(20, 12), new Vector2(484, 20));
+            _loadout.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // Biome and tier selectors: click cycles, Tab focuses, left/right changes the focused one.
-            _biomeRow = MakeMenuRow(_root.transform, "CharBiome", "", 22, font,
-                new Vector2(0.5f, 0.5f), new Vector2(-690, -380), new Vector2(470, 58),
-                "button_cyan", new Color(0.55f, 0.66f, 0.82f, 0.9f), Color.white,
-                () => { _focus = 1; CycleBiome(1); });
+            // --------------------------------------------- bottom selector strip
+            for (int i = 0; i < BiomeNames.Length; i++)
+            {
+                int index = i;
+                Image chip = MakeRect("Biome" + i, _root.transform).gameObject.AddComponent<Image>();
+                Place(chip.rectTransform, Vector2.zero, Vector2.zero,
+                    new Vector2(40 + i * 132, 176), new Vector2(124, 38));
+                ApplyArt(chip, "panel_dark", Color.white);
+                chip.raycastTarget = true;
+                MakeClickable(chip, () =>
+                {
+                    _focus = 1;
+                    SetBiome(index);
+                });
+                _biomeChips.Add(chip);
 
-            _tierRow = MakeMenuRow(_root.transform, "CharTier", "", 22, font,
-                new Vector2(0.5f, 0.5f), new Vector2(-690, -450), new Vector2(470, 58),
-                "button_cyan", new Color(0.55f, 0.66f, 0.82f, 0.9f), Color.white,
-                () => { _focus = 2; CycleTier(1); });
+                Text label = MakeText(chip.transform, "Label", BiomeShort[i], 16, Color.white,
+                    TextAnchor.MiddleCenter, font);
+                Stretch((RectTransform)label.transform);
+                label.fontStyle = FontStyle.Bold;
+                _biomeLabels.Add(label);
+            }
 
-            // One-line pre-game summary: character, starting weapon, biome and tier.
-            _loadout = MakeTextAt(_root.transform, "CharLoadout", "", 16, Palette.Amber, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(690, -436), new Vector2(460, 70));
-            _loadout.horizontalOverflow = HorizontalWrapMode.Wrap;
+            for (int i = 0; i < TierNames.Length; i++)
+            {
+                int index = i;
+                Image pill = MakeRect("Tier" + i, _root.transform).gameObject.AddComponent<Image>();
+                Place(pill.rectTransform, Vector2.zero, Vector2.zero,
+                    new Vector2(40 + i * 168, 130), new Vector2(158, 36));
+                ApplyArt(pill, "panel_dark", Color.white);
+                pill.raycastTarget = true;
+                MakeClickable(pill, () =>
+                {
+                    _focus = 2;
+                    SetTier(index);
+                });
+                _tierPills.Add(pill);
 
-            MakeTextAt(_root.transform, "CharHint",
-                "UP/DOWN CHARACTER    LEFT/RIGHT WEAPON    TAB FOCUS    ENTER CONFIRM    ESC BACK", 17,
-                Palette.A(Color.white, 0.7f), TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f),
-                new Vector2(0, -512), new Vector2(1600, 26));
+                Text label = MakeText(pill.transform, "Label", "TIER " + (i + 1), 17, Color.white,
+                    TextAnchor.MiddleCenter, font);
+                Stretch((RectTransform)label.transform);
+                label.fontStyle = FontStyle.Bold;
+                _tierLabels.Add(label);
+            }
+
+            // Huge molten-gold primary CTA.
+            Image play = UiPrimitives.Button(_root.transform, "PlayButton", "PLAY", font,
+                new Vector2(524, 96), () => PlayClicked?.Invoke(), primary: true);
+            Place(play.rectTransform, Vector2.zero, Vector2.zero, new Vector2(36, 18), new Vector2(524, 96));
+
+            Text hint = MakeTextAt(_root.transform, "CharHint",
+                "UP/DOWN CHARACTER   TAB BIOME/TIER   LEFT/RIGHT CHANGE   ENTER PLAY", 14,
+                Palette.A(UiTheme.Text, 0.65f), TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(hint.rectTransform, Vector2.zero, Vector2.zero, new Vector2(40, 224), new Vector2(520, 16));
 
             EnsureRows(CharacterDatabase.All.Count);
             RenderSelectors();
@@ -137,10 +202,10 @@ namespace RiftSurvivors.UI
             while (_rows.Count < count)
             {
                 int i = _rows.Count;
-                Text row = MakeMenuRow(_rowsRoot, "Char" + i, "", 24, _font,
-                    new Vector2(0.5f, 0.5f), new Vector2(-690, 178 - i * 50), new Vector2(420, 44),
-                    "button_cyan", new Color(0.5f, 0.6f, 0.76f, 0.55f), Color.white,
-                    () => RowClicked?.Invoke(i), TextAnchor.MiddleLeft, 20f);
+                Text row = MakeMenuRow(_rowsRoot, "Char" + i, "", 19, _font,
+                    new Vector2(0, 1), new Vector2(262, -52 - i * 33), new Vector2(492, 30),
+                    "button_cyan", new Color(1f, 1f, 1f, 0.55f), UiTheme.Text,
+                    () => RowClicked?.Invoke(i), TextAnchor.MiddleLeft, 12f);
                 _rows.Add(row);
                 _rowRoots.Add((RectTransform)row.transform.parent);
             }
@@ -164,17 +229,18 @@ namespace RiftSurvivors.UI
                 _rows[i].text = c != null ? (i + 1) + ".  " + c.Name : "";
             }
 
-            Highlight(_rows, characterIndex);
             for (int i = 0; i < _rowRoots.Count; i++)
             {
                 var bg = _rowRoots[i].GetComponent<Image>();
                 if (bg == null) continue;
                 bool isSelected = i == characterIndex;
                 ApplyArt(bg, isSelected ? "button_gold" : "button_cyan",
-                    isSelected ? Color.white : new Color(0.5f, 0.6f, 0.76f, 0.55f));
+                    isSelected ? Color.white : new Color(1f, 1f, 1f, 0.55f));
+                _rows[i].color = isSelected ? UiTheme.Ink : UiTheme.Text;
+                _rows[i].fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
             }
 
-            _count.text = count + " OPERATIVES   //   " + _biomeIndex.ToString() + "-" + (_tierIndex + 1);
+            _count.text = count + " OPERATIVES   //   " + _biomeIndex + "-" + (_tierIndex + 1);
 
             WeaponDefinition weapon = weapons != null && weapons.Count > 0
                 ? weapons[Mathf.Clamp(weaponIndex, 0, weapons.Count - 1)]
@@ -190,22 +256,21 @@ namespace RiftSurvivors.UI
 
             CharacterDefinition selected = CharacterDatabase.All[Mathf.Clamp(characterIndex, 0, count - 1)];
             _characterName = selected.Name;
-            string tag = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Cyan) + ">";
-            string warm = "<color=#" + ColorUtility.ToHtmlStringRGB(Palette.Amber) + ">";
+            string tag = "<color=#" + ColorUtility.ToHtmlStringRGB(UiTheme.Cyan) + ">";
+            string warm = "<color=#" + ColorUtility.ToHtmlStringRGB(UiTheme.Accent) + ">";
             string end = "</color>";
             _details.text =
-                "<size=28><b>" + selected.Name.ToUpperInvariant() + "</b></size>\n" +
-                tag + "ABILITY" + end + "  " + selected.Ability + "\n\n" +
-                selected.Description + "\n\n" +
-                warm + "MAX HP" + end + "  " + (selected.HpBonus >= 0 ? "+" : "") + selected.HpBonus +
-                "     " + warm + "SPEED" + end + "  x" + selected.SpeedMult.ToString("0.00") + "\n" +
-                warm + "DAMAGE" + end + "  x" + selected.DamageMult.ToString("0.00") +
-                "     " + warm + "FIRE" + end + "  x" + selected.FireRateMult.ToString("0.00") + "\n" +
-                warm + "CRIT" + end + "  +" + Mathf.RoundToInt(selected.CritBonus * 100) + "%";
+                "<size=22><b>" + selected.Name.ToUpperInvariant() + "</b></size>   " + selected.Ability + "\n" +
+                warm + "HP" + end + " " + (selected.HpBonus >= 0 ? "+" : "") + selected.HpBonus +
+                "   " + warm + "SPD" + end + " x" + selected.SpeedMult.ToString("0.00") +
+                "   " + warm + "DMG" + end + " x" + selected.DamageMult.ToString("0.00") + "\n" +
+                warm + "FIRE" + end + " x" + selected.FireRateMult.ToString("0.00") +
+                "   " + warm + "CRIT" + end + " +" + Mathf.RoundToInt(selected.CritBonus * 100) + "%\n" +
+                tag + selected.Description + end;
 
             _weapon.text = weapon != null
-                ? "STARTING WEAPON:  < " + weapon.Name + " >"
-                : "STARTING WEAPON:  RANDOM";
+                ? "<  " + weapon.Name + "  >"
+                : "<  RANDOM  >";
             RenderSelectors();
         }
 
@@ -233,8 +298,8 @@ namespace RiftSurvivors.UI
             TierChanged?.Invoke(_tierIndex);
         }
 
-        // The keystone / summoner systems are retired. The slots stay as int members so the
-        // Hud facade's public loadout signatures keep working without any LoL type.
+        // The keystone / summoner systems are retired. The members stay so the Hud facade's
+        // public loadout signatures keep working without any LoL type.
         const int SummonerCount = 1;
         const int KeystoneCount = 1;
 
@@ -244,13 +309,11 @@ namespace RiftSurvivors.UI
             _keystoneIndex = Wrap(keystoneIndex, KeystoneCount);
             _summonerF = Wrap(summonerF, SummonerCount);
             _summonerV = Wrap(summonerV, SummonerCount);
-            RenderSelectors();
         }
 
         public void SetKeystone(int index)
         {
             _keystoneIndex = Wrap(index, KeystoneCount);
-            RenderSelectors();
             KeystoneChanged?.Invoke(_keystoneIndex);
             LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
         }
@@ -258,14 +321,12 @@ namespace RiftSurvivors.UI
         public void SetSummonerF(int index)
         {
             _summonerF = Wrap(index, SummonerCount);
-            RenderSelectors();
             LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
         }
 
         public void SetSummonerV(int index)
         {
             _summonerV = Wrap(index, SummonerCount);
-            RenderSelectors();
             LoadoutChanged?.Invoke(_keystoneIndex, _summonerF, _summonerV);
         }
 
@@ -277,14 +338,34 @@ namespace RiftSurvivors.UI
 
         void RenderSelectors()
         {
-            if (_biomeRow == null) return;
-            _biomeRow.text = (_focus == 1 ? "> " : "") + "BIOME    <  " + BiomeNames[_biomeIndex] + "  >";
-            _biomeRow.color = _focus == 1 ? Palette.Amber : Palette.A(Palette.Cyan, 0.9f);
-            _tierRow.text = (_focus == 2 ? "> " : "") + "TIER      <  " + TierNames[_tierIndex] + "  >";
-            _tierRow.color = _focus == 2 ? Palette.Amber : Palette.A(Palette.Violet, 0.9f);
+            if (_biomeChips.Count == 0) return;
+
+            for (int i = 0; i < _biomeChips.Count; i++)
+            {
+                bool active = i == _biomeIndex;
+                bool focused = active && _focus == 1;
+                Color accent = BiomeColors[i];
+                ApplyArt(_biomeChips[i], active ? "button_gold" : "panel_dark", Color.white);
+                _biomeChips[i].color = active ? Color.white : new Color(1f, 1f, 1f, 0.7f);
+                _biomeLabels[i].color = active ? UiTheme.Ink : Palette.A(accent, 0.95f);
+                _biomeLabels[i].fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+                _biomeLabels[i].text = (focused ? "> " : "") + BiomeShort[i];
+            }
+
+            for (int i = 0; i < _tierPills.Count; i++)
+            {
+                bool active = i == _tierIndex;
+                bool focused = active && _focus == 2;
+                ApplyArt(_tierPills[i], active ? "button_gold" : "panel_dark", Color.white);
+                _tierPills[i].color = active ? Color.white : new Color(1f, 1f, 1f, 0.7f);
+                _tierLabels[i].color = active ? UiTheme.Ink : UiTheme.TextDim;
+                _tierLabels[i].fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+                _tierLabels[i].text = (focused ? "> " : "") + "TIER " + (i + 1);
+            }
 
             if (_loadout != null)
-                _loadout.text = _characterName + "\n" + _weaponName + "\n" + BiomeNames[_biomeIndex] + "  //  " + TierNames[_tierIndex];
+                _loadout.text = _characterName + "  //  " + _weaponName + "  //  " +
+                    BiomeShort[_biomeIndex] + "  //  TIER " + (_tierIndex + 1);
         }
 
         /// <summary>Keyboard focus and left/right handling for the selectors; called from the Hud facade.</summary>

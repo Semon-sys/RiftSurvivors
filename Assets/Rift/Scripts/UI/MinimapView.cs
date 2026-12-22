@@ -21,9 +21,9 @@ namespace RiftSurvivors.UI
         const float UpdateInterval = 1f / 12f;
         static readonly Vector3 OverviewLight = new Vector3(-0.5f, 0.75f, -0.4f).normalized;
 
-        static readonly Color32 Background = new Color32(6, 10, 22, 235);
-        static readonly Color32 Contour = new Color32(30, 90, 120, 255);
-        static readonly Color32 Grid = new Color32(38, 48, 78, 255);
+        static readonly Color32 Background = new Color32(14, 10, 20, 238);
+        static readonly Color32 Contour = new Color32(86, 72, 110, 255);
+        static readonly Color32 Grid = new Color32(56, 46, 74, 255);
         static readonly Color32 Clear = new Color32(0, 0, 0, 0);
 
         RawImage _image;
@@ -74,7 +74,7 @@ namespace RiftSurvivors.UI
             _texture.SetPixels32(_pixels);
             _texture.Apply(false);
 
-            Text north = MakeHeading(frame, "Compass", "N", 16, Palette.A(Palette.Cyan, 0.9f),
+            Text north = MakeHeading(frame, "Compass", "N", 16, Palette.A(UiTheme.Accent, 0.95f),
                 TextAnchor.MiddleCenter, font);
             Anchor((RectTransform)north.transform, new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(24, 20));
 

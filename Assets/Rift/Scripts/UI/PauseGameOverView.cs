@@ -17,6 +17,11 @@ namespace RiftSurvivors.UI
         Text _goHint;
         Text _pauseHint;
 
+        /// <summary>Pause overlay root, for the screen stack.</summary>
+        public GameObject PauseRoot => _pause;
+        /// <summary>Game over overlay root, for the screen stack.</summary>
+        public GameObject GameOverRoot => _gameOver;
+
         public void Build(Transform parent, Font font)
         {
             BuildGameOver(parent, font);
@@ -33,20 +38,20 @@ namespace RiftSurvivors.UI
             Image ribbon = MakeSliced(_gameOver.transform, "GoRibbon", "banner", Color.white);
             Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(900, 150));
 
-            Text title = MakeHeadingAt(_gameOver.transform, "GoTitle", "YOU DIED", 84, Palette.Red,
+            Text title = MakeHeadingAt(_gameOver.transform, "GoTitle", "YOU DIED", 84, UiTheme.Danger,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 304), new Vector2(1400, 120));
-            AddGlow(title, Palette.Magenta);
+            AddGlow(title, UiTheme.Danger);
 
-            Image panel = MakeSliced(_gameOver.transform, "GoPanel", "panel_wood", Color.white);
+            Image panel = MakeSliced(_gameOver.transform, "GoPanel", "panel_dark", Color.white);
             Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1100, 380));
 
-            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 24, Color.white,
+            _goStats = MakeTextAt(_gameOver.transform, "GoStats", "", 24, UiTheme.Text,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1000, 320));
-            AddDepth(_goStats, new Color(0f, 0f, 0f, 0.8f), false);
+            AddDepth(_goStats, UiTheme.Ink, false);
 
             _goHint = MakeMenuRow(_gameOver.transform, "GoHint", "PRESS R TO REDEPLOY", 30, font,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(560, 64),
-                "button_gold", Color.white, Color.white, null);
+                "button_gold", Color.white, UiTheme.Ink, null);
         }
 
         void BuildPause(Transform parent, Font font)
@@ -55,7 +60,7 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_pause.transform);
             MakeBackdrop(_pause.transform, new Color(0.008f, 0.010f, 0.028f, 0.78f));
 
-            Image panel = MakeSliced(_pause.transform, "PausePanel", "panel_wood", Color.white);
+            Image panel = MakeSliced(_pause.transform, "PausePanel", "panel_dark", Color.white);
             Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(760, 420));
 
             Image ribbon = MakeSliced(_pause.transform, "PauseRibbon", "banner", Color.white);
@@ -63,15 +68,15 @@ namespace RiftSurvivors.UI
 
             Text title = MakeHeadingAt(_pause.transform, "PauseTitle", "PAUSED", 60, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 112), new Vector2(1200, 100));
-            AddGlow(title, Palette.Cyan);
+            AddGlow(title, UiTheme.Accent);
 
             _pauseHint = MakeMenuRow(_pause.transform, "PauseResume", "ESC   RESUME", 28, font,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(420, 58),
-                "button_cyan", Color.white, Color.white, null);
+                "button_gold", Color.white, UiTheme.Ink, null);
 
             MakeMenuRow(_pause.transform, "PauseQuit", "Q   QUIT TO MENU", 28, font,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -110), new Vector2(420, 58),
-                "button_cyan", new Color(0.7f, 0.5f, 0.55f, 0.9f), Color.white, null);
+                "button_danger", Color.white, Color.white, null);
         }
 
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,
@@ -127,9 +132,12 @@ namespace RiftSurvivors.UI
 
         public void Tick()
         {
+            // Hints sit on molten gold: pulse between ink and a dark bronze, never a light
+            // colour that would lose contrast.
             float blink = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f);
-            if (_goHint != null && _gameOver.activeSelf) _goHint.color = Palette.A(Palette.Cyan, blink);
-            if (_pauseHint != null && _pause.activeSelf) _pauseHint.color = Palette.A(Palette.Cyan, blink);
+            Color pulse = Color.Lerp(UiTheme.Ink, new Color(0.36f, 0.18f, 0f), blink);
+            if (_goHint != null && _gameOver.activeSelf) _goHint.color = pulse;
+            if (_pauseHint != null && _pause.activeSelf) _pauseHint.color = pulse;
         }
     }
 }

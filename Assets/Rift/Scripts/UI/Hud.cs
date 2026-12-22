@@ -27,6 +27,7 @@ namespace RiftSurvivors.UI
     {
         Font _font;
         RectTransform _hudRoot;
+        readonly UiScreenStack _modals = new UiScreenStack();
 
         MainMenuView _mainMenu;
         CharacterSelectView _characters;
@@ -65,6 +66,8 @@ namespace RiftSurvivors.UI
         public event System.Action BanishRequested;
         /// <summary>Skip requested from the level-up offer row (button or X).</summary>
         public event System.Action SkipRequested;
+        /// <summary>Raised when the big PLAY button on the character screen is clicked.</summary>
+        public event System.Action PlayRequested;
 
         /// <summary>Unlocks row index clicked with the mouse; map it with <see cref="UnlocksShopView.Catalog"/>.</summary>
         public event System.Action<int> UnlockRowClicked;
@@ -123,7 +126,7 @@ namespace RiftSurvivors.UI
             _minimap = new MinimapView();
             _minimap.Build(_hudRoot, _font);
             _announcer = new AnnouncerView(root, _font);
-            _forge = new ForgeShopView(root, _font);
+            _forge = new CraftingShopView(root, _font);
             _forge.SetVisible(false);
             _forge.RecipeClicked = index => ForgeRecipeClicked?.Invoke(index);
             _forge.CloseRequested = () => ForgeClosedRequested?.Invoke();
@@ -140,6 +143,7 @@ namespace RiftSurvivors.UI
             _characters.TierChanged = index => TierSelected?.Invoke(index);
             _characters.KeystoneChanged = index => KeystoneSelected?.Invoke(index);
             _characters.LoadoutChanged = (keystone, spellF, spellV) => LoadoutSelected?.Invoke(keystone, spellF, spellV);
+            _characters.PlayClicked = () => PlayRequested?.Invoke();
 
             _unlocks = new UnlocksShopView();
             _unlocks.Build(root, _font);
@@ -167,6 +171,14 @@ namespace RiftSurvivors.UI
 
             _pauseGameOver = new PauseGameOverView();
             _pauseGameOver.Build(root, _font);
+
+            // One authority for every modal: opening / closing goes through this stack so a
+            // quit-to-menu or stage change can never leave a stale modal or unlocked cursor.
+            _modals.Register("offers", _offers.Root);
+            _modals.Register("pause", _pauseGameOver.PauseRoot);
+            _modals.Register("gameover", _pauseGameOver.GameOverRoot);
+            _modals.Register("forge", _forge.Root);
+            _modals.Register("tab", _tabStats.Root, false);
         }
 
         // ------------------------------------------------------------ menus
@@ -190,6 +202,7 @@ namespace RiftSurvivors.UI
             _tabStats.SetVisible(false);
             _offers.Hide();
             _pauseGameOver.HideAll();
+            _modals.ResetAll();
         }
 
         public void SetMainSelection(int index) => _mainMenu.SetSelection(index);
@@ -229,6 +242,7 @@ namespace RiftSurvivors.UI
             _tabStats.SetVisible(false);
             _offers.Hide();
             _pauseGameOver.HideAll();
+            _modals.ResetAll();
         }
 
         public void SetKills(int kills) => _gameHud.SetKills(kills);
@@ -281,6 +295,9 @@ namespace RiftSurvivors.UI
         public void SetLoadout(List<WeaponInstance> weapons, List<TomeInstance> tomes) =>
             _gameHud.SetLoadout(weapons, tomes);
 
+        /// <summary>Contextual bottom-centre [E] prompt; empty hides it.</summary>
+        public void SetPrompt(string text) => _gameHud.SetPrompt(text);
+
         /// <summary>Feeds the top-right radar: player world position, camera yaw and world blips.</summary>
         public void UpdateMinimap(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips) =>
             _minimap.Update(player, yaw, blips);
@@ -288,11 +305,15 @@ namespace RiftSurvivors.UI
         /// <summary>Objective-count legend shown under the minimap; empty hides it.</summary>
         public void SetMinimapLegend(string text) => _minimap.SetLegend(text);
 
+        /// <summary>Switches the radar to the full-world overview while held (Tab).</summary>
+        public void SetMinimapOverview(bool on) => _minimap.SetOverview(on);
+
         /// <summary>Shows or hides the Tab stats overlay and refreshes its values.</summary>
         public void SetTabOverlay(bool visible, TabStatsData stats)
         {
             _tabStats.Refresh(stats);
             _tabStats.SetVisible(visible);
+            if (visible) _modals.Open("tab"); else _modals.Close("tab");
         }
 
         // ----------------------------------------------------------- offers
@@ -302,29 +323,49 @@ namespace RiftSurvivors.UI
         /// <see cref="OfferModalView.InputGrace"/> seconds so a held key cannot
         /// immediately choose a card.
         /// </summary>
-        public void ShowOffers(IReadOnlyList<Offer> offers, bool canReroll, bool canBanish) =>
+        public void ShowOffers(IReadOnlyList<Offer> offers, bool canReroll, bool canBanish)
+        {
             _offers.Show(offers, canReroll, canBanish);
+            _modals.Open("offers");
+        }
 
-        public void HideOffers() => _offers.Hide();
+        public void HideOffers()
+        {
+            _offers.Hide();
+            _modals.Close("offers");
+        }
 
         // ------------------------------------------------------- end states
 
         public void ShowGameOver(int kills, int best, int wave, float elapsed, int silverEarned,
-            List<QuestDefinition> quests, MetaProgression meta) =>
+            List<QuestDefinition> quests, MetaProgression meta)
+        {
             _pauseGameOver.ShowGameOver(kills, best, wave, elapsed, silverEarned, quests, meta);
+            _modals.Close("pause");
+            _modals.Open("gameover");
+        }
 
-        public void ShowPause() => _pauseGameOver.ShowPause();
+        public void ShowPause()
+        {
+            _pauseGameOver.ShowPause();
+            _modals.Open("pause");
+        }
 
-        public void HidePause() => _pauseGameOver.HidePause();
+        public void HidePause()
+        {
+            _pauseGameOver.HidePause();
+            _modals.Close("pause");
+        }
 
         // ------------------------------------------------------------- loop
 
         AnnouncerView _announcer;
-        ForgeShopView _forge;
+        CraftingShopView _forge;
 
         public void ShowForge(bool visible)
         {
             _forge?.SetVisible(visible);
+            if (visible) _modals.Open("forge"); else _modals.Close("forge");
         }
 
         public void RefreshForge(int gold, System.Collections.Generic.IReadOnlyCollection<string> ownedItemIds, int selected)
@@ -350,12 +391,14 @@ namespace RiftSurvivors.UI
 
         void Update()
         {
+            // Views are plain C# objects built lazily by Build(); guard so a Hud added to a
+            // GameObject but not yet built (tests, scene bootstrap order) never throws.
             _announcer?.Tick();
-            _mainMenu.Tick();
-            _characters.Tick();
-            _gameHud.Tick();
-            _offers.Tick();
-            _pauseGameOver.Tick();
+            _mainMenu?.Tick();
+            _characters?.Tick();
+            _gameHud?.Tick();
+            _offers?.Tick();
+            _pauseGameOver?.Tick();
         }
     }
 }

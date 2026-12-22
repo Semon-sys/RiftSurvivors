@@ -24,6 +24,9 @@ namespace RiftSurvivors.UI
         Text _banished;
         Text _footer;
 
+        /// <summary>Overlay root, for the screen stack.</summary>
+        public GameObject Root => _root;
+
         public void Build(Transform parent, Font font)
         {
             _root = MakeRect("TabStats", parent).gameObject;
@@ -32,9 +35,9 @@ namespace RiftSurvivors.UI
             Image panel = MakeSliced(_root.transform, "Panel", "panel_dark", Color.white);
             Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(60, 0), new Vector2(540, 780));
 
-            Text title = MakeHeadingAt(panel.transform, "Title", "RUN STATS", 34, Palette.Cyan,
+            Text title = MakeHeadingAt(panel.transform, "Title", "RUN STATS", 34, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 1), new Vector2(0, -44), new Vector2(460, 44));
-            AddGlow(title, Palette.Cyan);
+            AddGlow(title, UiTheme.Accent);
 
             for (int i = 0; i < Labels.Length; i++)
             {
@@ -48,14 +51,15 @@ namespace RiftSurvivors.UI
                 MakeIcon(zebra.transform, "Icon" + i, RowIcons[i], Palette.A(Palette.Cyan, 0.9f),
                     new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
 
-                Text label = MakeTextAt(zebra.transform, "Label" + i, Labels[i], 22, Palette.A(Color.white, 0.75f),
-                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(56, 0), new Vector2(280, 30));
+                Text label = MakeTextAt(zebra.transform, "Label" + i, Labels[i], 21, Palette.A(UiTheme.Text, 0.72f),
+                    TextAnchor.MiddleLeft, font, new Vector2(0, 0.5f), new Vector2(56, 0), new Vector2(200, 30));
                 label.rectTransform.pivot = new Vector2(0, 0.5f);
 
-                _values[i] = MakeTextAt(zebra.transform, "Value" + i, "-", 24, Color.white,
+                _values[i] = MakeTextAt(zebra.transform, "Value" + i, "-", UiTheme.Num, Color.white,
                     TextAnchor.MiddleRight, font, new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(220, 30));
                 _values[i].rectTransform.pivot = new Vector2(1, 0.5f);
                 _values[i].fontStyle = FontStyle.Bold;
+                AddDepth(_values[i], UiTheme.Ink, false);
             }
 
             Text banishedLabel = MakeTextAt(panel.transform, "BanishedLabel", "BANISHED", 22, Palette.A(Palette.Red, 0.85f),

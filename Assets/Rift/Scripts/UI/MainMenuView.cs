@@ -7,12 +7,17 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Main menu: a left-anchored arcade stack (title, six chunky entries, character line)
-    /// so the lit 3D warrior turntable keeps the centre and right of the screen unobstructed.
+    /// Main menu: a left-docked arcade stack (title ribbon, six chunky entries, character line)
+    /// inside the left 28-30% of the frame. The right 70% carries no dimmer and no panel, so the
+    /// lit 3D warrior turntable reads completely unobstructed. Top-right holds only the silver
+    /// and best-kills pills.
     /// </summary>
     public sealed class MainMenuView
     {
         public static readonly string[] Labels = { "PLAY", "CHARACTERS", "UNLOCKS", "QUESTS", "SETTINGS", "QUIT" };
+
+        /// <summary>Share of the screen owned by the dock; the other 70% stays clear.</summary>
+        public const float DockFraction = 0.292f;
 
         readonly List<Text> _options = new List<Text>();
         readonly List<Image> _optionBgs = new List<Image>();
@@ -32,60 +37,73 @@ namespace RiftSurvivors.UI
             _root = MakeRect("MenuRoot", parent).gameObject;
             Stretch((RectTransform)_root.transform);
 
-            // Left scrim only: the centre and right stay clear so the spinning warrior reads.
-            RectTransform scrim = MakePanel("MenuScrim", _root.transform, new Color(0.008f, 0.010f, 0.028f, 0.55f));
-            RectTransform scrimRt = scrim;
-            scrimRt.anchorMin = new Vector2(0f, 0f);
-            scrimRt.anchorMax = new Vector2(0.34f, 1f);
-            scrimRt.offsetMin = Vector2.zero;
-            scrimRt.offsetMax = Vector2.zero;
+            // Left dock only: 29.2% wide. Nothing is drawn over the warrior's side.
+            Image dock = MakeSliced(_root.transform, "MenuDock", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            RectTransform dockRt = dock.rectTransform;
+            dockRt.anchorMin = new Vector2(0f, 0f);
+            dockRt.anchorMax = new Vector2(DockFraction, 1f);
+            dockRt.offsetMin = Vector2.zero;
+            dockRt.offsetMax = Vector2.zero;
+
+            // Gold seam on the dock's right edge, the only thing at the 30% line.
+            Image seam = MakeSliced(_root.transform, "DockSeam", "panel_well", Color.white);
+            Place(seam.rectTransform, new Vector2(DockFraction, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0, 0), new Vector2(10, 1080));
 
             // Title block, top-left of the stack.
             Image ribbon = MakeSliced(_root.transform, "TitleRibbon", "banner", Color.white);
-            TopLeft(ribbon.rectTransform, 32, -26, 520, 110);
+            TopLeft(ribbon.rectTransform, 28, -24, 500, 108);
 
-            Text title = MakeHeadingAt(_root.transform, "Title", "RIFT SURVIVORS", 50, Color.white,
+            Text title = MakeHeadingAt(_root.transform, "Title", "RIFT SURVIVORS", 42, Color.white,
+                TextAnchor.MiddleCenter, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            TopLeft(title.rectTransform, 44, -42, 468, 58);
+            AddGlow(title, Palette.Amber);
+
+            Text sub = MakeHeadingAt(_root.transform, "Sub", "SUNLIT ARCADE DUNGEON", 19, Palette.Cyan,
                 TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            TopLeft(title.rectTransform, 56, -44, 480, 64);
-            AddGlow(title, Palette.Magenta);
+            TopLeft(sub.rectTransform, 46, -112, 460, 28);
 
-            Text sub = MakeHeadingAt(_root.transform, "Sub", "3D HORDE PROTOCOL", 22, Palette.Cyan,
-                TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            TopLeft(sub.rectTransform, 58, -112, 470, 30);
-
-            // Compact meta chips, top-right corner.
-            _best = MakeChip(_root.transform, "MenuBest", "icon_boss", Palette.Amber,
-                new Vector2(1, 1), new Vector2(-24, -24), new Vector2(330, 42), font);
-            _best.alignment = TextAnchor.MiddleLeft;
+            // Meta pills: silver then best kills, top-right, nothing else.
             _silver = MakeChip(_root.transform, "MenuSilver", "icon_silver", new Color(0.82f, 0.90f, 1f),
-                new Vector2(1, 1), new Vector2(-24, -74), new Vector2(330, 42), font);
-            foreach (Text chip in new[] { _best, _silver })
+                new Vector2(1, 1), new Vector2(-24, -24), new Vector2(300, 44), font);
+            _best = MakeChip(_root.transform, "MenuBest", "icon_boss", Palette.Amber,
+                new Vector2(1, 1), new Vector2(-24, -76), new Vector2(300, 44), font);
+            foreach (Text chip in new[] { _silver, _best })
             {
                 var chipRt = (RectTransform)chip.transform.parent;
                 chipRt.pivot = new Vector2(1, 1);
             }
 
+            float y = -172f;
             for (int i = 0; i < Labels.Length; i++)
             {
                 int index = i;
-                Text option = MakeMenuRow(_root.transform, "Main" + i, Labels[i], 30, font,
-                    new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(440, 58),
-                    "button_cyan", new Color(0.60f, 0.70f, 0.86f, 0.88f), Color.white,
+                bool primary = i == 0;
+                float height = primary ? 86f : 58f;
+                Text option = MakeMenuRow(_root.transform, "Main" + i, Labels[i], primary ? 32 : 28, font,
+                    new Vector2(0, 1), new Vector2(280, y), new Vector2(480, height),
+                    primary ? "button_gold" : "button_cyan",
+                    primary ? Color.white : new Color(1f, 1f, 1f, 0.92f),
+                    primary ? UiTheme.Ink : UiTheme.Text,
                     () => OptionClicked?.Invoke(index));
-                RectTransform row = (RectTransform)option.transform.parent;
-                Place(row, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 140 - i * 70), new Vector2(440, 58));
                 _options.Add(option);
                 _optionBgs.Add(option.transform.parent.GetComponent<Image>());
+
+                // MakeMenuRow centres the pivot; pin it top-left so y is the row's top edge.
+                RectTransform row = (RectTransform)option.transform.parent;
+                row.pivot = new Vector2(0f, 1f);
+                row.anchoredPosition = new Vector2(40f, y);
+                y -= height + 12f;
             }
 
-            _character = MakeTextAt(_root.transform, "MenuCharacter", "KNIGHT", 24, Palette.Magenta,
+            _character = MakeTextAt(_root.transform, "MenuCharacter", "KNIGHT", 24, Palette.Amber,
                 TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_character.rectTransform, Vector2.zero, Vector2.zero, new Vector2(44, 46), new Vector2(460, 30));
-            AddDepth(_character, new Color(0.05f, 0.01f, 0.04f, 0.9f));
+            Place(_character.rectTransform, Vector2.zero, Vector2.zero, new Vector2(44, 72), new Vector2(468, 30));
+            AddDepth(_character, UiTheme.Ink);
 
-            _hint = MakeTextAt(_root.transform, "MenuHint", "ENTER SELECT    ARROWS NAVIGATE    MOUSE CLICK", 16,
-                Palette.A(Palette.Cyan, 0.75f), TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_hint.rectTransform, Vector2.zero, Vector2.zero, new Vector2(44, 16), new Vector2(520, 24));
+            _hint = MakeTextAt(_root.transform, "MenuHint", "ENTER SELECT    ARROWS NAVIGATE    MOUSE CLICK", 15,
+                Palette.A(Palette.Cyan, 0.8f), TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(_hint.rectTransform, Vector2.zero, Vector2.zero, new Vector2(44, 34), new Vector2(520, 24));
 
             SetSelection(0);
         }
@@ -101,13 +119,21 @@ namespace RiftSurvivors.UI
 
         public void SetSelection(int index)
         {
-            Highlight(_options, index);
-            for (int i = 0; i < _optionBgs.Count; i++)
+            for (int i = 0; i < _options.Count; i++)
             {
                 bool selected = i == index;
-                ApplyArt(_optionBgs[i], selected ? "button_gold" : "button_cyan",
-                    selected ? Color.white : new Color(0.60f, 0.70f, 0.86f, 0.88f));
-                _options[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
+                bool primary = i == 0;
+
+                _options[i].fontStyle = selected || primary ? FontStyle.Bold : FontStyle.Normal;
+                _options[i].color = primary ? UiTheme.Ink
+                    : selected ? UiTheme.Accent
+                    : UiTheme.Text;
+
+                ApplyArt(_optionBgs[i],
+                    primary ? (selected ? "button_gold_hover" : "button_gold")
+                    : selected ? "button_cyan_hover"
+                    : "button_cyan",
+                    Color.white);
             }
         }
 

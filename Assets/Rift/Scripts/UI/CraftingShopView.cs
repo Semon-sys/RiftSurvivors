@@ -14,7 +14,7 @@ namespace RiftSurvivors.UI
     /// its components, the gold cost and whether it can be crafted right now.
     /// Plain C# view - it only builds uGUI under an existing root (no Canvas / EventSystem).
     /// </summary>
-    public sealed class ForgeShopView
+    public sealed class CraftingShopView
     {
         readonly List<Text> _rows = new List<Text>();
         readonly List<RectTransform> _rowRoots = new List<RectTransform>();
@@ -30,11 +30,14 @@ namespace RiftSurvivors.UI
         /// <summary>Raised when the bottom close hint is clicked.</summary>
         public System.Action CloseRequested;
 
-        public ForgeShopView()
+        /// <summary>The shop root, for the screen stack.</summary>
+        public GameObject Root => _root;
+
+        public CraftingShopView()
         {
         }
 
-        public ForgeShopView(Transform parent, Font font)
+        public CraftingShopView(Transform parent, Font font)
         {
             Build(parent, font);
         }
@@ -47,9 +50,9 @@ namespace RiftSurvivors.UI
             Stretch((RectTransform)_root.transform);
             var background = _root.AddComponent<Image>();
             background.sprite = Square();
-            background.color = Palette.A(Palette.Bg, 0.92f);
+            background.color = new Color(0.043f, 0.035f, 0.055f, 0.92f);
 
-            Image panel = MakeSliced(_root.transform, "ForgePanel", "panel_wood", Color.white);
+            Image panel = MakeSliced(_root.transform, "ForgePanel", "panel_dark", Color.white);
             Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -45), new Vector2(1020, 580));
 
             Image ribbon = MakeSliced(_root.transform, "ForgeRibbon", "banner", Color.white);
@@ -57,7 +60,7 @@ namespace RiftSurvivors.UI
 
             Text title = MakeHeadingAt(_root.transform, "ForgeTitle", "CRAFTING", 54, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 336), new Vector2(1200, 80));
-            AddGlow(title, Palette.Cyan);
+            AddGlow(title, UiTheme.Accent);
 
             Image goldChip = MakeSliced(_root.transform, "ForgeGoldChip", "panel_dark", Color.white);
             Anchor(goldChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 258), new Vector2(300, 42));
@@ -135,7 +138,7 @@ namespace RiftSurvivors.UI
 
                 bool isSelected = i == selected;
                 _rows[i].fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
-                if (isSelected) _rows[i].color = Palette.Cyan;
+                if (isSelected) _rows[i].color = UiTheme.Accent;
                 else if (craftable) _rows[i].color = Palette.A(Palette.Lime, 0.95f);
                 else if (gold < recipe.GoldCost) _rows[i].color = Palette.A(Palette.Red, 0.5f);
                 else _rows[i].color = Palette.A(Color.white, 0.45f);

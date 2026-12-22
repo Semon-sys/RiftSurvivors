@@ -56,10 +56,9 @@ namespace RiftSurvivors.UI
             switch (extraIndex)
             {
                 case 0: return Sensitivity.ToString("0.00");
-                case 1: return CameraDistance.ToString("0.0") + "m";
-                case 2: return DamageNumbers ? "ON" : "OFF";
-                case 3: return Speedometer ? "ON" : "OFF";
-                case 4: return TelegraphNames[Mathf.Clamp(TelegraphColorIndex, 0, TelegraphNames.Length - 1)];
+                case 1: return DamageNumbers ? "ON" : "OFF";
+                case 2: return Speedometer ? "ON" : "OFF";
+                case 3: return TelegraphNames[Mathf.Clamp(TelegraphColorIndex, 0, TelegraphNames.Length - 1)];
                 default: return "-";
             }
         }
@@ -73,15 +72,12 @@ namespace RiftSurvivors.UI
                     Sensitivity = Mathf.Clamp(Sensitivity + delta * 0.02f, 0.02f, 0.60f);
                     return true;
                 case 1:
-                    CameraDistance = Mathf.Clamp(CameraDistance + delta, 4f, 20f);
-                    return true;
-                case 2:
                     DamageNumbers = !DamageNumbers;
                     return true;
-                case 3:
+                case 2:
                     Speedometer = !Speedometer;
                     return true;
-                case 4:
+                case 3:
                     TelegraphColorIndex = (TelegraphColorIndex + delta + TelegraphColors.Length) % TelegraphColors.Length;
                     return true;
                 default:
@@ -100,7 +96,7 @@ namespace RiftSurvivors.UI
     {
         public static readonly string[] ExtraLabels =
         {
-            "MOUSE SENSITIVITY", "CAMERA DISTANCE", "DAMAGE NUMBERS", "DEBUG SPEEDOMETER", "TELEGRAPH COLOR"
+            "MOUSE SENSITIVITY", "DAMAGE NUMBERS", "DEBUG SPEEDOMETER", "TELEGRAPH COLOR"
         };
 
         readonly List<Text> _rows = new List<Text>();
@@ -109,6 +105,14 @@ namespace RiftSurvivors.UI
         Transform _rowsRoot;
         Font _font;
         int _selected;
+        int _lastPixelScale = -1;
+
+        /// <summary>
+        /// Row 3 of the base list is a dormant Pixel Scale entry. The game renders natively,
+        /// so the UI shows camera distance there instead; keyboard deltas that the director
+        /// still sends to the dormant entry are translated onto the camera distance.
+        /// </summary>
+        public const int CameraRow = 3;
 
         /// <summary>Raised with the row index for the base GameSettings rows.</summary>
         public System.Action<int> RowClicked;
@@ -127,7 +131,7 @@ namespace RiftSurvivors.UI
 
             Text title = MakeHeadingAt(_root.transform, "SetTitle", "SETTINGS", 46, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
-            AddGlow(title, Palette.Violet);
+            AddGlow(title, UiTheme.Accent);
 
             Image panel = MakeSliced(_root.transform, "SettingsPanel", "panel_dark", Color.white);
             Anchor(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(1080, 680));
@@ -166,6 +170,16 @@ namespace RiftSurvivors.UI
 
         void OnRowClicked(int index)
         {
+            if (index == CameraRow)
+            {
+                // The visible row is camera distance, not the dormant pixel scale.
+                UiSettings.CameraDistance = Mathf.Clamp(UiSettings.CameraDistance + 1f, 6f, 18f);
+                GameSettings.Save();
+                _selected = index;
+                Render();
+                return;
+            }
+
             if (index < GameSettings.Labels.Length)
             {
                 _selected = index;
@@ -184,6 +198,16 @@ namespace RiftSurvivors.UI
 
         public void Refresh(int selected)
         {
+            int pixel = GameSettings.PixelScale;
+            if (_lastPixelScale >= 0 && pixel != _lastPixelScale && selected == CameraRow)
+            {
+                int delta = Mathf.Clamp(pixel - _lastPixelScale, -1, 1);
+                UiSettings.CameraDistance = Mathf.Clamp(UiSettings.CameraDistance + delta, 6f, 18f);
+                GameSettings.PixelScale = _lastPixelScale;
+                GameSettings.Save();
+            }
+            _lastPixelScale = GameSettings.PixelScale;
+
             _selected = selected;
             Render();
         }
@@ -194,16 +218,22 @@ namespace RiftSurvivors.UI
             {
                 bool selected = i == _selected;
                 bool isBase = i < GameSettings.Labels.Length;
+                bool cameraRow = isBase && i == CameraRow;
 
-                _rows[i].text = isBase
-                    ? GameSettings.Labels[i]
-                    : ExtraLabels[i - GameSettings.Labels.Length];
-                _values[i].text = isBase
-                    ? GameSettings.ValueLabel(i)
-                    : UiSettings.ValueLabel(i - GameSettings.Labels.Length);
+                _rows[i].text = cameraRow
+                    ? "CAMERA DISTANCE"
+                    : isBase
+                        ? GameSettings.Labels[i]
+                        : ExtraLabels[i - GameSettings.Labels.Length];
+                _values[i].text = cameraRow
+                    ? UiSettings.CameraDistance.ToString("0.0") + "m"
+                    : isBase
+                        ? GameSettings.ValueLabel(i)
+                        : UiSettings.ValueLabel(i - GameSettings.Labels.Length);
 
-                _rows[i].color = selected ? Palette.Amber : Color.white;
-                _values[i].color = selected ? Palette.Amber : Palette.A(Palette.Cyan, 0.85f);
+                // Selected rows sit on molten gold, so their copy flips to ink for contrast.
+                _rows[i].color = selected ? UiTheme.Ink : UiTheme.Text;
+                _values[i].color = selected ? UiTheme.Ink : Palette.A(UiTheme.Cyan, 0.9f);
                 _rows[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
 
                 var bg = _rows[i].transform.parent.GetComponent<Image>();

@@ -11,9 +11,10 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// In-run HUD, arcade-corner layout: loadout slots top-left, stage clock and boss bar
-    /// top-centre, kills and minimap top-right, and the vitals cluster (HP, XP, currency,
-    /// chest, speed) bottom-left. The centre of the screen stays empty for the action.
+    /// In-run HUD, arcade-corner layout: 44px loadout slots top-left, the big stage clock and
+    /// boss bar top-centre, kills + square minimap top-right, and the vitals cluster (HP, XP,
+    /// currency, chest, speedometer) bottom-left. The centre 70% of the screen stays empty for
+    /// the action; the only bottom-centre element is a contextual [E] prompt.
     /// </summary>
     public sealed class GameplayHudView
     {
@@ -21,16 +22,16 @@ namespace RiftSurvivors.UI
         {
             public GameObject Root;
             public Text Level;
+            public Image Icon;
         }
 
-        const int HpSegments = 12;
-        const float SlotSize = 46f;
-        const float SlotGap = 6f;
+        const float SlotSize = 44f;
+        const float SlotGap = 5f;
 
-        readonly List<Image> _hpSegments = new List<Image>();
         readonly List<Text> _powerupRows = new List<Text>();
         readonly List<LoadoutSlot> _weaponSlots = new List<LoadoutSlot>();
         readonly List<LoadoutSlot> _tomeSlots = new List<LoadoutSlot>();
+        readonly Image[] _speedPips = new Image[3];
 
         Transform _hudRoot;
         Font _font;
@@ -46,8 +47,8 @@ namespace RiftSurvivors.UI
         Text _level;
         Text _weapons;
         Text _tomes;
-        Text _currency;
-        Text _silver;
+        Text _currencyGold;
+        Text _currencySilver;
         Text _chest;
         Text _speed;
         Text _boost;
@@ -55,8 +56,20 @@ namespace RiftSurvivors.UI
         Text _buffs;
         Text _stealth;
         Text _defense;
+        Image _hpFill;
         Image _xpFill;
+        GameObject _promptRoot;
+        Text _promptText;
         bool _overtime;
+        float _remaining = StageSecondsDefault;
+
+        const float StageSecondsDefault = 600f;
+
+        // Dirty gates: repeated per-frame values skip text rebuilds and allocations.
+        DirtyInt _killsDirty, _bestDirty, _waveDirty, _elapsedDirty, _timerDirty;
+        DirtyInt _hpDirty, _maxHpDirty, _levelDirty, _goldDirty, _silverDirty, _chestDirty;
+        DirtyFloat _xpDirty, _speedDirty;
+        int _speedTier = -1;
 
         public void Build(Transform hudRoot, Font font)
         {
@@ -67,20 +80,7 @@ namespace RiftSurvivors.UI
             BuildTopRight(hudRoot, font);
             BuildStageHeader(hudRoot, font);
             BuildVitals(hudRoot, font);
-
-            // Debug speedometer, bottom-left above the vitals cluster.
-            _speed = MakeTextAt(hudRoot, "Speedometer", "SPD: 0.0 u/s", 20, Palette.Lime,
-                TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_speed.rectTransform, Vector2.zero, Vector2.zero, new Vector2(52, 202), new Vector2(300, 24));
-            _speed.gameObject.SetActive(GameSettings.Speedometer);
-
-            _boost = MakeTextAt(hudRoot, "Boost", "", 18, Palette.Amber, TextAnchor.MiddleLeft,
-                font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_boost.rectTransform, Vector2.zero, Vector2.zero, new Vector2(330, 202), new Vector2(160, 24));
-            _boost.gameObject.SetActive(GameSettings.Speedometer);
-
-            MakeIcon(hudRoot.transform, "SpeedIcon", "icon_speed", Palette.Lime,
-                new Vector2(0, 0), new Vector2(32, 214), new Vector2(26, 26));
+            BuildPrompt(hudRoot, font);
         }
 
         // ------------------------------------------------------------- build
@@ -97,62 +97,64 @@ namespace RiftSurvivors.UI
             _tomes.gameObject.SetActive(false);
 
             // Status rows under the loadout; each hides itself while empty.
-            _buffs = StatusRow(hudRoot, "Buffs", -122, Palette.Amber);
-            _stealth = StatusRow(hudRoot, "Stealth", -146, Palette.Cyan);
-            _defense = StatusRow(hudRoot, "Defense", -170, Palette.Lime);
+            _buffs = StatusRow(hudRoot, "Buffs", -116, Palette.Amber);
+            _stealth = StatusRow(hudRoot, "Stealth", -138, Palette.Cyan);
+            _defense = StatusRow(hudRoot, "Defense", -160, Palette.Lime);
 
-            _wave = MakeTextAt(hudRoot, "Wave", "WAVE 1", 20, Palette.Magenta, TextAnchor.UpperLeft,
+            _wave = MakeTextAt(hudRoot, "Wave", "WAVE 1", 18, Palette.Magenta, TextAnchor.UpperLeft,
                 font, Vector2.zero, Vector2.zero, Vector2.zero);
-            TopLeft(_wave.rectTransform, 20, -196, 240, 24);
+            TopLeft(_wave.rectTransform, 20, -184, 240, 22);
             _wave.fontStyle = FontStyle.Bold;
+            AddDepth(_wave, UiTheme.Ink, false);
 
-            _elapsed = MakeTextAt(hudRoot, "Elapsed", "00:00", 18, Palette.A(Palette.Magenta, 0.8f),
+            _elapsed = MakeTextAt(hudRoot, "Elapsed", "00:00", 16, Palette.A(Palette.Magenta, 0.85f),
                 TextAnchor.UpperLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            TopLeft(_elapsed.rectTransform, 20, -220, 160, 22);
+            TopLeft(_elapsed.rectTransform, 20, -206, 160, 20);
         }
 
         Text StatusRow(Transform parent, string name, float y, Color color)
         {
-            Text row = MakeTextAt(parent, name, "", 15, Palette.A(color, 0.95f), TextAnchor.UpperLeft,
+            Text row = MakeTextAt(parent, name, "", 14, Palette.A(color, 0.95f), TextAnchor.UpperLeft,
                 _font, Vector2.zero, Vector2.zero, Vector2.zero);
-            TopLeft(row.rectTransform, 20, y, 360, 20);
+            TopLeft(row.rectTransform, 20, y, 360, 18);
             row.gameObject.SetActive(false);
             return row;
         }
 
         void BuildTopRight(Transform hudRoot, Font font)
         {
-            Image killChip = MakeSliced(hudRoot, "KillChip", "panel_dark", new Color(1f, 1f, 1f, 0.85f));
-            Place(killChip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -20), new Vector2(190, 52));
+            // Kill counter sits directly above the minimap.
+            Image killChip = MakeSliced(hudRoot, "KillChip", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(killChip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -16), new Vector2(220, 50));
 
             _kills = MakeTextAt(killChip.transform, "Kills", "KILLS 000", 26, Color.white, TextAnchor.MiddleLeft,
                 font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_kills.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(170, 30));
+            Place(_kills.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 4), new Vector2(200, 28));
             _kills.fontStyle = FontStyle.Bold;
-            AddDepth(_kills, new Color(0f, 0f, 0f, 0.85f), false);
+            AddDepth(_kills, UiTheme.Ink, false);
 
-            _best = MakeTextAt(killChip.transform, "Best", "BEST 000", 14, Palette.A(Palette.Cyan, 0.75f),
+            _best = MakeTextAt(killChip.transform, "Best", "BEST 000", 13, Palette.A(Palette.Cyan, 0.85f),
                 TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_best.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(16, 6), new Vector2(160, 18));
+            Place(_best.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(16, 4), new Vector2(180, 16));
         }
 
         void BuildStageHeader(Transform hudRoot, Font font)
         {
-            Image ribbon = MakeSliced(hudRoot, "StageRibbon", "banner", Color.white);
-            Place(ribbon.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(460, 92));
-
-            _stageTimer = MakeTextAt(hudRoot, "StageTimer", "10:00", 50, Color.white, TextAnchor.UpperCenter,
+            // Big clock: no slab, just bold outlined type over the world.
+            _stageTimer = MakeTextAt(hudRoot, "StageTimer", "10:00", 72, Color.white, TextAnchor.UpperCenter,
                 font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_stageTimer.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12), new Vector2(800, 60));
+            Place(_stageTimer.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -6), new Vector2(680, 80));
             _stageTimer.fontStyle = FontStyle.Bold;
-            AddDepth(_stageTimer, new Color(0.02f, 0.01f, 0.05f, 0.9f));
+            AddDepth(_stageTimer, UiTheme.Ink);
 
-            Image infoPill = MakeSliced(hudRoot, "StageInfoPill", "panel_dark", new Color(1f, 1f, 1f, 0.72f));
-            Place(infoPill.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -102), new Vector2(700, 28));
+            Image infoPill = MakeSliced(hudRoot, "StageInfoPill", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(infoPill.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(660, 30));
 
-            _stageInfo = MakeTextAt(hudRoot, "StageInfo", "", 16, Palette.A(Palette.Cyan, 0.95f),
+            _stageInfo = MakeTextAt(hudRoot, "StageInfo", "", 17, Palette.A(Palette.Cyan, 0.98f),
                 TextAnchor.MiddleCenter, font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_stageInfo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -102), new Vector2(680, 26));
+            Place(_stageInfo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(640, 28));
+            _stageInfo.fontStyle = FontStyle.Bold;
+            AddDepth(_stageInfo, UiTheme.Ink, false);
 
             BuildBossBar(hudRoot, font);
         }
@@ -160,91 +162,137 @@ namespace RiftSurvivors.UI
         void BuildBossBar(Transform hudRoot, Font font)
         {
             RectTransform root = MakeRect("BossBar", hudRoot);
-            Place(root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -136), new Vector2(760, 40));
+            Place(root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -126), new Vector2(760, 38));
             _bossRoot = root.gameObject;
 
             var bg = root.gameObject.AddComponent<Image>();
             ApplyArt(bg, "panel_dark", new Color(1f, 1f, 1f, 0.88f));
             bg.raycastTarget = false;
 
-            MakeIcon(root, "BossIcon", "icon_boss", Palette.Red, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(28, 28));
+            MakeIcon(root, "BossIcon", "icon_boss", Palette.Red, new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(26, 26));
 
-            _bossFill = MakeArtBar(root, "Fill", "bar_boss", new Vector2(0.5f, 0.5f), new Vector2(14, 0),
-                new Vector2(690, 24), new Color(0f, 0f, 0f, 0.6f));
+            _bossFill = MakeArtBar(root, "Fill", "bar_boss", new Vector2(0.5f, 0.5f), new Vector2(12, 0),
+                new Vector2(690, 22), new Color(0f, 0f, 0f, 0.65f));
 
-            _bossLabel = MakeTextAt(root, "Label", "", 16, Color.white, TextAnchor.MiddleCenter,
-                font, new Vector2(0.5f, 0.5f), new Vector2(14, 0), new Vector2(660, 24));
+            _bossLabel = MakeTextAt(root, "Label", "", 15, Color.white, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(12, 0), new Vector2(660, 22));
             _bossLabel.fontStyle = FontStyle.Bold;
-            AddDepth(_bossLabel, new Color(0f, 0f, 0f, 0.9f), false);
+            AddDepth(_bossLabel, UiTheme.Ink, false);
 
             _bossRoot.SetActive(false);
         }
 
         void BuildVitals(Transform hudRoot, Font font)
         {
-            // HP frame with segmented cells.
-            Image hpFrame = MakeSliced(hudRoot, "HpFrame", "panel_dark", new Color(1f, 1f, 1f, 0.88f));
-            Place(hpFrame.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 18), new Vector2(470, 46));
+            // ------------------------------------------------------ HP bar
+            Image hpFrame = MakeSliced(hudRoot, "HpFrame", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(hpFrame.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 16), new Vector2(470, 42));
 
             MakeIcon(hpFrame.transform, "Heart", "icon_heart", Palette.Red,
-                new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(28, 28));
+                new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(26, 26));
 
-            for (int i = 0; i < HpSegments; i++)
-            {
-                RectTransform cell = MakeRect("Hp" + i, hpFrame.transform);
-                Place(cell, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(50 + i * 33, 0), new Vector2(30, 20));
-                var image = cell.gameObject.AddComponent<Image>();
-                image.sprite = UiArt.Load("bar_hp");
-                image.color = new Color(0.22f, 0.09f, 0.11f, 0.9f);
-                image.raycastTarget = false;
-                _hpSegments.Add(image);
-            }
+            Image hpWell = MakeSliced(hpFrame.transform, "Well", "panel_well", Color.white);
+            Place(hpWell.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(44, 0), new Vector2(310, 26));
 
-            _hpText = MakeTextAt(hpFrame.transform, "HpText", "", 15, Color.white, TextAnchor.MiddleRight,
-                font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Place(_hpText.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-10, 0), new Vector2(110, 20));
+            _hpFill = MakeArtBar(hpWell.transform, "HpFill", "bar_hp", new Vector2(0.5f, 0.5f), Vector2.zero,
+                new Vector2(306, 22), new Color(0.10f, 0.02f, 0.04f, 0.9f));
+
+            _hpText = MakeTextAt(hpFrame.transform, "HpText", "", 17, Color.white, TextAnchor.MiddleRight,
+                font, new Vector2(1, 0.5f), new Vector2(-12, 0), new Vector2(120, 24));
             _hpText.fontStyle = FontStyle.Bold;
-            AddDepth(_hpText, new Color(0f, 0f, 0f, 0.9f), false);
+            AddDepth(_hpText, UiTheme.Ink, false);
 
-            // XP bar + level badge.
-            Image levelChip = MakeSliced(hudRoot, "LevelChip", "panel_dark", new Color(1f, 1f, 1f, 0.9f));
-            Place(levelChip.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 74), new Vector2(96, 28));
-            _level = MakeTextAt(levelChip.transform, "Level", "LV 1", 18, Palette.Cyan, TextAnchor.MiddleCenter,
-                font, Vector2.zero, Vector2.zero, Vector2.zero);
-            Stretch(_level.rectTransform);
+            // ------------------------------------------- XP bar + LV shield
+            Image shield = MakeSliced(hudRoot, "LevelShield", "panel_slot", Color.white);
+            Place(shield.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 64), new Vector2(64, 36));
+            MakeIcon(shield.transform, "ShieldIcon", "icon_shield", Palette.Cyan,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(38, 38));
+            _level = MakeTextAt(shield.transform, "Level", "LV 1", 15, UiTheme.Accent, TextAnchor.MiddleCenter,
+                font, new Vector2(0.5f, 0.5f), new Vector2(0, -1), new Vector2(60, 20));
             _level.fontStyle = FontStyle.Bold;
+            AddDepth(_level, UiTheme.Ink, false);
 
-            _xpFill = MakeArtBar(hudRoot, "XpBar", "bar_xp", Vector2.zero, new Vector2(122, 74),
-                new Vector2(366, 28), new Color(0.02f, 0.03f, 0.06f, 0.9f));
+            Image xpWell = MakeSliced(hudRoot, "XpWell", "panel_well", Color.white);
+            Place(xpWell.rectTransform, Vector2.zero, Vector2.zero, new Vector2(84, 64), new Vector2(410, 34));
+            _xpFill = MakeArtBar(xpWell.transform, "XpBar", "bar_xp", new Vector2(0.5f, 0.5f), Vector2.zero,
+                new Vector2(400, 26), new Color(0.01f, 0.05f, 0.08f, 0.9f));
             _xpFill.fillAmount = 0f;
 
-            // Gold / silver counters.
-            Image currencyChip = MakeSliced(hudRoot, "CurrencyChip", "panel_dark", new Color(1f, 1f, 1f, 0.88f));
-            Place(currencyChip.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 112), new Vector2(470, 38));
-            MakeIcon(currencyChip.transform, "GoldIcon", "icon_gold", Color.white,
-                new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(28, 28));
-            _currency = MakeText(currencyChip.transform, "Currency", "", 20, Color.white, TextAnchor.MiddleLeft, font);
-            Place((RectTransform)_currency.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(44, 0), new Vector2(140, 28));
-            _currency.fontStyle = FontStyle.Bold;
+            // ------------------------------- gold / silver / next chest strip
+            Image currencyStrip = MakeSliced(hudRoot, "CurrencyStrip", "panel_dark", new Color(1f, 1f, 1f, 0.82f));
+            Place(currencyStrip.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 104), new Vector2(470, 34));
 
-            MakeIcon(currencyChip.transform, "SilverIcon", "icon_silver", Color.white,
-                new Vector2(0, 0.5f), new Vector2(220, 0), new Vector2(28, 28));
-            _silver = MakeText(currencyChip.transform, "Silver", "", 20, new Color(0.84f, 0.9f, 1f),
-                TextAnchor.MiddleLeft, font);
-            Place((RectTransform)_silver.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(240, 0), new Vector2(180, 28));
-            _silver.fontStyle = FontStyle.Bold;
+            MakeIcon(currencyStrip.transform, "GoldIcon", "icon_gold", Color.white,
+                new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(24, 24));
+            _currencyGold = MakeText(currencyStrip.transform, "Currency", "", 20, UiTheme.Accent, TextAnchor.MiddleLeft, font);
+            Place((RectTransform)_currencyGold.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 0), new Vector2(120, 28));
+            _currencyGold.fontStyle = FontStyle.Bold;
+            AddDepth(_currencyGold, UiTheme.Ink, false);
 
-            // Next chest cost.
-            Image chestChip = MakeSliced(hudRoot, "ChestChip", "panel_dark", new Color(1f, 1f, 1f, 0.72f));
-            Place(chestChip.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 158), new Vector2(470, 32));
-            MakeIcon(chestChip.transform, "ChestIcon", "icon_chest", Palette.Amber,
-                new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(26, 26));
-            _chest = MakeText(chestChip.transform, "ChestCost", "", 16, Palette.A(Palette.Amber, 0.9f),
+            MakeIcon(currencyStrip.transform, "SilverIcon", "icon_silver", Color.white,
+                new Vector2(0, 0.5f), new Vector2(180, 0), new Vector2(24, 24));
+            _currencySilver = MakeText(currencyStrip.transform, "Silver", "", 20, new Color(0.84f, 0.9f, 1f),
                 TextAnchor.MiddleLeft, font);
-            RectTransform chestRt = (RectTransform)_chest.transform;
-            Stretch(chestRt);
-            chestRt.offsetMin = new Vector2(42, 0);
-            chestRt.offsetMax = new Vector2(-10, 0);
+            Place((RectTransform)_currencySilver.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(198, 0), new Vector2(110, 28));
+            _currencySilver.fontStyle = FontStyle.Bold;
+            AddDepth(_currencySilver, UiTheme.Ink, false);
+
+            MakeIcon(currencyStrip.transform, "ChestIcon", "icon_chest", Palette.Amber,
+                new Vector2(0, 0.5f), new Vector2(320, 0), new Vector2(24, 24));
+            _chest = MakeText(currencyStrip.transform, "ChestCost", "", 16, Palette.A(Palette.Amber, 0.95f),
+                TextAnchor.MiddleLeft, font);
+            Place((RectTransform)_chest.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(338, 0), new Vector2(126, 24));
+
+            // ------------------------------------- 3-tier speedometer
+            MakeIcon(hudRoot.transform, "SpeedIcon", "icon_speed", UiTheme.SpeedBase,
+                new Vector2(0, 0), new Vector2(82, 150), new Vector2(24, 24));
+
+            _speed = MakeTextAt(hudRoot, "Speedometer", "SPD 0.0", 22, UiTheme.SpeedBase,
+                TextAnchor.MiddleLeft, font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(_speed.rectTransform, Vector2.zero, Vector2.zero, new Vector2(52, 146), new Vector2(180, 28));
+            _speed.fontStyle = FontStyle.Bold;
+            AddDepth(_speed, UiTheme.Ink, false);
+
+            _boost = MakeTextAt(hudRoot, "Boost", "x1.00", 20, UiTheme.SpeedFast, TextAnchor.MiddleLeft,
+                font, Vector2.zero, Vector2.zero, Vector2.zero);
+            Place(_boost.rectTransform, Vector2.zero, Vector2.zero, new Vector2(222, 148), new Vector2(140, 24));
+            _boost.fontStyle = FontStyle.Bold;
+            AddDepth(_boost, UiTheme.Ink, false);
+
+            for (int i = 0; i < 3; i++)
+            {
+                Image pip = MakeRect("SpeedTier" + i, hudRoot).gameObject.AddComponent<Image>();
+                Place(pip.rectTransform, Vector2.zero, Vector2.zero, new Vector2(344 + i * 28, 152), new Vector2(22, 14));
+                pip.sprite = Square();
+                pip.raycastTarget = false;
+                _speedPips[i] = pip;
+            }
+
+            _speed.gameObject.SetActive(GameSettings.Speedometer);
+            _boost.gameObject.SetActive(GameSettings.Speedometer);
+        }
+
+        void BuildPrompt(Transform hudRoot, Font font)
+        {
+            RectTransform root = MakeRect("InteractPrompt", hudRoot);
+            Place(root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 54), new Vector2(360, 44));
+            _promptRoot = root.gameObject;
+
+            Image bg = root.gameObject.AddComponent<Image>();
+            ApplyArt(bg, "panel_dark", new Color(1f, 1f, 1f, 0.88f));
+            bg.raycastTarget = false;
+
+            UiPrimitives.Keycap(root, "E", font);
+            RectTransform keycap = (RectTransform)root.Find("Keycap");
+            Place(keycap, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(30, 30));
+
+            _promptText = MakeText(root, "Label", "", 18, UiTheme.Text, TextAnchor.MiddleLeft, font);
+            Place(_promptText.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                new Vector2(52, 0), new Vector2(291, 26));
+            _promptText.fontStyle = FontStyle.Bold;
+            AddDepth(_promptText, UiTheme.Ink, false);
+
+            _promptRoot.SetActive(false);
         }
 
         LoadoutSlot MakeLoadoutSlot(string name, string icon, Color accent, float y, int index)
@@ -254,15 +302,16 @@ namespace RiftSurvivors.UI
                 new Vector2(18 + index * (SlotSize + SlotGap), y), new Vector2(SlotSize, SlotSize));
 
             LoadoutSlot slot = new LoadoutSlot { Root = frame.gameObject };
-            MakeIcon(frame.transform, "Icon", icon, accent, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(30, 30));
+            slot.Icon = MakeIcon(frame.transform, "Icon", icon, accent, new Vector2(0.5f, 0.5f),
+                new Vector2(0, 2), new Vector2(28, 28));
 
-            slot.Level = MakeText(frame.transform, "Level", "", 13, Color.white, TextAnchor.LowerRight, _font);
+            slot.Level = MakeText(frame.transform, "Level", "", 12, UiTheme.Accent, TextAnchor.LowerRight, _font);
             RectTransform levelRt = (RectTransform)slot.Level.transform;
             Stretch(levelRt);
-            levelRt.offsetMin = new Vector2(2, 2);
-            levelRt.offsetMax = new Vector2(-4, -2);
+            levelRt.offsetMin = new Vector2(2, 1);
+            levelRt.offsetMax = new Vector2(-3, -1);
             slot.Level.fontStyle = FontStyle.Bold;
-            AddDepth(slot.Level, new Color(0f, 0f, 0f, 0.9f), false);
+            AddDepth(slot.Level, UiTheme.Ink, false);
             return slot;
         }
 
@@ -277,36 +326,55 @@ namespace RiftSurvivors.UI
 
         // ------------------------------------------------------------ counters
 
-        public void SetKills(int kills) => _kills.text = "KILLS " + kills.ToString("D3");
+        public void SetKills(int kills)
+        {
+            if (!_killsDirty.Changed(kills)) return;
+            _kills.text = "KILLS " + kills.ToString("D3");
+        }
 
-        public void SetBest(int best) => _best.text = "BEST " + best.ToString("D3");
+        public void SetBest(int best)
+        {
+            if (!_bestDirty.Changed(best)) return;
+            _best.text = "BEST " + best.ToString("D3");
+        }
 
         public void SetWave(int wave, float elapsed)
         {
-            _wave.text = "WAVE " + wave;
-            int m = Mathf.FloorToInt(elapsed / 60f);
-            int s = Mathf.FloorToInt(elapsed % 60f);
-            _elapsed.text = m.ToString("00") + ":" + s.ToString("00");
+            int seconds = Mathf.FloorToInt(elapsed);
+            bool waveChanged = _waveDirty.Changed(wave);
+            bool timeChanged = _elapsedDirty.Changed(seconds);
+            if (waveChanged) _wave.text = "WAVE " + wave;
+            if (timeChanged)
+                _elapsed.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
         }
 
         // --------------------------------------------------------- stage clock
 
-        /// <summary>Big top-center countdown; turns pulsing red in overtime.</summary>
+        /// <summary>Big top-center countdown; red pulse under one minute, OVERTIME! at zero.</summary>
         public void SetStageTimer(float remainingSeconds, bool overtime)
         {
-            _overtime = overtime;
             int total = Mathf.Max(0, Mathf.CeilToInt(remainingSeconds));
-            _stageTimer.text = (overtime ? "OVERTIME  " : "")
-                + (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
-            if (overtime) return;
-            // Tick() owns color and scale while overtime, so a per-frame call here cannot cancel the pulse.
-            _stageTimer.color = Color.white;
-            _stageTimer.rectTransform.localScale = Vector3.one;
+            bool changed = _timerDirty.Changed(total) || _overtime != overtime;
+            _overtime = overtime;
+            _remaining = remainingSeconds;
+            if (!changed) return;
+
+            _stageTimer.text = total <= 0 ? "OVERTIME!" : (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
         }
 
         public void SetStageInfo(string stageName, int tier)
         {
-            _stageInfo.text = "STAGE  " + (stageName ?? "-") + "   //   TIER " + tier;
+            string name = stageName ?? "-";
+            string seed = "";
+            int seedIndex = name.IndexOf("SEED #", System.StringComparison.OrdinalIgnoreCase);
+            if (seedIndex >= 0)
+            {
+                seed = name.Substring(seedIndex + 6).Trim();
+                name = name.Substring(0, seedIndex).Trim();
+            }
+
+            _stageInfo.text = "STAGE  " + name.ToUpperInvariant() + "   ·   TIER " + tier +
+                (seed.Length > 0 ? "   ·   #" + seed : "");
         }
 
         public void SetBossHp(float current, float max)
@@ -314,7 +382,7 @@ namespace RiftSurvivors.UI
             _bossRoot.SetActive(true);
             float ratio = max > 0f ? Mathf.Clamp01(current / max) : 0f;
             _bossFill.fillAmount = ratio;
-            _bossFill.color = Color.Lerp(Palette.Red, Palette.Amber, ratio);
+            _bossFill.color = Color.Lerp(new Color(1f, 0.55f, 0.6f), Color.white, ratio);
             _bossLabel.text = "BOSS  " + Mathf.CeilToInt(Mathf.Max(0f, current)) + " / " + Mathf.CeilToInt(Mathf.Max(0f, max));
         }
 
@@ -324,43 +392,51 @@ namespace RiftSurvivors.UI
 
         public void SetHp(int hp, int max)
         {
-            float ratio = max > 0 ? Mathf.Clamp01(hp / (float)max) : 0f;
-            int filled = Mathf.CeilToInt(ratio * HpSegments);
-            for (int i = 0; i < _hpSegments.Count; i++)
-            {
-                bool on = i < filled;
-                _hpSegments[i].color = on
-                    ? Color.Lerp(new Color(0.55f, 0.08f, 0.12f, 1f), new Color(1f, 0.35f, 0.35f, 1f), 0.55f)
-                    : new Color(0.20f, 0.08f, 0.10f, 0.85f);
-            }
-            _hpText.text = Mathf.Max(0, hp) + " / " + Mathf.Max(0, max);
+            int clampedHp = Mathf.Max(0, hp);
+            int clampedMax = Mathf.Max(0, max);
+            bool hpChanged = _hpDirty.Changed(clampedHp);
+            bool maxChanged = _maxHpDirty.Changed(clampedMax);
+            if (!hpChanged && !maxChanged) return;
+
+            float ratio = clampedMax > 0 ? Mathf.Clamp01(clampedHp / (float)clampedMax) : 0f;
+            _hpFill.fillAmount = ratio;
+            // Keep the crimson art readable; only a low-health wash warms it up.
+            _hpFill.color = ratio < 0.3f
+                ? Color.Lerp(new Color(1f, 0.55f, 0.55f), Color.white, ratio / 0.3f)
+                : Color.white;
+            _hpText.text = clampedHp + " / " + clampedMax;
         }
 
         public void SetLevel(int level, float progress)
         {
-            _level.text = "LV " + level;
-            _xpFill.fillAmount = Mathf.Clamp01(progress);
+            bool levelChanged = _levelDirty.Changed(level);
+            bool xpChanged = _xpDirty.Changed(Mathf.Clamp01(progress));
+            if (levelChanged) _level.text = "LV " + level;
+            if (!xpChanged) return;
+
+            float clamped = Mathf.Clamp01(progress);
+            _xpFill.fillAmount = clamped;
+            // Cyan through the bar, molten gold as the level nears: the "Cyan/Gold" XP read.
+            _xpFill.sprite = UiArt.Load(clamped >= 0.75f ? "bar_xp_gold" : "bar_xp");
         }
 
         public void SetCurrency(int gold, int silver)
         {
-            _currency.text = gold.ToString();
-            _currency.color = new Color(1f, 0.80f, 0.26f);
-            if (_silver != null)
-            {
-                _silver.text = silver.ToString();
-                _silver.color = new Color(0.84f, 0.9f, 1f);
-            }
+            bool goldChanged = _goldDirty.Changed(gold);
+            bool silverChanged = _silverDirty.Changed(silver);
+            if (goldChanged) _currencyGold.text = gold.ToString();
+            if (silverChanged && _currencySilver != null) _currencySilver.text = silver.ToString();
         }
 
         public void SetChestCost(int cost)
         {
-            _chest.text = "NEXT CHEST  " + cost + "s";
+            if (!_chestDirty.Changed(cost)) return;
+            _chest.text = "CHEST  " + cost + "s";
         }
 
         // --------------------------------------------------------- speedometer
 
-        /// <summary>Shows or hides the debug speedometer readout (backed by the persisted setting).</summary>
+        /// <summary>Shows or hides the speedometer readout (backed by the persisted setting).</summary>
         public bool SpeedometerVisible
         {
             get => GameSettings.Speedometer;
@@ -372,19 +448,32 @@ namespace RiftSurvivors.UI
             }
         }
 
-        static readonly Color SpeedYellow = new Color(1f, 0.88f, 0.15f);
-
-        /// <summary>Live movement speed; the readout turns gold while bunny-hopping above walk speed.</summary>
+        /// <summary>
+        /// Live movement speed with the three-tier colour read: parchment up to 1.2x,
+        /// cyan from 1.2x to 1.75x, molten gold above 1.75x.
+        /// </summary>
         public void SetSpeed(float speed, float baseSpeed)
         {
             if (_speed == null) return;
             float clamped = Mathf.Max(0f, speed);
-            bool boosting = clamped > baseSpeed + 0.05f;
-            _speed.text = "SPD: " + clamped.ToString("0.0") + " u/s";
-            _speed.color = boosting ? SpeedYellow : Palette.A(Palette.Cyan, 0.85f);
-            if (_boost == null) return;
-            _boost.text = boosting ? "B-HOP" : "";
-            _boost.color = Palette.Amber;
+            float ratio = baseSpeed > 0.01f ? clamped / baseSpeed : 1f;
+            int tier = ratio <= 1.2f ? 0 : ratio <= 1.75f ? 1 : 2;
+            Color tierColor = tier == 0 ? UiTheme.SpeedBase : tier == 1 ? UiTheme.SpeedFast : UiTheme.SpeedMax;
+
+            bool speedChanged = _speedDirty.Changed(clamped);
+            if (!speedChanged && _speedTier == tier) return;
+            _speedTier = tier;
+
+            _speed.text = "SPD " + clamped.ToString("0.0");
+            _speed.color = tierColor;
+            _boost.text = "x" + ratio.ToString("0.00");
+            _boost.color = tierColor;
+
+            for (int i = 0; i < _speedPips.Length; i++)
+            {
+                if (_speedPips[i] == null) continue;
+                _speedPips[i].color = i <= tier ? tierColor : new Color(1f, 1f, 1f, 0.12f);
+            }
         }
 
         // ------------------------------------------------------------ loadout
@@ -392,11 +481,11 @@ namespace RiftSurvivors.UI
         public void SetWeapons(List<WeaponInstance> weapons)
         {
             int count = weapons?.Count ?? 0;
-            EnsureLoadoutSlots(_weaponSlots, count, "WeaponSlot", "icon_weapon", Palette.Amber, -14);
+            EnsureLoadoutSlots(_weaponSlots, count, "WeaponSlot", "icon_weapon", UiTheme.Accent, -12);
             for (int i = 0; i < _weaponSlots.Count; i++)
             {
                 if (i >= count) continue;
-                _weaponSlots[i].Level.text = weapons[i].Level.ToString();
+                _weaponSlots[i].Level.text = "LV" + weapons[i].Level;
             }
             if (_weapons != null) _weapons.text = FormatWeapons(weapons);
         }
@@ -406,7 +495,7 @@ namespace RiftSurvivors.UI
             SetWeapons(weapons);
 
             int count = tomes?.Count ?? 0;
-            EnsureLoadoutSlots(_tomeSlots, count, "TomeSlot", "icon_tome", Palette.Violet, -66);
+            EnsureLoadoutSlots(_tomeSlots, count, "TomeSlot", "icon_tome", Palette.Violet, -60);
             if (count == 0)
             {
                 if (_tomes != null) _tomes.text = "";
@@ -416,7 +505,7 @@ namespace RiftSurvivors.UI
             for (int i = 0; i < _tomeSlots.Count; i++)
             {
                 if (i >= count) continue;
-                _tomeSlots[i].Level.text = tomes[i] != null ? tomes[i].Level.ToString() : "";
+                _tomeSlots[i].Level.text = tomes[i] != null ? "LV" + tomes[i].Level : "";
             }
 
             var sb = new StringBuilder("TOME  ");
@@ -469,16 +558,26 @@ namespace RiftSurvivors.UI
             if (shielded) _defense.text = "DEFENSE  SHIELDED";
         }
 
+        /// <summary>Contextual bottom-centre [E] prompt; empty hides it.</summary>
+        public void SetPrompt(string text)
+        {
+            if (_promptRoot == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            _promptRoot.SetActive(show);
+            if (show && _promptText != null) _promptText.text = Sanitize(text);
+        }
+
         public void SetPowerups(IReadOnlyList<PowerupStatus> powerups)
         {
             int count = powerups?.Count ?? 0;
             while (_powerupRows.Count < count)
             {
                 int i = _powerupRows.Count;
-                Text row = MakeTextAt(_hudRoot, "Powerup" + i, "", 17, Palette.Lime,
+                Text row = MakeTextAt(_hudRoot, "Powerup" + i, "", 16, Palette.Lime,
                     TextAnchor.MiddleRight, _font, Vector2.zero, Vector2.zero, Vector2.zero);
                 Place(row.rectTransform, new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-28, -344 - i * 24), new Vector2(240, 22));
+                    new Vector2(-24, -330 - i * 22), new Vector2(240, 20));
+                AddDepth(row, UiTheme.Ink, false);
                 _powerupRows.Add(row);
             }
 
@@ -488,25 +587,38 @@ namespace RiftSurvivors.UI
                 _powerupRows[i].gameObject.SetActive(active);
                 if (!active) continue;
                 PowerupStatus status = powerups[i];
-                _powerupRows[i].text = Sanitize((status.Name ?? "POWERUP") + "  " + Mathf.CeilToInt(Mathf.Max(0f, status.Remaining)) + "s");
+                _powerupRows[i].text = Sanitize((status.Name ?? "POWERUP") + "  " +
+                    Mathf.CeilToInt(Mathf.Max(0f, status.Remaining)) + "s");
                 _powerupRows[i].color = status.Remaining <= 3f ? Palette.Amber : Palette.Lime;
             }
         }
 
-        /// <summary>Animates the overtime pulse; called from the Hud facade every frame.</summary>
+        /// <summary>Animates the clock warning pulse; called from the Hud facade every frame.</summary>
         public void Tick()
         {
-            if (_speed != null && _speed.gameObject.activeSelf != GameSettings.Speedometer)
+            bool showSpeed = GameSettings.Speedometer;
+            if (_speed != null && _speed.gameObject.activeSelf != showSpeed)
             {
-                _speed.gameObject.SetActive(GameSettings.Speedometer);
-                if (_boost != null) _boost.gameObject.SetActive(GameSettings.Speedometer);
+                _speed.gameObject.SetActive(showSpeed);
+                if (_boost != null) _boost.gameObject.SetActive(showSpeed);
             }
 
-            if (!_overtime || _stageTimer == null) return;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
-            _stageTimer.color = Color.Lerp(Palette.Red, new Color(1f, 0.85f, 0.8f), pulse);
-            float scale = 1f + pulse * 0.04f;
+            if (_stageTimer == null) return;
+
+            bool warning = _overtime || _remaining <= 60f;
+            if (!warning)
+            {
+                _stageTimer.color = UiTheme.Text;
+                _stageTimer.rectTransform.localScale = Vector3.one;
+                return;
+            }
+
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (7f + 3f * pulseTier()));
+            _stageTimer.color = Color.Lerp(UiTheme.ClockWarning, new Color(1f, 0.85f, 0.8f), pulse);
+            float scale = 1f + pulse * 0.035f;
             _stageTimer.rectTransform.localScale = new Vector3(scale, scale, 1f);
         }
+
+        float pulseTier() => _overtime ? 1f : 0f;
     }
 }

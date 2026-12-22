@@ -39,49 +39,54 @@ OUT_UI = os.path.join(PROJECT_ROOT, "Assets", "Rift", "Resources", "Art", "UI")
 WRITE_META = True
 
 # ------------------------------------------------------------------ palette
+# "Sunlit Arcade Dungeon" - exact hex values from the creative-director spec.
 
-INK = (10, 8, 16, 255)
-INK_SOFT = (24, 20, 34, 255)
+INK = (9, 7, 13, 255)               # 09070D outer border / text outline
+INK_SOFT = (20, 16, 28, 255)
+PLUM = (27, 22, 36, 255)            # 1B1624 panel fill
+PLUM_DEEP = (17, 13, 24, 255)       # 110D18 inset well
+PLUM_HI = (79, 68, 102, 255)        # 4F4466 top / left bevel
+PLUM_EDGE = (45, 38, 61, 255)       # 2D263D secondary button
+PLUM_EDGE_HI = (62, 52, 84, 255)    # 3E3454 secondary hover
+GOLD = (255, 184, 46, 255)          # FFB82E molten gold CTA
+GOLD_TOP = (255, 243, 176, 255)     # FFF3B0
+GOLD_HI = (255, 240, 166, 255)      # FFF0A6 gold / hover bevel
+GOLD_LO = (158, 83, 0, 255)         # 9E5300
+GOLD_DEEP = (143, 86, 0, 255)
+CYAN = (56, 232, 255, 255)          # 38E8FF
+CYAN_HI = (168, 248, 255, 255)
+CYAN_LO = (14, 110, 134, 255)
+CRIMSON = (217, 56, 72, 255)        # D93848
+CRIMSON_HI = (255, 122, 133, 255)   # FF7A85
+CRIMSON_LO = (122, 21, 33, 255)
+WHITE = (244, 241, 234, 255)        # F4F1EA warm parchment white
 
-SLATE_FACE = (21, 25, 40, 255)
-SLATE_FACE_DEEP = (14, 17, 28, 255)
-SLATE_RIM = (45, 55, 84, 255)
-SLATE_HI = (92, 110, 156, 255)
-SLATE_LO = (10, 12, 20, 255)
+PARCHMENT = (244, 241, 234, 255)
+PARCHMENT_DEEP = (185, 175, 200, 255)
+EMERALD = (56, 229, 107, 255)
+SAPPHIRE = (58, 166, 255, 255)
+AMETHYST = (200, 92, 255, 255)
+RUBY = (217, 56, 72, 255)
+MAGENTA = (255, 92, 200, 255)
+LIME = (56, 229, 107, 255)
+GREY = (185, 175, 200, 255)
+GREY_DEEP = (36, 31, 49, 255)
 
-WOOD_FACE = (54, 34, 18, 255)
-WOOD_FACE_DEEP = (38, 23, 11, 255)
-WOOD_RIM = (112, 70, 34, 255)
-WOOD_HI = (172, 114, 58, 255)
-WOOD_LO = (32, 18, 8, 255)
-
-GOLD = (243, 179, 44, 255)
-GOLD_HI = (255, 228, 132, 255)
-GOLD_LO = (168, 102, 10, 255)
-
-CYAN = (44, 214, 234, 255)
-CYAN_HI = (152, 246, 255, 255)
-CYAN_LO = (14, 116, 136, 255)
-
-WHITE = (246, 246, 250, 255)
-
-PARCHMENT = (232, 214, 178, 255)
-PARCHMENT_DEEP = (196, 172, 128, 255)
-EMERALD = (74, 200, 112, 255)
-SAPPHIRE = (72, 142, 255, 255)
-AMETHYST = (178, 92, 255, 255)
-RUBY = (226, 58, 72, 255)
-MAGENTA = (255, 46, 178, 255)
-LIME = (140, 255, 66, 255)
-GREY = (120, 126, 138, 255)
-GREY_DEEP = (52, 56, 66, 255)
-
+# frame colour, deep companion (UiTheme.Rarity / RarityDeep)
 RARITY = {
-    "common": (176, 176, 160, 255),
-    "uncommon": (74, 200, 112, 255),
-    "rare": (72, 142, 255, 255),
-    "epic": (178, 92, 255, 255),
-    "legendary": (255, 196, 48, 255),
+    "common": (216, 222, 233, 255),     # D8DEE9 / 4C566A
+    "uncommon": (56, 229, 107, 255),    # 38E56B / 176B33
+    "rare": (58, 166, 255, 255),        # 3AA6FF / 154D8C
+    "epic": (200, 92, 255, 255),        # C85CFF / 5E1D85
+    "legendary": (255, 208, 54, 255),   # FFD036 / 8F5600
+}
+
+RARITY_DEEP = {
+    "common": (76, 86, 106, 255),
+    "uncommon": (23, 107, 51, 255),
+    "rare": (21, 77, 140, 255),
+    "epic": (94, 29, 133, 255),
+    "legendary": (143, 86, 0, 255),
 }
 
 
@@ -305,36 +310,36 @@ def write_folder_meta():
 # --------------------------------------------------------------- primitives
 
 
-def slab(c, x, y, w, h, rim, face, hi=None, lo=None, cut=2, rim_depth=3, inset=2):
-    """Chunky outlined slab: thick dark outline, beveled rim, dark inner line, flat face.
+def slab(c, x, y, w, h, rim, face, hi=None, lo=None, cut=2, rim_depth=2, inset=1):
+    """Chunky slab from the spec: 3px ink border + 2px bevel (hi top/left, lo bottom/right).
 
-    The decoration stays within (outline + rim_depth + inset + 2) pixels of the edge so a
-    9-slice border of 12-18 keeps every corner pixel intact.
+    Decoration stays inside the 9-slice border so stretching never smears a corner pixel.
+    Returns the flat face rectangle.
     """
-    hi = hi or shade(rim, 0.35)
-    lo = lo or shade(rim, -0.45)
+    hi = hi or PLUM_HI
+    lo = lo or INK
 
     c.rect(x, y, w, h, INK)
     c.cut_corners(x, y, w, h, cut)
 
-    # Three-pixel ink outline, then the warm rim ring.
-    outline = 3
-    rim_y = y + outline
-    rim_h = h - outline * 2
-    c.rect(x + outline, rim_y, w - outline * 2, rim_h, rim)
-    c.hline(x + outline, rim_y, w - outline * 2, hi)
-    c.vline(x + outline, rim_y + 1, rim_h - 2, hi)
-    c.hline(x + outline, y + h - outline - 1, w - outline * 2, lo)
-    c.vline(x + w - outline - 1, rim_y + 1, rim_h - 2, lo)
+    # 2px bevel ring starting after the 3px ink border.
+    bx, by = x + 3, y + 3
+    bw, bh = w - 6, h - 6
+    c.rect(bx, by, bw, bh, lo)
+    for i in range(rim_depth):
+        c.hline(bx + i, by + i, bw - i * 2, hi)
+        c.vline(bx + i, by + i + 1, bh - i * 2 - 2, hi)
 
-    inner = outline + rim_depth + 1
-    c.rect(x + inner, y + inner, w - inner * 2, h - inner * 2, INK_SOFT)
-    face_x, face_y = x + inner + inset, y + inner + inset
-    face_w, face_h = w - (inner + inset) * 2, h - (inner + inset) * 2
+    # Flat face, one ink seam between bevel and fill.
+    inner = 3 + rim_depth
+    c.frame(inner, inner, w - inner * 2, h - inner * 2, INK)
+    inner += 1
+    face_x, face_y = x + inner, y + inner
+    face_w, face_h = w - inner * 2, h - inner * 2
     c.rect(face_x, face_y, face_w, face_h, face)
-    c.hline(face_x, face_y, face_w, shade(face, 0.12))
-    c.vline(face_x, face_y, face_h, shade(face, 0.07))
-    c.hline(face_x, face_y + face_h - 1, face_w, shade(face, -0.25))
+    c.hline(face_x, face_y, face_w, shade(face, 0.10))
+    c.vline(face_x, face_y, face_h, shade(face, 0.06))
+    c.hline(face_x, face_y + face_h - 1, face_w, shade(face, -0.28))
     return face_x, face_y, face_w, face_h
 
 
@@ -353,49 +358,67 @@ def diamond(c, x, y, color, radius=2):
 # ------------------------------------------------------------------ panels
 
 
-def make_panel(name, rim, face):
+def make_panel(name, face=PLUM, accent=GOLD, rim_hi=PLUM_HI):
     c = Canvas(64, 64)
-    slab(c, 0, 0, 64, 64, rim, face, cut=3, rim_depth=4, inset=3)
+    slab(c, 0, 0, 64, 64, PLUM, face, hi=rim_hi, lo=INK, cut=3)
 
     # Inner trim line and corner rivets, all inside the 18px slice border.
-    c.frame(10, 10, 44, 44, shade(rim, 0.22))
-    c.frame(11, 11, 42, 42, shade(face, -0.35))
+    c.frame(10, 10, 44, 44, shade(rim_hi, -0.30))
+    c.frame(11, 11, 42, 42, shade(face, -0.42))
     for (sx, sy) in ((7, 7), (54, 7), (7, 54), (54, 54)):
-        stud(c, sx, sy, GOLD if rim is WOOD_RIM else shade(rim, 0.55), 3)
+        stud(c, sx, sy, accent, 3)
 
     # Subtle plate seams near the edges (still inside the border band).
-    c.hline(18, 6, 28, shade(rim, 0.12))
-    c.hline(18, 57, 28, shade(rim, -0.25))
+    c.hline(18, 6, 28, shade(rim_hi, -0.10))
+    c.hline(18, 57, 28, shade(face, -0.30))
     c.save(name)
 
 
-def make_button(name, base, hi, lo, glow=None, pressed=False, disabled=False):
+def make_well():
+    """Recessed inset well: ink on top/left, plum highlight on bottom/right."""
+    c = Canvas(64, 64)
+    c.rect(0, 0, 64, 64, PLUM_DEEP)
+    c.cut_corners(0, 0, 64, 64, 2)
+    c.hline(2, 2, 60, INK)
+    c.vline(2, 2, 60, INK)
+    c.hline(2, 61, 60, PLUM_HI)
+    c.vline(61, 2, 60, PLUM_HI)
+    c.rect(4, 4, 56, 56, PLUM_DEEP)
+    c.hline(4, 4, 56, shade(PLUM_DEEP, -0.35))
+    c.vline(4, 4, 56, shade(PLUM_DEEP, -0.35))
+    c.frame(9, 9, 46, 46, shade(PLUM_HI, -0.55))
+    c.save("panel_well")
+
+
+def make_button(name, face, hi, lo, glow=None, pressed=False, disabled=False):
+    """Chunky arcade button: ink border, 2px bevel, flat face and optional corner sparks."""
     c = Canvas(64, 40)
     c.rect(0, 0, 64, 40, INK)
     c.cut_corners(0, 0, 64, 40, 2)
 
     if disabled:
-        base = GREY_DEEP
-        hi = shade(GREY, 0.05)
-        lo = shade(GREY_DEEP, -0.4)
+        face = GREY_DEEP
+        hi = (58, 52, 72, 255)
+        lo = INK
 
-    # Top-lit bevel normally; inverted when pressed.
-    c.rect(2, 2, 60, 36, shade(base, -0.28 if pressed else 0.0))
-    c.hline(4, 2, 56, lo if pressed else hi)
-    c.vline(2, 4, 32, shade(base, 0.12))
-    c.hline(4, 37, 56, hi if pressed else lo)
-    c.vline(61, 4, 32, shade(base, -0.25))
+    top, bottom = (lo, hi) if pressed else (hi, lo)
 
-    face_y = 6 if not pressed else 8
-    c.rect(6, face_y, 52, 28, shade(base, -0.06 if pressed else 0.10))
-    c.hline(6, face_y, 52, lo if pressed else hi)
-    c.hline(6, face_y + 27, 52, hi if pressed else lo)
-    c.frame(6, face_y, 52, 28, shade(base, -0.18))
+    # 2px bevel ring, then the face.
+    c.rect(2, 2, 60, 36, lo)
+    c.hline(2, 2, 60, top)
+    c.hline(3, 3, 58, top)
+    c.vline(2, 2, 36, top)
+    c.vline(3, 3, 34, top)
+
+    face_y = 5 if not pressed else 6
+    c.rect(4, face_y, 56, 40 - face_y - 4, face)
+    c.frame(6, face_y + 2, 52, 40 - face_y - 8, shade(face, -0.30))
 
     if not disabled and not pressed:
         # Center shine strip plus a soft lower reflection.
-        c.rect(12, face_y + 4, 40, 3, shade(hi, 0.25))
-        c.rect(12, face_y + 22, 40, 2, shade(base, -0.12))
+        c.hline(10, face_y + 3, 44, shade(hi, 0.28))
+        c.hline(10, face_y + 4, 44, shade(hi, 0.10))
+        c.hline(10, 34, 44, shade(lo, 0.18))
 
     if glow is not None:
         # Corner sparks, kept inside the 12px 9-slice band.
@@ -407,14 +430,20 @@ def make_button(name, base, hi, lo, glow=None, pressed=False, disabled=False):
 
 
 def make_button_pressed():
-    make_button("button_gold_pressed", GOLD, GOLD_HI, GOLD_LO, pressed=True)
+    make_button("button_gold_pressed", shade(GOLD, -0.12), GOLD_LO, GOLD_TOP, pressed=True)
 
 
 def make_slot():
-    """Inset icon-slot frame: dark well with a cyan-lit rim and corner tick marks."""
+    """Inset icon-slot frame: plum well, bevel and cyan corner tick marks."""
     c = Canvas(32, 32)
-    slab(c, 0, 0, 32, 32, SLATE_RIM, (16, 18, 30, 235), cut=1, rim_depth=2, inset=2)
-    c.frame(9, 9, 14, 14, shade(SLATE_RIM, 0.05))
+    c.rect(0, 0, 32, 32, INK)
+    c.cut_corners(0, 0, 32, 32, 1)
+    c.rect(2, 2, 28, 28, PLUM_DEEP)
+    c.hline(2, 2, 28, INK)
+    c.vline(2, 2, 28, INK)
+    c.hline(2, 29, 28, PLUM_HI)
+    c.vline(29, 2, 28, PLUM_HI)
+    c.frame(6, 6, 20, 20, shade(PLUM_HI, -0.35))
     for (x, y) in ((5, 5), (25, 5), (5, 25), (25, 25)):
         c.set(x, y, CYAN_LO)
         c.set(x + 1, y, CYAN_LO)
@@ -422,12 +451,12 @@ def make_slot():
 
 
 def make_banner():
-    """Ribbon banner: swallowtail ends, gold trim, dark indigo body."""
+    """Ribbon banner: swallowtail ends, gold trim, warm plum body."""
     w, h = 128, 48
     c = Canvas(w, h)
-    body = (46, 26, 70, 255)
-    body_hi = (86, 52, 124, 255)
-    body_lo = (28, 14, 44, 255)
+    body = PLUM
+    body_hi = PLUM_HI
+    body_lo = shade(PLUM, -0.45)
 
     def inset(y):
         t = 1.0 - abs(2.0 * y / (h - 1) - 1.0)
@@ -464,53 +493,44 @@ def make_banner():
 def make_card(name, rarity):
     w, h = 96, 128
     c = Canvas(w, h)
-    dark = (16, 18, 30, 250)
-    deep = (10, 11, 20, 252)
-    if name == "common":
-        dark = (30, 28, 24, 250)
-        deep = (20, 18, 15, 252)
+    deep = RARITY_DEEP[name]
     hi = shade(rarity, 0.45)
-    lo = shade(rarity, -0.45)
+    lo = shade(rarity, -0.5)
 
     c.rect(0, 0, w, h, INK)
     c.cut_corners(0, 0, w, h, 3)
 
+    # Rarity frame with a lit top/left edge.
     c.rect(2, 2, w - 4, h - 4, rarity)
     c.hline(4, 2, w - 8, hi)
     c.vline(2, 4, h - 8, hi)
     c.hline(4, h - 3, w - 8, lo)
     c.vline(w - 3, 4, h - 8, lo)
 
-    c.rect(6, 6, w - 12, h - 12, INK_SOFT)
-    c.rect(8, 8, w - 16, h - 16, shade(rarity, -0.15))
-    c.rect(10, 10, w - 20, h - 20, dark)
-    c.frame(14, 14, w - 28, h - 28, shade(rarity, -0.05))
-    c.frame(15, 15, w - 30, h - 30, deep)
+    c.rect(5, 5, w - 10, h - 10, INK)
+    c.rect(7, 7, w - 14, h - 14, shade(deep, -0.35))
+    c.frame(10, 10, w - 20, h - 20, shade(rarity, -0.10))
+    c.frame(11, 11, w - 22, h - 22, deep)
 
-    # Inner face stays flat so the 9-slice stretch is invisible.
-    c.rect(18, 18, w - 36, h - 36, deep)
+    # Warm obsidian-plum face; the rarity lives in the frame, not in a flat colour block.
+    c.rect(13, 13, w - 26, h - 26, PLUM)
+    c.hline(13, 13, w - 26, shade(PLUM, -0.30))
 
-    # Ornate corner blocks (inside the 22px border).
-    for (cx, cy, sx, sy) in ((8, 8, 1, 1), (w - 9, 8, -1, 1), (8, h - 9, 1, -1), (w - 9, h - 9, -1, -1)):
-        c.rect(min(cx, cx + sx * 6), min(cy, cy + sy * 6), 7, 7, INK)
-        c.rect(min(cx, cx + sx * 5), min(cy, cy + sy * 5), 6, 6, rarity)
-        c.rect(min(cx, cx + sx * 3), min(cy, cy + sy * 3), 4, 4, hi)
-        diamond(c, cx + sx * 2, cy + sy * 2, dark, 1)
+    # Chunky pixel corner gems (inside the 22px border).
+    for (gx, gy) in ((9, 9), (w - 10, 9), (9, h - 10), (w - 10, h - 10)):
+        diamond(c, gx, gy, INK, 3)
+        diamond(c, gx, gy, rarity, 2)
+        c.set(gx - 1, gy - 1, hi)
+        c.set(gx, gy - 1, hi)
 
-    # Mid-edge gems sit in the corner slices only when placed near the corners.
-    diamond(c, 8, h // 2, rarity, 2)
-    diamond(c, w - 9, h // 2, rarity, 2)
-
-    # Corner gems and shine: higher rarities read brighter at a glance.
-    gem = hi if name in ("epic", "legendary") else rarity
-    gem_radius = 2 if name == "legendary" else 1
-    for (gx, gy) in ((10, 10), (w - 11, 10), (10, h - 11), (w - 11, h - 11)):
-        diamond(c, gx, gy, gem, gem_radius)
+    # Small mid-edge gems keep the frame readable when stretched tall.
+    diamond(c, 7, h // 2, shade(rarity, -0.2), 1)
+    diamond(c, w - 8, h // 2, shade(rarity, -0.2), 1)
 
     if name == "legendary":
         for i in range(7):
-            c.set(w - 13 - i, 9 + i, GOLD_HI)
-            c.set(w - 14 - i, 9 + i, shade(GOLD, -0.1))
+            c.set(w - 12 - i, 8 + i, GOLD_HI)
+            c.set(w - 13 - i, 8 + i, shade(GOLD, -0.1))
 
     c.save("card_" + name)
 
@@ -553,10 +573,10 @@ def make_bar(name, base, hi, lo, height=16, segmented=False, glow=False):
 
 def make_minimap_frame():
     c = Canvas(64, 64)
-    slab(c, 0, 0, 64, 64, SLATE_RIM, (12, 14, 24, 230), cut=2, rim_depth=3, inset=2)
+    slab(c, 0, 0, 64, 64, PLUM, PLUM_DEEP, hi=PLUM_HI, lo=INK, cut=2)
+    c.frame(9, 9, 46, 46, shade(PLUM_HI, -0.4))
     c.frame(10, 10, 44, 44, CYAN_LO)
-    c.frame(11, 11, 42, 42, shade(SLATE_RIM, -0.2))
-    for (x, y) in ((8, 8), (52, 8), (8, 52), (52, 52)):
+    for (x, y) in ((7, 7), (53, 7), (7, 53), (53, 53)):
         stud(c, x, y, CYAN, 3)
     for x in range(22, 42, 6):
         c.rect(x, 5, 2, 2, CYAN)
@@ -938,6 +958,25 @@ ICONS = {
 ................
 ................
 """,
+    # Shield: steel guard used behind the HUD level badge.
+    "icon_shield": """
+................
+....kkkkkkkk....
+...kbsssssssbk..
+..kssssssssssk..
+..ksswwsswwssk..
+..ksswwsswwssk..
+..kssssssssssk..
+..kssssssssssk..
+..kssssssssssk..
+...kssssssssk...
+...kssssssssk...
+....kssssssk....
+.....kssssk.....
+......kssk......
+.......kk.......
+................
+""",
     # Speedometer boot with motion lines.
     "icon_speed": """
 ................
@@ -1235,25 +1274,28 @@ def build_all(write_meta=True):
     global WRITE_META
     WRITE_META = write_meta
 
-    make_panel("panel_dark", SLATE_RIM, SLATE_FACE)
-    make_panel("panel_wood", WOOD_RIM, WOOD_FACE)
+    make_panel("panel_dark")
+    make_panel("panel_wood", accent=GOLD_HI, rim_hi=(151, 118, 66, 255))
+    make_well()
     make_slot()
-    make_button("button_gold", GOLD, GOLD_HI, GOLD_LO)
-    make_button("button_gold_hover", GOLD_HI, WHITE, GOLD, glow=CYAN_HI)
+    make_button("button_gold", GOLD, GOLD_TOP, GOLD_LO)
+    make_button("button_gold_hover", shade(GOLD, 0.16), GOLD_HI, GOLD_LO, glow=CYAN)
     make_button_pressed()
-    make_button("button_cyan", CYAN, CYAN_HI, CYAN_LO)
-    make_button("button_cyan_hover", CYAN_HI, WHITE, CYAN, glow=GOLD_HI)
-    make_button("button_disabled", GREY, GREY, GREY_DEEP, disabled=True)
+    make_button("button_cyan", PLUM_EDGE, PLUM_HI, INK)
+    make_button("button_cyan_hover", PLUM_EDGE_HI, CYAN, INK, glow=CYAN)
+    make_button("button_danger", CRIMSON, CRIMSON_HI, CRIMSON_LO)
+    make_button("button_disabled", GREY_DEEP, (58, 52, 72, 255), INK, disabled=True)
     make_banner()
 
     for name, color in RARITY.items():
         make_card(name, color)
 
-    make_bar("bar_hp", (226, 58, 72, 255), (255, 128, 128, 255), (132, 26, 38, 255), segmented=True)
+    make_bar("bar_hp", CRIMSON, CRIMSON_HI, CRIMSON_LO, segmented=True)
     make_bar("bar_shield", (66, 160, 240, 255), (150, 220, 255, 255), (30, 80, 140, 255), glow=True)
-    make_bar("bar_xp", (58, 208, 226, 255), (150, 246, 255, 255), (24, 110, 130, 255), glow=True)
-    make_bar("bar_boss", (176, 58, 220, 255), (240, 130, 255, 255), (92, 22, 120, 255), 20, glow=True)
-    make_bar("bar_recall", (238, 168, 46, 255), (255, 226, 130, 255), (150, 92, 10, 255))
+    make_bar("bar_xp", CYAN, (220, 255, 255, 255), CYAN_LO, glow=True)
+    make_bar("bar_xp_gold", GOLD, GOLD_TOP, GOLD_LO, glow=True)
+    make_bar("bar_boss", (196, 64, 132, 255), (255, 150, 210, 255), (92, 22, 70, 255), 20, glow=True)
+    make_bar("bar_recall", GOLD, GOLD_TOP, GOLD_LO)
     make_minimap_frame()
 
     for name, rows in ICONS.items():

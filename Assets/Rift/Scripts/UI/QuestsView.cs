@@ -8,9 +8,9 @@ using static RiftSurvivors.UI.UiFactory;
 namespace RiftSurvivors.UI
 {
     /// <summary>
-    /// Quest log: one framed row per quest from <see cref="QuestCatalog"/> (or the legacy
-    /// <see cref="QuestDatabase"/> when the catalog is empty) with its persisted progress,
-    /// a chunky fill bar, the silver reward and an unlock badge. Rows flow in three columns.
+    /// Quest log: a scrollable, pooled three-column grid of quest rows with persisted progress,
+    /// chunky fill bars, silver rewards and unlock badges. Adding quests needs no layout change:
+    /// the grid grows and scrolls.
     /// </summary>
     public sealed class QuestsView
     {
@@ -32,17 +32,14 @@ namespace RiftSurvivors.UI
             public int Reward;
         }
 
-        const int RowsPerColumn = 10;
         const int Columns = 3;
-        const float RowWidth = 580f;
-        const float RowPitch = 58f;
-        const float ColumnGap = 620f;
+        static readonly Vector2 CellSize = new Vector2(560f, 52f);
 
         readonly List<QuestRow> _rows = new List<QuestRow>();
         GameObject _root;
-        Transform _rowsRoot;
         Font _font;
         Text _summary;
+        UiScrollGrid _grid;
 
         public void Build(Transform parent, Font font)
         {
@@ -54,74 +51,71 @@ namespace RiftSurvivors.UI
             Image ribbon = MakeSliced(_root.transform, "QuestRibbon", "banner", Color.white);
             Anchor(ribbon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 424), new Vector2(660, 104));
 
-            Text title = MakeHeadingAt(_root.transform, "QuestTitle", "QUESTS", 46, Color.white,
+            Text title = MakeHeadingAt(_root.transform, "QuestTitle", "QUESTS", UiTheme.H1, Color.white,
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
-            AddGlow(title, Palette.Lime);
+            AddGlow(title, UiTheme.Accent);
 
-            _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 22, Palette.A(Palette.Lime, 0.9f),
+            _summary = MakeHeadingAt(_root.transform, "QuestSummary", "", 22, Palette.A(UiTheme.Accent, 0.95f),
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, 356), new Vector2(800, 32));
 
-            _rowsRoot = MakeRect("QuestRows", _root.transform);
-            Stretch((RectTransform)_rowsRoot);
+            // Pooled scroll grid: 3 columns, any number of quests.
+            _grid = new UiScrollGrid(_root.transform, Vector2.zero, Vector2.one,
+                new Vector2(80, 120), new Vector2(-80, -200),
+                CellSize, new Vector2(20, 12), Columns, new RectOffset(12, 12, 12, 12));
 
-            MakeTextAt(_root.transform, "QuestHint", "ESC BACK", 18, Palette.A(Color.white, 0.7f),
+            MakeTextAt(_root.transform, "QuestHint", "ESC BACK    SCROLL FOR MORE", 18, Palette.A(Color.white, 0.7f),
                 TextAnchor.MiddleCenter, font, new Vector2(0.5f, 0.5f), new Vector2(0, -500), new Vector2(600, 30));
 
             EnsureRows(QuestCatalog.All.Count);
         }
 
-        void EnsureRows(int count)
+        void EnsureRows(int count) => _grid.EnsureCount(count, BuildRow);
+
+        RectTransform BuildRow(int i)
         {
-            while (_rows.Count < count)
-            {
-                int i = _rows.Count;
-                var row = new QuestRow();
+            var row = new QuestRow();
 
-                int column = i / RowsPerColumn;
-                int line = i % RowsPerColumn;
-                float x = (column - (Columns - 1) * 0.5f) * ColumnGap;
-                float y = 210f - line * RowPitch;
+            RectTransform rowRt = MakeRect("Quest" + i, _grid.Content);
+            Anchor(rowRt, new Vector2(0.5f, 0.5f), Vector2.zero, CellSize);
 
-                RectTransform rowRt = MakeRect("Quest" + i, _rowsRoot);
-                Anchor(rowRt, new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(RowWidth, 52f));
+            var background = rowRt.gameObject.AddComponent<Image>();
+            ApplyArt(background, "panel_dark", new Color(1f, 1f, 1f, 0.9f));
+            background.raycastTarget = false;
 
-                var background = rowRt.gameObject.AddComponent<Image>();
-                ApplyArt(background, "panel_dark", new Color(1f, 1f, 1f, 0.82f));
-                background.raycastTarget = false;
+            row.Root = rowRt.gameObject;
 
-                row.Root = rowRt.gameObject;
+            row.Icon = MakeText(rowRt, "Icon", "?", 20, Palette.Amber, TextAnchor.MiddleCenter, _font);
+            Place((RectTransform)row.Icon.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                new Vector2(10, 2), new Vector2(30, 30));
 
-                row.Icon = MakeText(rowRt, "Icon", "?", 20, Palette.Amber, TextAnchor.MiddleCenter, _font);
-                Place((RectTransform)row.Icon.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-                    new Vector2(10, 2), new Vector2(30, 30));
+            row.Label = MakeText(rowRt, "Label", "", 17, Color.white, TextAnchor.MiddleLeft, _font);
+            Place((RectTransform)row.Label.transform, new Vector2(0, 1), new Vector2(0, 1),
+                new Vector2(46, -8), new Vector2(CellSize.x - 240, 24));
 
-                row.Label = MakeText(rowRt, "Label", "", 17, Color.white, TextAnchor.MiddleLeft, _font);
-                Place((RectTransform)row.Label.transform, new Vector2(0, 1), new Vector2(0, 1),
-                    new Vector2(46, -8), new Vector2(RowWidth - 250, 24));
+            row.Badge = MakeText(rowRt, "Badge", "", 13, Palette.Amber, TextAnchor.MiddleRight, _font);
+            Place((RectTransform)row.Badge.transform, new Vector2(1, 1), new Vector2(1, 1),
+                new Vector2(-12, -8), new Vector2(180, 22));
+            row.Badge.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddDepth(row.Badge, UiTheme.Ink, false);
 
-                row.Badge = MakeText(rowRt, "Badge", "", 13, Palette.Amber, TextAnchor.MiddleRight, _font);
-                Place((RectTransform)row.Badge.transform, new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-12, -8), new Vector2(200, 22));
-                row.Badge.horizontalOverflow = HorizontalWrapMode.Wrap;
+            RectTransform barBgRt = MakeRect("BarBg", rowRt);
+            Place(barBgRt, new Vector2(0, 0), new Vector2(0, 0), new Vector2(46, 6), new Vector2(CellSize.x - 60, 8));
+            var barBg = barBgRt.gameObject.AddComponent<Image>();
+            barBg.sprite = Square();
+            barBg.color = new Color(0f, 0f, 0f, 0.55f);
+            barBg.raycastTarget = false;
 
-                RectTransform barBgRt = MakeRect("BarBg", rowRt);
-                Place(barBgRt, new Vector2(0, 0), new Vector2(0, 0), new Vector2(46, 6), new Vector2(RowWidth - 60, 8));
-                var barBg = barBgRt.gameObject.AddComponent<Image>();
-                barBg.sprite = Square();
-                barBg.color = new Color(0f, 0f, 0f, 0.55f);
-                barBg.raycastTarget = false;
+            var fillRt = MakeRect("Fill", barBgRt);
+            Stretch(fillRt);
+            row.Fill = fillRt.gameObject.AddComponent<Image>();
+            row.Fill.sprite = UiArt.Load("bar_xp");
+            row.Fill.type = Image.Type.Filled;
+            row.Fill.fillMethod = Image.FillMethod.Horizontal;
+            row.Fill.fillAmount = 0f;
+            row.Fill.raycastTarget = false;
 
-                var fillRt = MakeRect("Fill", barBgRt);
-                Stretch(fillRt);
-                row.Fill = fillRt.gameObject.AddComponent<Image>();
-                row.Fill.sprite = UiArt.Load("bar_xp");
-                row.Fill.type = Image.Type.Filled;
-                row.Fill.fillMethod = Image.FillMethod.Horizontal;
-                row.Fill.fillAmount = 0f;
-                row.Fill.raycastTarget = false;
-
-                _rows.Add(row);
-            }
+            _rows.Add(row);
+            return rowRt;
         }
 
         public void SetVisible(bool visible) => _root.SetActive(visible);

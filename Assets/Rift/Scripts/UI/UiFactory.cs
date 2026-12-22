@@ -188,7 +188,7 @@ namespace RiftSurvivors.UI
             return image;
         }
 
-        /// <summary>Adds an Outline and a soft drop Shadow so bold text stays readable on any slab.</summary>
+        /// <summary>Adds the spec depth: #09070D outline at (2, -2) and a tight (0, -2) drop shadow.</summary>
         public static void AddDepth(Text text, Color outline, bool shadow = true)
         {
             var outlineEffect = text.gameObject.AddComponent<Outline>();
@@ -196,8 +196,8 @@ namespace RiftSurvivors.UI
             outlineEffect.effectDistance = new Vector2(2f, -2f);
             if (!shadow) return;
             var shadowEffect = text.gameObject.AddComponent<Shadow>();
-            shadowEffect.effectColor = new Color(0f, 0f, 0f, 0.65f);
-            shadowEffect.effectDistance = new Vector2(4f, -4f);
+            shadowEffect.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            shadowEffect.effectDistance = new Vector2(0f, -2f);
         }
 
         /// <summary>Bold heading with outline + shadow.</summary>
@@ -222,34 +222,13 @@ namespace RiftSurvivors.UI
         /// <summary>
         /// Hover feedback for clickable rows, cards and buttons: the target pops to
         /// <paramref name="scale"/> and the visual brightens, restoring on pointer exit.
+        /// Delegates to <see cref="UiInteractive"/> so every screen shares one juice model.
         /// </summary>
         public static void AddHoverPop(RectTransform target, Graphic visual, float scale = 1.04f)
         {
             if (target == null) return;
-            Color saved = default;
-            Color hovered = default;
-            EventTrigger trigger = target.GetComponent<EventTrigger>();
-            if (trigger == null) trigger = target.gameObject.AddComponent<EventTrigger>();
-
-            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-            enter.callback.AddListener(_ =>
-            {
-                target.localScale = Vector3.one * scale;
-                if (visual == null) return;
-                saved = visual.color;
-                hovered = Brighten(saved);
-                visual.color = hovered;
-            });
-            trigger.triggers.Add(enter);
-
-            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-            exit.callback.AddListener(_ =>
-            {
-                target.localScale = Vector3.one;
-                // Only restore when nothing else (e.g. a selection refresh) recolored it meanwhile.
-                if (visual != null && visual.color == hovered) visual.color = saved;
-            });
-            trigger.triggers.Add(exit);
+            UiInteractive interactive = UiInteractive.Attach(target, visual as Image);
+            if (interactive != null) interactive.HoverScale = scale;
         }
 
         /// <summary>

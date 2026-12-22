@@ -60,12 +60,11 @@ namespace RiftSurvivors.UI
 
         readonly List<Text> _tomeRows = new List<Text>();
         readonly List<Text> _unlockRows = new List<Text>();
-        readonly List<RectTransform> _unlockRowRoots = new List<RectTransform>();
         readonly List<UnlockEntry> _catalog = new List<UnlockEntry>();
 
         GameObject _tomes;
         GameObject _unlocks;
-        Transform _unlockRowsRoot;
+        UiScrollGrid _unlockScroll;
         Font _font;
         Text _tomeSilver;
         Text _unlockSilver;
@@ -98,10 +97,10 @@ namespace RiftSurvivors.UI
 
             Text title = MakeHeadingAt(_tomes.transform, "TomeTitle", "SILVER TOME", 46, Color.white,
                 TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
-            AddGlow(title, Palette.Amber);
+            AddGlow(title, UiTheme.Accent);
 
             Image silverChip = MakeSliced(_tomes.transform, "TomeSilverChip", "panel_dark", Color.white);
-            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 352), new Vector2(360, 44));
+            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(360, 44));
             MakeIcon(silverChip.transform, "Icon", "icon_silver", new Color(0.82f, 0.90f, 1f),
                 new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
             _tomeSilver = MakeText(silverChip.transform, "TomeSilver", "SILVER 000", 26, new Color(0.8f, 0.9f, 1f),
@@ -152,7 +151,7 @@ namespace RiftSurvivors.UI
                 int cost = meta.TomeCost(i);
                 _tomeRows[i].text = names[i] + "   Lv " + level + "\n"
                     + "<size=18><color=#B8C4D8>" + effects[i] + "</color></size>   <size=20><color=#FFD35A>COST " + cost + "s</color></size>";
-                _tomeRows[i].color = i == selected ? Palette.Cyan : Color.white;
+                _tomeRows[i].color = i == selected ? UiTheme.Accent : Color.white;
                 _tomeRows[i].fontStyle = i == selected ? FontStyle.Bold : FontStyle.Normal;
             }
         }
@@ -170,10 +169,10 @@ namespace RiftSurvivors.UI
 
             Text title = MakeHeadingAt(_unlocks.transform, "UnlockTitle", "UNLOCKS", 46, Color.white,
                 TextAnchor.MiddleCenter, _font, new Vector2(0.5f, 0.5f), new Vector2(0, 428), new Vector2(1200, 80));
-            AddGlow(title, Palette.Amber);
+            AddGlow(title, UiTheme.Accent);
 
             Image silverChip = MakeSliced(_unlocks.transform, "UnlockSilverChip", "panel_dark", Color.white);
-            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 352), new Vector2(360, 44));
+            Anchor(silverChip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(360, 44));
             MakeIcon(silverChip.transform, "Icon", "icon_silver", new Color(0.82f, 0.90f, 1f),
                 new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(28, 28));
             _unlockSilver = MakeText(silverChip.transform, "UnlockSilver", "SILVER 000", 26,
@@ -183,8 +182,9 @@ namespace RiftSurvivors.UI
             silverRt.offsetMin = new Vector2(52, 0);
             silverRt.offsetMax = new Vector2(-14, 0);
 
-            _unlockRowsRoot = MakeRect("UnlockRows", _unlocks.transform);
-            Stretch((RectTransform)_unlockRowsRoot);
+            _unlockScroll = new UiScrollGrid(_unlocks.transform, new Vector2(0, 0), new Vector2(0.52f, 1),
+                new Vector2(50, 110), new Vector2(-10, -120),
+                new Vector2(760, 50), new Vector2(0, 8), 1, new RectOffset(6, 6, 6, 6));
 
             // Owned collection sits in the right-hand column so the buyable list can grow freely.
             Image collectionPanel = MakeSliced(_unlocks.transform, "CollectionPanel", "panel_wood", Color.white);
@@ -213,18 +213,16 @@ namespace RiftSurvivors.UI
                 new Vector2(0, -350), new Vector2(900, 30));
         }
 
-        void EnsureUnlockRows(int count)
+        void EnsureUnlockRows(int count) => _unlockScroll.EnsureCount(count, BuildUnlockRow);
+
+        RectTransform BuildUnlockRow(int i)
         {
-            while (_unlockRows.Count < count)
-            {
-                int i = _unlockRows.Count;
-                Text row = MakeMenuRow(_unlockRowsRoot, "Unlock" + i, "", 17, _font,
-                    new Vector2(0.5f, 0.5f), new Vector2(-540, 220 - i * 56), new Vector2(760, 50),
-                    "panel_dark", Color.white, Color.white,
-                    () => UnlockClicked?.Invoke(i), TextAnchor.MiddleLeft, 16f);
-                _unlockRows.Add(row);
-                _unlockRowRoots.Add((RectTransform)row.transform.parent);
-            }
+            Text row = MakeMenuRow(_unlockScroll.Content, "Unlock" + i, "", 17, _font,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 50),
+                "panel_dark", Color.white, Color.white,
+                () => UnlockClicked?.Invoke(i), TextAnchor.MiddleLeft, 16f);
+            _unlockRows.Add(row);
+            return (RectTransform)row.transform.parent;
         }
 
         /// <summary>The current purchasable rows in display order; row index maps directly onto this list.</summary>
@@ -330,13 +328,7 @@ namespace RiftSurvivors.UI
 
             for (int i = 0; i < _unlockRows.Count; i++)
             {
-                if (i >= _catalog.Count)
-                {
-                    _unlockRowRoots[i].gameObject.SetActive(false);
-                    continue;
-                }
-                _unlockRowRoots[i].gameObject.SetActive(true);
-                _unlockRowRoots[i].anchoredPosition = new Vector2(-540, 220 - i * 56);
+                if (i >= _catalog.Count) continue;
 
                 UnlockEntry entry = _catalog[i];
                 bool afford = meta.Data.Silver >= entry.Cost;
@@ -347,8 +339,8 @@ namespace RiftSurvivors.UI
                     + "   -   " + entry.Cost + "s";
                 _unlockRows[i].fontStyle = i == selected ? FontStyle.Bold : FontStyle.Normal;
                 _unlockRows[i].color = i == selected
-                    ? Palette.Cyan
-                    : afford ? Palette.A(Color.white, 0.75f) : Palette.A(Palette.Red, 0.6f);
+                    ? UiTheme.Accent
+                    : afford ? Palette.A(UiTheme.Text, 0.8f) : Palette.A(UiTheme.Danger, 0.75f);
             }
 
             RenderCollection();
