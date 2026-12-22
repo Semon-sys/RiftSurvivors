@@ -275,7 +275,11 @@ namespace RiftSurvivors.Core
             if (ring > 0f)
             {
                 float n = MountainNoise(x, z);
-                h += ring * (18f + 5f * n);
+                float rise = ring * (18f + 5f * n);
+                // Stepped rim: quantise the rise into 5-unit slabs so the border reads as
+                // stacked cliff terraces like the reference instead of one smooth ramp.
+                float terraced = Mathf.Round(rise / 5f) * 5f;
+                h += Mathf.Lerp(rise, terraced, ring * 0.7f);
             }
 
             // Plazas win over the border ring, so a pad at the mountain foot stays flat.

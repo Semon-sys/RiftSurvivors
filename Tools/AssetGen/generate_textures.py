@@ -39,7 +39,7 @@ REQUIRED = [
     "tex_grass", "tex_dirt_path", "tex_cliff", "tex_sand",
     "tex_sandstone", "tex_crystal", "tex_basalt",
     "tex_desert", "tex_stone", "tex_wood",
-    "tex_palette_atlas", "tex_portal_swirl", "tex_cliff_moss",
+    "tex_palette_atlas", "tex_portal_swirl", "tex_cliff_moss", "tex_moss_ground", "tex_cliff_earth",
 ]
 
 
@@ -113,10 +113,10 @@ def write_png_fallback(width, height, rgba, path):
 # ------------------------------------------------------------------ palettes
 # Vibrant, high-contrast ramps (dark -> bright) instead of muddy gray-browns.
 
-GRASS = [(20, 76, 32), (30, 104, 40), (44, 136, 48), (64, 168, 56),
-         (96, 196, 66), (140, 224, 84)]
-DIRT = [(74, 52, 30), (104, 74, 44), (138, 100, 60), (172, 130, 82),
-        (206, 166, 112), (232, 200, 150)]
+GRASS = [(14, 34, 18), (24, 54, 24), (36, 78, 30), (52, 102, 38),
+         (76, 126, 46), (106, 158, 60)]
+DIRT = [(56, 40, 24), (84, 60, 36), (116, 84, 50), (148, 110, 66),
+        (182, 140, 90), (212, 176, 124)]
 CLIFF = [(44, 56, 76), (62, 78, 102), (86, 106, 132), (116, 140, 168),
          (154, 180, 204), (204, 224, 238)]
 SAND = [(188, 128, 40), (216, 160, 58), (238, 190, 88), (250, 218, 124),
@@ -129,6 +129,8 @@ BASALT = [(16, 16, 24), (26, 26, 36), (40, 40, 54), (58, 58, 76),
           (255, 92, 36), (255, 160, 48)]
 MOSS = [(30, 40, 24), (46, 64, 32), (66, 92, 40), (96, 128, 52),
         (140, 168, 72), (196, 214, 120)]
+MOSS_GROUND = [(34, 48, 28), (46, 64, 34), (60, 82, 42), (78, 102, 50),
+               (98, 124, 58), (126, 150, 72)]
 WOOD = [(70, 34, 12), (98, 52, 18), (128, 70, 24), (158, 94, 34),
         (190, 122, 48), (222, 158, 72)]
 
@@ -160,6 +162,10 @@ def tex_grass():
         c.set_wrap(x, y + 1, GRASS[0])
     for _ in range(18):                              # bright tufts
         c.rect_wrap(rng.randrange(64), rng.randrange(64), 2, 1, GRASS[5])
+    for _ in range(14):                              # mossy earth patches
+        x, y = rng.randrange(64), rng.randrange(64)
+        w, h = rng.choice([(2, 1), (3, 2), (2, 2)])
+        c.rect_wrap(x, y, w, h, DIRT[1] if rng.random() < 0.35 else GRASS[0])
     for _ in range(9):                               # flowers
         x, y = rng.randrange(64), rng.randrange(64)
         color = rng.choice([(255, 236, 120), (255, 128, 196), (255, 255, 255)])
@@ -348,6 +354,62 @@ def tex_cliff_moss():
     return c
 
 
+CLIFF_EARTH = [(46, 30, 22), (74, 50, 34), (104, 72, 46), (136, 98, 62),
+               (168, 126, 80), (204, 164, 108)]
+MOSS_LEDGE = [(66, 84, 40), (90, 110, 48)]
+
+
+def tex_cliff_earth():
+    """Warm packed-earth cliff: broad strata blocks, dark seams and mossy ledges."""
+    rng = random.Random(67)
+    c = Canvas(64, 64, fill=CLIFF_EARTH[1])
+    y = 0
+    while y < 64:                                   # strata bands
+        band = rng.randrange(6, 14)
+        c.rect(0, y, 64, band, rng.choice(CLIFF_EARTH[1:4]))
+        c.rect(0, y, 64, 1, CLIFF_EARTH[0])          # deep seam
+        c.rect(0, y + 1, 64, 1, CLIFF_EARTH[4])      # lit lip
+        x = rng.randrange(0, 20)
+        while x < 64:                               # block splits
+            c.rect(x, y + 1, 1, band - 1, CLIFF_EARTH[0])
+            x += rng.randrange(12, 26)
+        y += band
+    for _ in range(10):                             # big flat faces
+        x, yy = rng.randrange(64), rng.randrange(64)
+        w, h = rng.randrange(6, 16), rng.randrange(4, 10)
+        c.rect_wrap(x, yy, w, h, rng.choice(CLIFF_EARTH[2:5]))
+        c.rect_wrap(x, yy + h - 1, w, 1, CLIFF_EARTH[0])
+    for _ in range(10):                             # mossy ledges
+        x, yy = rng.randrange(64), rng.randrange(64)
+        c.rect_wrap(x, yy, rng.randrange(4, 12), rng.randrange(1, 3), rng.choice(MOSS_LEDGE))
+    for _ in range(40):                             # grit
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(CLIFF_EARTH))
+    return c
+
+
+def tex_moss_ground():
+    """Soft moss carpet: broad flat patches, sparse blades and tiny earth flecks."""
+    rng = random.Random(53)
+    c = Canvas(64, 64)
+    for y in range(0, 64, 8):                        # broad 8x8 base blocks
+        for x in range(0, 64, 8):
+            c.rect(x, y, 8, 8, rng.choice(MOSS_GROUND[1:4]))
+    for _ in range(24):                             # big dark / light patches
+        x, y = rng.randrange(64), rng.randrange(64)
+        w, h = rng.choice([(5, 4), (7, 5), (4, 6), (6, 3)])
+        tone = rng.choice([MOSS_GROUND[0], MOSS_GROUND[2], MOSS_GROUND[4]])
+        c.rect_wrap(x, y, w, h, tone)
+    for _ in range(60):                             # short blades
+        x, y = rng.randrange(64), rng.randrange(64)
+        lit = rng.choice(MOSS_GROUND[3:6])
+        for k in range(rng.choice([1, 2, 2, 3])):
+            c.set_wrap(x, y - k, lit)
+        c.set_wrap(x, y + 1, MOSS_GROUND[0])
+    for _ in range(10):                             # earth flecks
+        c.rect_wrap(rng.randrange(64), rng.randrange(64), rng.choice([1, 2]), 1, DIRT[0])
+    return c
+
+
 def tex_desert():
     """Legacy alias texture: sun-bleached dunes with warm shadow bands."""
     rng = random.Random(41)
@@ -483,6 +545,8 @@ TEXTURES = [
     ("tex_palette_atlas", tex_palette_atlas),
     ("tex_portal_swirl", tex_portal_swirl),
     ("tex_cliff_moss", tex_cliff_moss),
+    ("tex_moss_ground", tex_moss_ground),
+    ("tex_cliff_earth", tex_cliff_earth),
 ]
 
 

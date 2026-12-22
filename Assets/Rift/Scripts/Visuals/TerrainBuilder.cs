@@ -29,9 +29,9 @@ namespace RiftSurvivors.Visuals
         /// <summary>One chunk mesh per master sector (3x3).</summary>
         public const int ChunkCountTarget = 9;
 
-        const float GroundTileSize = 6f;
+        const float GroundTileSize = 9f;
         const float RockTileSize = 5f;
-        const int MaxPropClusters = 300;
+        const int MaxPropClusters = 360;
 
         enum PropKind
         {
@@ -68,15 +68,61 @@ namespace RiftSurvivors.Visuals
         Material _crystalMaterialA;
         Material _crystalMaterialB;
         Material _deadWoodMaterial;
+        Material _mistMaterial;
+        Material _shaftMaterial;
 
         /// <summary>Number of sector chunk meshes built for the current world.</summary>
         public int ChunkCount => _chunks.Count;
+
+        bool _rebuilding;
+        bool _subscribed;
+
+        void SubscribeRebuilt()
+        {
+            if (_subscribed) return;
+            TerrainField.Rebuilt += OnTerrainFieldRebuilt;
+            _subscribed = true;
+        }
+
+        void UnsubscribeRebuilt()
+        {
+            if (!_subscribed) return;
+            TerrainField.Rebuilt -= OnTerrainFieldRebuilt;
+            _subscribed = false;
+        }
+
+        void OnEnable()
+        {
+            SubscribeRebuilt();
+        }
+
+        void OnDisable()
+        {
+            UnsubscribeRebuilt();
+        }
+
+        void OnDestroy()
+        {
+            UnsubscribeRebuilt();
+        }
+
+        void OnTerrainFieldRebuilt(int seed)
+        {
+            if (this == null || gameObject == null)
+            {
+                UnsubscribeRebuilt();
+                return;
+            }
+            if (_rebuilding) return;
+            RebuildFromField();
+        }
 
         public static TerrainBuilder Create(Transform parent)
         {
             var go = new GameObject("World");
             go.transform.SetParent(parent, false);
             var builder = go.AddComponent<TerrainBuilder>();
+            builder.SubscribeRebuilt();
             builder.Build();
             return builder;
         }
@@ -94,8 +140,17 @@ namespace RiftSurvivors.Visuals
         /// <summary>Rebuilds the chunk meshes and props after <see cref="TerrainField.Rebuild"/> changed the map.</summary>
         public void RebuildFromField()
         {
-            ClearChildren();
-            Build();
+            if (_rebuilding) return;
+            _rebuilding = true;
+            try
+            {
+                ClearChildren();
+                Build();
+            }
+            finally
+            {
+                _rebuilding = false;
+            }
         }
 
         void ClearChildren()
@@ -104,6 +159,8 @@ namespace RiftSurvivors.Visuals
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 GameObject go = transform.GetChild(i).gameObject;
+                MeshCollider mc = go.GetComponent<MeshCollider>();
+                if (mc != null) mc.enabled = false;
                 go.SetActive(false);
                 if (Application.isPlaying) Destroy(go);
                 else DestroyImmediate(go);
@@ -134,6 +191,8 @@ namespace RiftSurvivors.Visuals
             _crystalMaterialA = null;
             _crystalMaterialB = null;
             _deadWoodMaterial = null;
+            _mistMaterial = null;
+            _shaftMaterial = null;
         }
 
         // --------------------------------------------------------------- biome
@@ -147,7 +206,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return "tex_sand";
                     case BiomeId.CrystalCanyon:
                     case BiomeId.AshenWastes: return "tex_basalt";
-                    default: return "tex_grass";
+                    default: return "tex_moss_ground";
                 }
             }
         }
@@ -174,7 +233,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return "tex_sandstone";
                     case BiomeId.AshenWastes: return "tex_basalt";
                     case BiomeId.CrystalCanyon: return "tex_cliff";
-                    default: return "tex_dirt_path";
+                    default: return "tex_cliff_earth";
                 }
             }
         }
@@ -185,10 +244,10 @@ namespace RiftSurvivors.Visuals
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(0.95f, 0.86f, 0.68f);
-                    case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.92f);
-                    case BiomeId.AshenWastes: return new Color(0.82f, 0.68f, 0.62f);
-                    default: return new Color(0.66f, 0.58f, 0.42f);
+                    case BiomeId.Desert: return new Color(1f, 0.92f, 0.72f);
+                    case BiomeId.CrystalCanyon: return new Color(0.84f, 0.76f, 0.98f);
+                    case BiomeId.AshenWastes: return new Color(0.90f, 0.78f, 0.72f);
+                    default: return new Color(0.92f, 0.96f, 0.78f);
                 }
             }
         }
@@ -199,9 +258,9 @@ namespace RiftSurvivors.Visuals
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(0.82f, 0.64f, 0.44f);
-                    case BiomeId.CrystalCanyon: return new Color(0.82f, 0.58f, 0.92f);
-                    default: return new Color(0.58f, 0.45f, 0.30f);
+                    case BiomeId.Desert: return new Color(0.92f, 0.74f, 0.52f);
+                    case BiomeId.CrystalCanyon: return new Color(0.90f, 0.70f, 0.98f);
+                    default: return new Color(0.78f, 0.60f, 0.38f);
                 }
             }
         }
@@ -212,10 +271,10 @@ namespace RiftSurvivors.Visuals
             {
                 switch (Biome)
                 {
-                    case BiomeId.Desert: return new Color(0.90f, 0.68f, 0.46f);
-                    case BiomeId.CrystalCanyon: return new Color(0.78f, 0.66f, 1f);
-                    case BiomeId.AshenWastes: return new Color(0.86f, 0.66f, 0.60f);
-                    default: return new Color(0.72f, 0.58f, 0.42f);
+                    case BiomeId.Desert: return new Color(0.96f, 0.76f, 0.54f);
+                    case BiomeId.CrystalCanyon: return new Color(0.86f, 0.76f, 1f);
+                    case BiomeId.AshenWastes: return new Color(0.92f, 0.74f, 0.68f);
+                    default: return new Color(0.76f, 0.62f, 0.46f);
                 }
             }
         }
@@ -230,7 +289,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return new Color(0.78f, 0.62f, 0.48f);
                     case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.88f);
                     case BiomeId.AshenWastes: return new Color(0.70f, 0.58f, 0.56f);
-                    default: return new Color(0.48f, 0.42f, 0.32f);
+                    default: return new Color(0.58f, 0.50f, 0.38f);
                 }
             }
         }
@@ -247,9 +306,9 @@ namespace RiftSurvivors.Visuals
 
             _terrainMaterials = new[]
             {
-                TexturedMaterial(GroundTexture, GroundTint, 0.12f),
-                TexturedMaterial(AccentTexture, AccentTint, 0.10f),
-                TexturedMaterial(CliffTexture, CliffTint, 0.08f)
+                TexturedMaterial(GroundTexture, GroundTint, 0.12f, GroundTileSize),
+                TexturedMaterial(AccentTexture, AccentTint, 0.10f, GroundTileSize),
+                TexturedMaterial(CliffTexture, CliffTint, 0.08f, RockTileSize)
             };
 
             for (int sectorZ = 0; sectorZ < GenerativeMapBuilder.SectorsPerSide; sectorZ++)
@@ -268,6 +327,7 @@ namespace RiftSurvivors.Visuals
                     go.AddComponent<MeshCollider>().sharedMesh = mesh;
                 }
             }
+            Physics.SyncTransforms();
         }
 
         /// <summary>Builds one sector's flat-shaded low-poly mesh from the shared vertex grid.</summary>
@@ -397,7 +457,16 @@ namespace RiftSurvivors.Visuals
                         * Mathf.Sin(center.z * 0.071f + Mathf.Sin(center.x * 0.036f) * 1.7f);
             patch = Mathf.Clamp01(0.5f + patch * 0.5f);
 
-            Color color = Color.Lerp(new Color(0.44f, 0.54f, 0.34f), new Color(1.06f, 1.02f, 0.60f), patch);
+            Color color;
+            if (Biome == BiomeId.VerdantRuins || Biome == BiomeId.Forest)
+            {
+                color = Color.Lerp(new Color(0.52f, 0.58f, 0.36f), new Color(1.04f, 0.98f, 0.66f), patch);
+            }
+            else
+            {
+                // Other biomes keep their own albedo: only a gentle warm value break-up.
+                color = Color.Lerp(new Color(0.88f, 0.84f, 0.78f), new Color(1.06f, 1.02f, 0.94f), patch);
+            }
             color = Color.Lerp(color, new Color(1.06f, 1.00f, 0.82f), elevation * 0.4f);
             color = Color.Lerp(color, RockVertexTint, Mathf.Clamp01((slope - 16f) / 18f) * 0.85f);
             color = Color.Lerp(color, new Color(1f, 0.90f, 0.70f), Mathf.Clamp01(path) * 0.45f);
@@ -418,9 +487,17 @@ namespace RiftSurvivors.Visuals
             }
         }
 
-        Material TexturedMaterial(string textureName, Color tint, float smoothness)
+        /// <summary>
+        /// Terrain material on the stylized shader: triplanar base map, vertex-colour
+        /// moss shading, flat-shaded facets and main-light soft shadows. Falls back to
+        /// URP Lit if the shader was stripped.
+        /// </summary>
+        Material TexturedMaterial(string textureName, Color tint, float smoothness, float tileSize)
         {
-            Material material = PrimitiveFactory.Material(tint);
+            Shader stylized = Shader.Find("Rift/Stylized Terrain");
+            Material material = stylized != null ? new Material(stylized) : PrimitiveFactory.Material(tint);
+            material.color = tint;
+
             Texture2D texture = ModelLibrary.LoadTexture(textureName);
             if (texture != null)
             {
@@ -429,10 +506,47 @@ namespace RiftSurvivors.Visuals
                 material.mainTexture = texture;
                 material.mainTextureScale = Vector2.one;
             }
+
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+            if (material.HasProperty("_TextureScale")) material.SetFloat("_TextureScale", 1f / Mathf.Max(1f, tileSize));
+            if (material.HasProperty("_TriplanarSharpness")) material.SetFloat("_TriplanarSharpness", 6f);
+            if (material.HasProperty("_VertexColorStrength")) material.SetFloat("_VertexColorStrength", 1f);
+            if (material.HasProperty("_AmbientBoost")) material.SetFloat("_AmbientBoost", 1f);
+            if (material.HasProperty("_HeightFogDensity")) material.SetFloat("_HeightFogDensity",
+                Biome == BiomeId.VerdantRuins || Biome == BiomeId.Forest ? 0.34f : 0f);
+            if (material.HasProperty("_HeightFogColor")) material.SetColor("_HeightFogColor", new Color(0.13f, 0.20f, 0.20f));
+            if (material.HasProperty("_HeightFogBase")) material.SetFloat("_HeightFogBase", 1.5f);
+            if (material.HasProperty("_HeightFogFalloff")) material.SetFloat("_HeightFogFalloff", 0.11f);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
             material.enableInstancing = true;
             return material;
+        }
+
+        /// <summary>
+        /// Foliage material on the stylized shader with wind sway. Canopies and bushes
+        /// share it so the whole grove moves in one phase.
+        /// </summary>
+        Material FoliageMaterial(ref Material slot, Color color, float wind = 0.14f)
+        {
+            if (slot != null) return slot;
+            Shader stylized = Shader.Find("Rift/Stylized Terrain");
+            if (stylized == null)
+            {
+                slot = PrimitiveFactory.Material(color);
+                return slot;
+            }
+
+            slot = new Material(stylized) { color = color };
+            slot.SetColor("_BaseColor", color);
+            slot.SetFloat("_VertexColorStrength", 0f);
+            slot.SetFloat("_TextureScale", 0.35f);
+            slot.SetFloat("_WindStrength", wind);
+            slot.SetFloat("_WindSpeed", 1.3f);
+            slot.SetFloat("_Smoothness", 0.05f);
+            slot.enableInstancing = true;
+            return slot;
         }
 
         /// <summary>Flat-shaded vertex accumulator for one terrain layer.</summary>
@@ -480,14 +594,16 @@ namespace RiftSurvivors.Visuals
                 float z = NextFloat() * map.WorldSize - half;
                 float radius = Mathf.Sqrt(x * x + z * z);
 
-                bool borderGrove = radius > 100f;
+                bool borderGrove = radius > 75f;
                 bool nearLandmark = false;
                 foreach (PoiPlacement poi in map.Pois)
                 {
                     float dx = x - poi.Position.x;
                     float dz = z - poi.Position.y;
                     float limit = poi.Radius + 8f;
-                    if (dx * dx + dz * dz < limit * limit) { nearLandmark = true; break; }
+                    float distanceSqr = dx * dx + dz * dz;
+                    if (distanceSqr < poi.Radius * poi.Radius * 0.72f) { nearLandmark = false; break; } // plaza floor stays clear
+                    if (distanceSqr < limit * limit) { nearLandmark = true; break; }
                 }
                 if (!borderGrove && !nearLandmark) continue;
 
@@ -500,6 +616,25 @@ namespace RiftSurvivors.Visuals
                 SpawnPropCluster(root, new Vector2(x, z), kind, 2 + _rng.Next(3));
                 placed++;
             }
+
+            // Undergrowth: small tufts hug the foot of cliffs and the border rim, where
+            // the ground tips past 28 degrees but is not yet a wall.
+            int undergrowth = 0;
+            bool forest = Biome == BiomeId.VerdantRuins || Biome == BiomeId.Forest;
+            for (int attempt = 0; attempt < 4000 && forest && undergrowth < 140; attempt++)
+            {
+                float x = NextFloat() * map.WorldSize - half;
+                float z = NextFloat() * map.WorldSize - half;
+                Vector3 normal = TerrainField.SampleNormal(x, z);
+                if (normal.y < 0.55f || normal.y > 0.88f) continue;
+                if (map.PathInfluence(x, z) > 0.3f) continue;
+                float height = TerrainField.SampleHeight(x, z);
+                SpawnBrush(root, new Vector3(x, height, z), 0.7f + NextFloat() * 0.8f);
+                undergrowth++;
+            }
+
+            ScatterMist(Group("Mist"));
+            ScatterLightShafts(Group("LightShafts"));
         }
 
         void SpawnPropCluster(Transform parent, Vector2 center, PropKind kind, int members)
@@ -610,7 +745,7 @@ namespace RiftSurvivors.Visuals
             tree.transform.position = position;
             tree.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
 
-            float trunkHeight = (1.9f + NextFloat() * 0.9f) * scale;
+            float trunkHeight = (1.8f + NextFloat() * 0.7f) * scale;
             Material trunkMaterial = PropMaterial(ref _deadWoodMaterial, new Color(0.30f, 0.21f, 0.13f));
             const int segments = 2;
             for (int i = 0; i < segments; i++)
@@ -622,15 +757,15 @@ namespace RiftSurvivors.Visuals
                 trunk.transform.localPosition = new Vector3(
                     (i == 1 ? 0.08f : 0f) * scale, segmentHeight * (i + 0.5f), (i == 1 ? -0.05f : 0f) * scale);
                 trunk.transform.localScale = new Vector3(
-                    (0.34f - i * 0.08f) * scale, segmentHeight * 0.5f, (0.34f - i * 0.08f) * scale);
+                    (0.46f - i * 0.10f) * scale, segmentHeight * 0.5f, (0.46f - i * 0.10f) * scale);
                 trunk.transform.localRotation = Quaternion.Euler(i == 1 ? 6f : 0f, NextFloat() * 360f, i == 1 ? -5f : 0f);
                 trunk.layer = 2;
                 trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMaterial;
                 RemoveCollider(trunk);
             }
 
-            Material canopy = PropMaterial(ref _pineMaterial, new Color(0.20f, 0.40f, 0.13f));
-            Material canopyDark = PropMaterial(ref _canopyDarkMaterial, new Color(0.12f, 0.24f, 0.09f));
+            Material canopy = FoliageMaterial(ref _pineMaterial, new Color(0.24f, 0.46f, 0.16f));
+            Material canopyDark = FoliageMaterial(ref _canopyDarkMaterial, new Color(0.12f, 0.24f, 0.09f), 0.10f);
             int blobs = 5 + _rng.Next(3);
             for (int i = 0; i < blobs; i++)
             {
@@ -641,11 +776,11 @@ namespace RiftSurvivors.Visuals
                 leaf.AddComponent<MeshRenderer>().sharedMaterial = i % 3 == 0 ? canopyDark : canopy;
 
                 float angle = i / (float)blobs * Mathf.PI * 2f + NextFloat() * 0.6f;
-                float radius = i == 0 ? 0f : (0.5f + NextFloat() * 0.45f) * scale;
-                float y = trunkHeight + (i == 0 ? 0.7f : 0.15f + NextFloat() * 0.5f) * scale;
+                float radius = i == 0 ? 0f : (0.55f + NextFloat() * 0.4f) * scale;
+                float y = trunkHeight + (i == 0 ? 0.9f : 0.2f + NextFloat() * 0.5f) * scale;
                 leaf.transform.localPosition = new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
-                float size = (1.2f + NextFloat() * 0.7f) * scale;
-                leaf.transform.localScale = new Vector3(size * 1.25f, size * 0.85f, size * 1.25f);
+                float size = (i == 0 ? 1.3f + NextFloat() * 0.5f : 0.9f + NextFloat() * 0.6f) * scale;
+                leaf.transform.localScale = new Vector3(size * 1.35f, size * 0.75f, size * 1.35f);
                 leaf.transform.localRotation = Quaternion.Euler(NextFloat() * 24f, NextFloat() * 360f, NextFloat() * 24f);
             }
         }
@@ -779,6 +914,7 @@ namespace RiftSurvivors.Visuals
             rock.transform.rotation = Quaternion.Euler(NextFloat() * 18f - 9f, NextFloat() * 360f, NextFloat() * 18f - 9f);
             rock.transform.localScale = new Vector3(scale * 1.1f, scale * 0.72f, scale);
             rock.layer = 2;
+            RemoveCollider(rock);
             rock.GetComponent<MeshRenderer>().sharedMaterial = PropMaterial(ref _rockMaterial, RockColor());
         }
 
@@ -802,6 +938,7 @@ namespace RiftSurvivors.Visuals
                 piece.transform.localRotation = Quaternion.Euler(NextFloat() * 20f - 10f, NextFloat() * 360f, NextFloat() * 20f - 10f);
                 piece.transform.localScale = new Vector3(0.4f * scale, height * 0.5f, 0.4f * scale);
                 piece.layer = 2;
+                RemoveCollider(piece);
                 piece.GetComponent<MeshRenderer>().sharedMaterial = stone;
                 y += height * 0.8f;
             }
@@ -822,7 +959,7 @@ namespace RiftSurvivors.Visuals
                 flower.transform.SetParent(parent, false);
                 flower.transform.position = new Vector3(x, h + 0.12f, z);
                 flower.transform.localScale = Vector3.one * (0.08f + NextFloat() * 0.08f);
-                Destroy(flower.GetComponent<Collider>());
+                RemoveCollider(flower);
                 flower.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
             }
         }
@@ -843,7 +980,7 @@ namespace RiftSurvivors.Visuals
                 crystal.transform.position = new Vector3(x, h + 0.7f * scale, z);
                 crystal.transform.rotation = Quaternion.Euler(NextFloat() * 24f - 12f, NextFloat() * 360f, NextFloat() * 24f - 12f);
                 crystal.transform.localScale = new Vector3(0.22f * scale, (1.2f + NextFloat() * 1.6f) * scale, 0.22f * scale);
-                Destroy(crystal.GetComponent<Collider>());
+                RemoveCollider(crystal);
                 crystal.GetComponent<MeshRenderer>().sharedMaterial = NextFloat() > 0.5f ? first : second;
             }
         }
@@ -862,7 +999,7 @@ namespace RiftSurvivors.Visuals
                 blob.transform.SetParent(brush.transform, false);
                 blob.transform.localPosition = new Vector3(NextFloat() * 0.9f - 0.45f, 0.35f + i * 0.25f, NextFloat() * 0.9f - 0.45f);
                 blob.transform.localScale = new Vector3(1.1f - i * 0.2f, 0.65f, 1.1f - i * 0.2f) * scale;
-                Destroy(blob.GetComponent<Collider>());
+                RemoveCollider(blob);
                 blob.GetComponent<MeshRenderer>().sharedMaterial = leaves;
             }
         }
@@ -882,7 +1019,134 @@ namespace RiftSurvivors.Visuals
                 segment.transform.localRotation = Quaternion.Euler(NextFloat() * 16f - 8f, NextFloat() * 360f, NextFloat() * 16f - 8f);
                 segment.transform.localScale = new Vector3(0.4f - i * 0.1f, 0.5f * scale, 0.4f - i * 0.1f);
                 segment.layer = 2;
+                RemoveCollider(segment);
                 segment.GetComponent<MeshRenderer>().sharedMaterial = bark;
+            }
+        }
+
+        // ---------------------------------------------------------------- mist
+
+        static Texture2D _mistTexture;
+
+        static Texture2D MistTexture
+        {
+            get
+            {
+                if (_mistTexture != null) return _mistTexture;
+                const int size = 64;
+                _mistTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                var pixels = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x + 0.5f) / size * 2f - 1f;
+                        float dy = (y + 0.5f) / size * 2f - 1f;
+                        float d = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                        float a = d * d * (3f - 2f * d);
+                        pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                _mistTexture.SetPixels32(pixels);
+                _mistTexture.Apply(false);
+                return _mistTexture;
+            }
+        }
+
+        /// <summary>
+        /// Stylized god rays: crossed soft cards leaning along the sun direction in the
+        /// border groves. Cheap geometry, but it reads as light spilling through the canopy.
+        /// </summary>
+        void ScatterLightShafts(Transform parent)
+        {
+            Shader shader = Shader.Find("Rift/Soft Particle");
+            if (shader == null) return;
+            if (_shaftMaterial == null)
+            {
+                _shaftMaterial = new Material(shader);
+                _shaftMaterial.SetTexture("_MainTex", MistTexture);
+                _shaftMaterial.SetColor("_Color", new Color(1f, 0.86f, 0.58f, 0.10f));
+                _shaftMaterial.SetFloat("_FadeDistance", 6f);
+            }
+
+            GenerativeMapBuilder map = TerrainField.Current;
+            float half = map.WorldSize * 0.5f;
+            int placed = 0;
+            for (int attempt = 0; attempt < 1500 && placed < 16; attempt++)
+            {
+                float x = NextFloat() * map.WorldSize - half;
+                float z = NextFloat() * map.WorldSize - half;
+                float radius = Mathf.Sqrt(x * x + z * z);
+                if (radius < 120f) continue;                       // border groves only
+                if (map.PathInfluence(x, z) > 0.3f) continue;
+                float height = TerrainField.SampleHeight(x, z);
+
+                var shaft = new GameObject("LightShaft");
+                shaft.transform.SetParent(parent, false);
+                shaft.transform.position = new Vector3(x, height, z);
+                shaft.transform.rotation = Quaternion.Euler(0f, NextFloat() * 180f, 0f);
+
+                float beamWidth = 3.5f + NextFloat() * 2f;
+                float beamHeight = 16f + NextFloat() * 8f;
+                for (int plane = 0; plane < 2; plane++)
+                {
+                    var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    quad.name = "Shaft";
+                    quad.transform.SetParent(shaft.transform, false);
+                    quad.transform.localPosition = new Vector3(0f, beamHeight * 0.45f, 0f);
+                    quad.transform.localRotation = Quaternion.Euler(0f, plane * 90f, -14f);
+                    quad.transform.localScale = new Vector3(beamWidth, beamHeight, 1f);
+                    quad.layer = 2;
+                    quad.GetComponent<MeshRenderer>().sharedMaterial = _shaftMaterial;
+                    RemoveCollider(quad);
+                }
+                placed++;
+            }
+        }
+
+        /// <summary>
+        /// Soft mist cards pooling in the low ground. The shader fades each card
+        /// against the scene depth, so they never clip into hills (soft particles).
+        /// </summary>
+        void ScatterMist(Transform parent)
+        {
+            Shader shader = Shader.Find("Rift/Soft Particle");
+            if (shader == null) return;
+            if (_mistMaterial == null)
+            {
+                _mistMaterial = new Material(shader);
+                _mistMaterial.SetTexture("_MainTex", MistTexture);
+                _mistMaterial.SetColor("_Color", new Color(0.50f, 0.60f, 0.60f, 0.30f));
+                _mistMaterial.SetFloat("_FadeDistance", 4f);
+            }
+
+            GenerativeMapBuilder map = TerrainField.Current;
+            float half = map.WorldSize * 0.5f;
+            int placed = 0;
+            for (int attempt = 0; attempt < 2000 && placed < 44; attempt++)
+            {
+                float x = NextFloat() * map.WorldSize - half;
+                float z = NextFloat() * map.WorldSize - half;
+                if (x * x + z * z < 70f * 70f) continue;          // keep the hub clear
+                if (map.PathInfluence(x, z) > 0.3f) continue;
+                if (TerrainField.SampleNormal(x, z).y < 0.8f) continue;
+                float height = TerrainField.SampleHeight(x, z);
+                if (height > 6f) continue;                        // mist pools low
+
+                var card = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                card.name = "Mist";
+                card.transform.SetParent(parent, false);
+                card.transform.position = new Vector3(x, height + 0.9f, z);
+                card.transform.rotation = Quaternion.Euler(90f, NextFloat() * 360f, 0f);
+                card.transform.localScale = new Vector3(14f + NextFloat() * 14f, 9f + NextFloat() * 9f, 1f);
+                card.layer = 2;
+                card.GetComponent<MeshRenderer>().sharedMaterial = _mistMaterial;
+                RemoveCollider(card);
+                placed++;
             }
         }
 
@@ -904,27 +1168,37 @@ namespace RiftSurvivors.Visuals
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
 
             Color fog;
-            Color ambient;
+            Color sky;
+            Color equator;
+            Color ground;
             switch (Biome)
             {
                 case BiomeId.Desert:
-                    fog = new Color(0.92f, 0.72f, 0.42f);
-                    ambient = new Color(0.72f, 0.58f, 0.40f);
+                    fog = new Color(0.95f, 0.80f, 0.56f);
+                    sky = new Color(0.98f, 0.88f, 0.68f);
+                    equator = new Color(0.86f, 0.72f, 0.52f);
+                    ground = new Color(0.56f, 0.44f, 0.30f);
                     break;
                 case BiomeId.CrystalCanyon:
-                    fog = new Color(0.42f, 0.30f, 0.62f);
-                    ambient = new Color(0.42f, 0.34f, 0.60f);
+                    fog = new Color(0.62f, 0.52f, 0.84f);
+                    sky = new Color(0.74f, 0.66f, 0.96f);
+                    equator = new Color(0.58f, 0.50f, 0.78f);
+                    ground = new Color(0.36f, 0.30f, 0.48f);
                     break;
                 case BiomeId.AshenWastes:
-                    fog = new Color(0.52f, 0.34f, 0.30f);
-                    ambient = new Color(0.50f, 0.36f, 0.34f);
+                    fog = new Color(0.74f, 0.56f, 0.50f);
+                    sky = new Color(0.86f, 0.66f, 0.58f);
+                    equator = new Color(0.68f, 0.52f, 0.46f);
+                    ground = new Color(0.40f, 0.32f, 0.28f);
                     break;
                 default:
-                    fog = new Color(0.08f, 0.15f, 0.14f);
-                    ambient = new Color(0.17f, 0.24f, 0.21f);
+                    fog = new Color(0.10f, 0.16f, 0.16f);
+                    sky = new Color(0.13f, 0.19f, 0.21f);
+                    equator = new Color(0.11f, 0.15f, 0.14f);
+                    ground = new Color(0.06f, 0.08f, 0.06f);
                     break;
             }
 
@@ -932,7 +1206,11 @@ namespace RiftSurvivors.Visuals
             RenderSettings.fogColor = fog;
             RenderSettings.fogStartDistance = 110f;
             RenderSettings.fogEndDistance = 400f;
-            RenderSettings.ambientLight = ambient;
+            RenderSettings.ambientSkyColor = sky;
+            RenderSettings.ambientEquatorColor = equator;
+            RenderSettings.ambientGroundColor = ground;
+            Camera mainCam = Camera.main;
+            if (mainCam != null) mainCam.backgroundColor = fog;
         }
 
         void ApplySunLight()
@@ -949,15 +1227,16 @@ namespace RiftSurvivors.Visuals
             if (sun == null) return;
 
             RenderSettings.sun = sun;
-            sun.color = Biome == BiomeId.Desert ? new Color(1f, 0.88f, 0.62f)
-                : Biome == BiomeId.CrystalCanyon ? new Color(0.88f, 0.86f, 1f)
-                : Biome == BiomeId.AshenWastes ? new Color(1f, 0.76f, 0.60f)
-                : new Color(1f, 0.91f, 0.70f);
-            sun.intensity = Biome == BiomeId.Desert ? 1.45f : 1.30f;
-            sun.shadowStrength = 0.86f;
+            sun.shadows = LightShadows.Soft;
+            sun.color = Biome == BiomeId.Desert ? new Color(1f, 0.92f, 0.72f)
+                : Biome == BiomeId.CrystalCanyon ? new Color(0.92f, 0.90f, 1f)
+                : Biome == BiomeId.AshenWastes ? new Color(1f, 0.84f, 0.70f)
+                : new Color(1f, 0.87f, 0.70f);
+            sun.intensity = Biome == BiomeId.Desert ? 1.75f : 2.0f;
+            sun.shadowStrength = 0.82f;
             sun.transform.rotation = Quaternion.Euler(
-                Biome == BiomeId.Desert ? 52f : 38f,
-                Biome == BiomeId.Desert ? -38f : -32f,
+                Biome == BiomeId.Desert ? 52f : 40f,
+                Biome == BiomeId.Desert ? -38f : -34f,
                 0f);
         }
     }
