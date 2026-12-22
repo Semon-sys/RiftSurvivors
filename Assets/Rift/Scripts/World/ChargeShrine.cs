@@ -95,6 +95,8 @@ namespace RiftSurvivors.World
             Vector3[] vertices = BuildRingVertices(0.95f * _scale, 1.3f * _scale, RingSegments, out _progressTriangles);
             _progressMesh = new Mesh { name = "ShrineProgressRing" };
             _progressMesh.vertices = vertices;
+            // Submesh 0 must exist before SetProgressSteps trims it.
+            _progressMesh.SetTriangles(_progressTriangles, 0);
             _progressMesh.RecalculateBounds();
 
             var go = new GameObject("ProgressRing");

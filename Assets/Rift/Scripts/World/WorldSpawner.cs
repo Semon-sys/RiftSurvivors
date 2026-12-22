@@ -22,9 +22,9 @@ namespace RiftSurvivors.World
         public const int BossCurseAltars = 1;
         public const int ItemStatues = 1;
         public const int DuplicatorStations = 2;
-        public const int PaidChests = 12;
+        public const int PaidChests = 20;
         public const int GoldChests = 2;
-        public const int PotClusters = 6;
+        public const int PotClusters = 18;
         public const int PowerupSlots = 8;
 
         /// <summary>Spawns every interactable for one stage and returns their root object.</summary>
@@ -43,10 +43,10 @@ namespace RiftSurvivors.World
             IReadOnlyList<PoiPlacement> pois = TerrainField.Current.Pois;
             var chargePads = new List<PoiPlacement>();
             for (int i = 0; i < pois.Count; i++)
-                if (pois[i].Name.StartsWith("ChargeShrine")) chargePads.Add(pois[i]);
+                if (pois[i].Name.StartsWith("ShrinePad")) chargePads.Add(pois[i]);
 
             // -- charge shrines: one per carved pad, the rest orbiting the pad ring.
-            int chargeShrines = rng.Next(12, 16);
+            int chargeShrines = rng.Next(8, 11);
             for (int i = 0; i < chargeShrines; i++)
             {
                 bool golden = rng.NextDouble() < ChargeShrine.GoldenChance;
@@ -70,8 +70,8 @@ namespace RiftSurvivors.World
 
             for (int i = 0; i < GreedShrines; i++)
             {
-                string anchor = i == 0 ? "JungleCamp1" : "JungleCamp2";
-                GreedShrine.Create(AroundPoi(rng, Poi(pois, anchor), 4f, 7f, placed, MinSpacing), root.transform);
+                PoiPlacement anchor = pois[(i * 5 + 2) % pois.Count];
+                GreedShrine.Create(AroundPoi(rng, anchor, 4f, 7f, placed, MinSpacing), root.transform);
             }
 
             for (int i = 0; i < BossCurseAltars; i++)
@@ -82,8 +82,8 @@ namespace RiftSurvivors.World
 
             for (int i = 0; i < DuplicatorStations; i++)
             {
-                string anchor = i == 0 ? "JungleCamp1" : "JungleCamp2";
-                DuplicatorStation.Create(AroundPoi(rng, Poi(pois, anchor), 3f, 5f, placed, MinSpacing), root.transform);
+                PoiPlacement anchor = pois[(i * 7 + 3) % pois.Count];
+                DuplicatorStation.Create(AroundPoi(rng, anchor, 3f, 5f, placed, MinSpacing), root.transform);
             }
 
             for (int i = 0; i < PaidChests; i++)
@@ -96,7 +96,7 @@ namespace RiftSurvivors.World
 
             for (int i = 0; i < GoldChests; i++)
             {
-                string anchor = i == 0 ? "BossPortal" : "RiftPit";
+                string anchor = i == 0 ? "BossPortal" : "ShrinePad1";
                 Chest.Create(AroundPoi(rng, Poi(pois, anchor), 2.5f, 4f, placed, MinSpacing, true), root.transform, true);
             }
 
@@ -133,10 +133,15 @@ namespace RiftSurvivors.World
             // drakes) are fully retired: their classes stay for compatibility, but
             // nothing places them in a run any more.
 
-            // In-run gold vendors stand at fixed stalls just inside the spawn clearing.
+            // In-run gold vendors stand at each shop camp plaza plus one by spawn.
             Vector3 spawnCenter = Ground(Poi(pois, "Spawn").Position);
-            ShopNpc.Create(spawnCenter + new Vector3(5.5f, 0f, 4.5f), root.transform, ShopNpc.GoldShopId);
-            ShopNpc.Create(spawnCenter + new Vector3(-5.5f, 0f, 4.5f), root.transform, ShopNpc.ItemShopId);
+            ShopNpc.Create(spawnCenter + new Vector3(7f, 0f, 5f), root.transform, ShopNpc.GoldShopId);
+            for (int i = 0; i < 5; i++)
+            {
+                PoiPlacement camp = Poi(pois, "ShopCamp" + (i + 1));
+                string id = i == 0 ? ShopNpc.ItemShopId : ShopNpc.GoldShopId;
+                ShopNpc.Create(Ground(camp.Position), root.transform, id);
+            }
 
             // Weather lives with the run world so it is torn down between runs.
             Sandstorm.Create(root.transform);
@@ -190,9 +195,7 @@ namespace RiftSurvivors.World
 
                 if (new Vector2(point.x, point.z).sqrMagnitude < CenterClearRadius * CenterClearRadius) continue;
                 if (TerrainField.SampleNormal(point.x, point.z).y < 0.80f) continue;
-                if (avoidPaths &&
-                    (TerrainField.Current.PathInfluence(point.x, point.z) > 0.25f ||
-                     TerrainField.Current.SlideChuteInfluence(point.x, point.z) > 0.25f)) continue;
+                if (avoidPaths && TerrainField.Current.PathInfluence(point.x, point.z) > 0.25f) continue;
 
                 float nearest = NearestSqr(point, placed);
                 if (nearest >= minSpacing * minSpacing)

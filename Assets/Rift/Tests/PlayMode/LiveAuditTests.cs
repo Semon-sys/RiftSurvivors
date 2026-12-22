@@ -109,8 +109,8 @@ namespace RiftSurvivors.Tests
             yield return null;
             LiveAuditProbe.RunFingerprint first = LiveAuditProbe.FingerprintCurrentRun();
             LiveAuditProbe.Log("RUN1 " + first);
-            int aligned = CountTerraceAlignedPois();
-            LiveAuditProbe.Log("RUN1 poiTerraceAligned=" + aligned + "/" + TerrainField.Current.Pois.Count);
+            int aligned = CountFlatPois();
+            LiveAuditProbe.Log("RUN1 poiFlat=" + aligned + "/" + TerrainField.Current.Pois.Count);
 
             LiveAuditProbe.InvokePrivate(director, "StartRun");
             yield return null;
@@ -124,19 +124,20 @@ namespace RiftSurvivors.Tests
             AuditConsoleTail();
         }
 
-        static int CountTerraceAlignedPois()
+        static int CountFlatPois()
         {
-            int aligned = 0;
+            int flat = 0;
             foreach (PoiPlacement poi in TerrainField.Current.Pois)
             {
-                float height = TerrainField.SampleHeight(poi.Position.x, poi.Position.y);
-                float steps = height / GenerativeMapBuilder.TerraceStep;
-                bool onGrid = Mathf.Abs(steps - Mathf.Round(steps)) < 0.02f;
-                if (onGrid) aligned++;
-                else LiveAuditProbe.Log("TERRACE offGrid poi=" + poi.Name + " height=" + height.ToString("F3") +
-                                        " step=" + (height / GenerativeMapBuilder.TerraceStep).ToString("F3"));
+                Vector3 normal = TerrainField.SampleNormal(poi.Position.x, poi.Position.y);
+                float center = TerrainField.SampleHeight(poi.Position.x, poi.Position.y);
+                float rim = TerrainField.SampleHeight(poi.Position.x + poi.Radius * 0.5f, poi.Position.y);
+                bool level = normal.y > 0.999f && Mathf.Abs(rim - center) < 0.05f;
+                if (level) flat++;
+                else LiveAuditProbe.Log("PAD poi=" + poi.Name + " normalY=" + normal.y.ToString("F4") +
+                                        " delta=" + (rim - center).ToString("F3"));
             }
-            return aligned;
+            return flat;
         }
 
         // ---------------------------------------------------------------- models

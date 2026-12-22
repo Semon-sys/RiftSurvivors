@@ -22,8 +22,8 @@ namespace RiftSurvivors
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Palette.Bg;
-            RenderSettings.fogStartDistance = 32f;
-            RenderSettings.fogEndDistance = 95f;
+            RenderSettings.fogStartDistance = 110f;
+            RenderSettings.fogEndDistance = 400f;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -33,7 +33,7 @@ namespace RiftSurvivors
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Palette.Bg;
             cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 250f;
+            cam.farClipPlane = 550f;
             camGo.AddComponent<AudioListener>();
             UniversalAdditionalCameraData cameraData = cam.GetUniversalAdditionalCameraData();
             cameraData.renderPostProcessing = true;

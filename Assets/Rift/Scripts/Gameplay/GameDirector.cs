@@ -91,6 +91,7 @@ namespace RiftSurvivors.Gameplay
         int _kills;
         int _killStreak;
         float _streakTimer;
+        float _leashTimer;
         bool _forgeOpen;
         int _forgeIndex;
         int _forgeCrafts;
@@ -216,6 +217,8 @@ namespace RiftSurvivors.Gameplay
             Camera = cam;
             _hud = hud;
             _hud.MainOptionClicked += OnMainOptionClicked;
+            // Additive UI wiring: the big PLAY button on the character screen starts the run.
+            _hud.PlayRequested += StartRun;
             _hud.TomeRowClicked += OnTomeRowClicked;
             _hud.SettingsRowClicked += OnSettingsRowClicked;
             _hud.OfferClicked += OnOfferClicked;
@@ -744,6 +747,7 @@ namespace RiftSurvivors.Gameplay
                 if (_wave.ConsumeWarden()) SpawnEnemy(EnemyKind.Warden);
                 if (_wave.ConsumeBoss()) SpawnEnemy(EnemyKind.Golem);
             }
+            TickEnemyLeash(dt);
 
             _hud.SetWave(_wave.Wave, _elapsed);
             _hud.SetKills(_kills);
@@ -1483,10 +1487,53 @@ namespace RiftSurvivors.Gameplay
 
         Vector3 EdgePoint()
         {
-            float angle = Random.value * Mathf.PI * 2f;
-            float dist = Random.Range(12f, 18f);
             Vector3 center = Player != null ? Player.transform.position : Vector3.zero;
-            return center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float angle = Random.value * Mathf.PI * 2f;
+                float dist = Random.Range(24f, 42f);
+                Vector3 point = RiftSurvivors.Visuals.TerrainField.Snap(
+                    center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist));
+                if (RiftSurvivors.Visuals.TerrainField.SampleNormal(point.x, point.z).y < 0.6f) continue;
+                if (Mathf.Abs(point.y - center.y) > 3f) continue;
+                return point;
+            }
+            return RiftSurvivors.Visuals.TerrainField.Snap(center + new Vector3(24f, 0f, 0f));
+        }
+
+        /// <summary>
+        /// Repositions enemies left far behind by a fast bunnyhopping player back into
+        /// the spawn ring, so a 480-unit map never lets combat dry out.
+        /// </summary>
+        void TickEnemyLeash(float dt)
+        {
+            if (Player == null) return;
+            _leashTimer -= dt;
+            if (_leashTimer > 0f) return;
+            _leashTimer = 1.5f;
+
+            Vector3 center = Player.transform.position;
+            const float maxDistance = 75f;
+            float maxSq = maxDistance * maxDistance;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                Enemy enemy = _enemies[i];
+                if (enemy == null || enemy.IsDead || enemy.Kind == EnemyKind.Golem) continue;
+                Vector3 delta = enemy.transform.position - center;
+                delta.y = 0f;
+                if (delta.sqrMagnitude <= maxSq) continue;
+
+                Vector3 spot = EdgePoint();
+                if (enemy.Body != null)
+                {
+                    enemy.Body.position = spot + Vector3.up * 0.6f;
+                    enemy.Body.linearVelocity = Vector3.zero;
+                }
+                else
+                {
+                    enemy.transform.position = spot;
+                }
+            }
         }
 
         void SpawnEnemy(EnemyKind kind)
@@ -2977,6 +3024,7 @@ namespace RiftSurvivors.Gameplay
             bool held = Current == State.Playing && Pressed(k => k.tabKey.isPressed);
             if (held == _tabOpen) return;
             _tabOpen = held;
+            _hud.SetMinimapOverview(held);
             if (held) _hud.SetTabOverlay(true, BuildTabStats());
             else _hud.SetTabOverlay(false, default);
         }

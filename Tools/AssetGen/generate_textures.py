@@ -39,7 +39,7 @@ REQUIRED = [
     "tex_grass", "tex_dirt_path", "tex_cliff", "tex_sand",
     "tex_sandstone", "tex_crystal", "tex_basalt",
     "tex_desert", "tex_stone", "tex_wood",
-    "tex_palette_atlas", "tex_portal_swirl",
+    "tex_palette_atlas", "tex_portal_swirl", "tex_cliff_moss",
 ]
 
 
@@ -127,6 +127,8 @@ CRYSTAL = [(52, 12, 96), (88, 24, 156), (132, 44, 214), (190, 72, 255),
            (255, 88, 212), (104, 244, 255)]
 BASALT = [(16, 16, 24), (26, 26, 36), (40, 40, 54), (58, 58, 76),
           (255, 92, 36), (255, 160, 48)]
+MOSS = [(30, 40, 24), (46, 64, 32), (66, 92, 40), (96, 128, 52),
+        (140, 168, 72), (196, 214, 120)]
 WOOD = [(70, 34, 12), (98, 52, 18), (128, 70, 24), (158, 94, 34),
         (190, 122, 48), (222, 158, 72)]
 
@@ -319,6 +321,33 @@ def tex_basalt():
     return c
 
 
+def tex_cliff_moss():
+    """Mossy earthy cliff wall: blocky strata, lit column edges and hanging moss caps."""
+    rng = random.Random(29)
+    c = Canvas(64, 64, fill=MOSS[1])
+    x = 0
+    while x < 64:                                   # vertical column striations
+        w = rng.choice([4, 5, 6, 7])
+        tone = rng.choice(MOSS[1:4])
+        c.rect(x, 0, w, 64, tone)
+        c.rect(x, 0, 1, 64, MOSS[0])                 # dark seam
+        c.rect(x + 1, 0, 1, 64, MOSS[4])             # lit edge
+        x += w
+    y = rng.randrange(5, 12)
+    while y < 64:                                   # horizontal strata breaks
+        c.rect(0, y, 64, 1, MOSS[0])
+        c.rect(0, y + 1, 64, 1, rng.choice(MOSS[3:5]))
+        y += rng.randrange(8, 16)
+    for _ in range(12):                             # moss caps on ledges
+        mx, my = rng.randrange(64), rng.randrange(64)
+        w = rng.randrange(3, 9)
+        c.rect_wrap(mx, my, w, rng.randrange(1, 4), MOSS[4])
+        c.rect_wrap(mx, my + 1, w, 1, MOSS[0])
+    for _ in range(50):                             # speckle
+        c.set_wrap(rng.randrange(64), rng.randrange(64), rng.choice(MOSS))
+    return c
+
+
 def tex_desert():
     """Legacy alias texture: sun-bleached dunes with warm shadow bands."""
     rng = random.Random(41)
@@ -453,6 +482,7 @@ TEXTURES = [
     ("tex_wood", tex_wood),
     ("tex_palette_atlas", tex_palette_atlas),
     ("tex_portal_swirl", tex_portal_swirl),
+    ("tex_cliff_moss", tex_cliff_moss),
 ]
 
 

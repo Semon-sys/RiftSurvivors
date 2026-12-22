@@ -17,16 +17,23 @@ namespace RiftSurvivors.Tests
         public void MountainsRiseTowardsTheEdge()
         {
             float inner = 0f;
-            float outer = 0f;
             for (int i = 0; i < 16; i++)
             {
                 float a = i / 16f * Mathf.PI * 2f;
-                inner += TerrainField.HeightAt(Mathf.Cos(a) * 10f, Mathf.Sin(a) * 10f);
-                outer += TerrainField.HeightAt(Mathf.Cos(a) * 45f, Mathf.Sin(a) * 45f);
+                inner += TerrainField.HeightAt(Mathf.Cos(a) * 40f, Mathf.Sin(a) * 40f);
             }
             inner /= 16f;
-            outer /= 16f;
-            Assert.Greater(outer, inner + 4f, "mountains should dominate near the edge");
+
+            // The border ring follows the square world edge, so measure along the axes.
+            float outer = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i / 4f * Mathf.PI * 2f;
+                outer += TerrainField.HeightAt(Mathf.Cos(a) * 200f, Mathf.Sin(a) * 200f);
+            }
+            outer /= 4f;
+
+            Assert.Greater(outer, inner + 4f, "the border mountains should dominate near the edge");
             Assert.Greater(outer, 5f);
         }
 

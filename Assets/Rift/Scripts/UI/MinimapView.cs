@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RiftSurvivors.Fx;
+using RiftSurvivors.Visuals;
 using UnityEngine;
 using UnityEngine.UI;
 using static RiftSurvivors.UI.UiFactory;
@@ -15,8 +16,10 @@ namespace RiftSurvivors.UI
     {
         const int TexSize = 110;
         const int PatternSize = 128;
-        const float PixelsPerWorldUnit = 1.7f;
+        /// <summary>Radar zoom: 110 px over a ~130-unit radius keeps landmarks readable on the 420-unit map.</summary>
+        const float PixelsPerWorldUnit = 0.42f;
         const float UpdateInterval = 1f / 12f;
+        static readonly Vector3 OverviewLight = new Vector3(-0.5f, 0.75f, -0.4f).normalized;
 
         static readonly Color32 Background = new Color32(6, 10, 22, 235);
         static readonly Color32 Contour = new Color32(30, 90, 120, 255);
@@ -27,10 +30,21 @@ namespace RiftSurvivors.UI
         Texture2D _texture;
         Color32[] _pixels;
         Color32[] _pattern;
+        Color32[] _overviewTerrain;
         readonly int[] _patternX = new int[TexSize];
         float _nextUpdate;
         Text _legend;
         GameObject _legendChip;
+        bool _overview;
+
+        /// <summary>Switches between the local radar and the full-world overview (Hold Tab).</summary>
+        public void SetOverview(bool on)
+        {
+            _overview = on;
+            // The overview terrain is a snapshot of the current run's map: rebuild it on
+            // each Tab press instead of sampling 12k heights every frame.
+            if (on) _overviewTerrain = null;
+        }
 
         public void Build(Transform hudRoot, Font font)
         {
@@ -114,7 +128,11 @@ namespace RiftSurvivors.UI
             }
         }
 
-        /// <summary>Redraws the radar at 12 Hz. Position is world XZ; yaw is the camera yaw in degrees.</summary>
+        /// <summary>
+        /// Redraws the radar at 12 Hz. Position is world XZ; yaw is the camera yaw in
+        /// degrees. In overview mode the whole 480-unit world is shown; in radar mode
+        /// blips outside the local window become edge-clamped direction markers.
+        /// </summary>
         public void Update(Vector3 player, float yaw, IReadOnlyList<MinimapBlip> blips)
         {
             if (_pixels == null) return;
@@ -124,23 +142,26 @@ namespace RiftSurvivors.UI
             float now = Time.unscaledTime;
             if (now < _nextUpdate) return;
             _nextUpdate = now + UpdateInterval;
+            if (_overview && _overviewTerrain == null) BuildOverviewTerrain();
 
             const int center = TexSize / 2;
-            const float inversePixelsPerUnit = 1f / PixelsPerWorldUnit;
-            float near = 10f * PixelsPerWorldUnit;
-            float far = 20f * PixelsPerWorldUnit;
-            float band = 0.35f * PixelsPerWorldUnit;
+            float scale = _overview ? TexSize / Mathf.Max(1f, TerrainField.WorldSize) : PixelsPerWorldUnit;
+            float inverseScale = 1f / scale;
+            float near = 10f * scale;
+            float far = 20f * scale;
+            float band = 0.35f * scale;
             float nearMin = (near - band) * (near - band);
             float nearMax = (near + band) * (near + band);
             float farMin = (far - band) * (far - band);
             float farMax = (far + band) * (far + band);
 
+            float originX = _overview ? 0f : player.x;
             for (int x = 0; x < TexSize; x++)
-                _patternX[x] = Wrap(Mathf.FloorToInt((player.x + (x - center) * inversePixelsPerUnit) * 6f));
+                _patternX[x] = Wrap(Mathf.FloorToInt((originX + (x - center) * inverseScale) * 6f));
 
             for (int y = 0; y < TexSize; y++)
             {
-                float worldZ = player.z + (y - center) * inversePixelsPerUnit;
+                float worldZ = (_overview ? 0f : player.z) + (y - center) * inverseScale;
                 int row = Wrap(Mathf.FloorToInt(worldZ * 6f)) * PatternSize;
                 int rowStart = y * TexSize;
                 int dy = y - center;
@@ -149,13 +170,24 @@ namespace RiftSurvivors.UI
                 for (int x = 0; x < TexSize; x++)
                 {
                     Color32 color = Background;
-                    Color32 pattern = _pattern[row + _patternX[x]];
-                    if (pattern.a > 0) color = pattern;
+                    if (_overview)
+                    {
+                        color = _overviewTerrain[rowStart + x];
+                    }
+                    else
+                    {
+                        Color32 pattern = _pattern[row + _patternX[x]];
+                        if (pattern.a > 0) color = pattern;
+                    }
 
                     int dx = x - center;
                     int distanceSqr = dx * dx + dySqr;
-                    if ((distanceSqr >= nearMin && distanceSqr <= nearMax) ||
-                        (distanceSqr >= farMin && distanceSqr <= farMax)) color = Grid;
+                    if (_overview)
+                    {
+                        if (x == 0 || y == 0 || x == TexSize - 1 || y == TexSize - 1) color = Grid;
+                    }
+                    else if ((distanceSqr >= nearMin && distanceSqr <= nearMax) ||
+                             (distanceSqr >= farMin && distanceSqr <= farMax)) color = Grid;
 
                     _pixels[rowStart + x] = color;
                 }
@@ -163,20 +195,93 @@ namespace RiftSurvivors.UI
 
             if (blips != null)
             {
+                int edgeMarkers = 0;
+                float radarRadius = center - 3f;
                 for (int i = 0; i < blips.Count; i++)
                 {
                     MinimapBlip blip = blips[i];
-                    int bx = center + Mathf.RoundToInt((blip.Position.x - player.x) * PixelsPerWorldUnit);
-                    int by = center + Mathf.RoundToInt((blip.Position.y - player.z) * PixelsPerWorldUnit);
-                    int radius = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0.5f, blip.Size) * PixelsPerWorldUnit * 0.5f), 1, 6);
-                    DrawDot(bx, by, radius, blip.Color);
+                    float dx = (blip.Position.x - player.x) * scale;
+                    float dy = (blip.Position.y - player.z) * scale;
+                    int bx = center + Mathf.RoundToInt(_overview ? blip.Position.x * scale : dx);
+                    int by = center + Mathf.RoundToInt(_overview ? blip.Position.y * scale : dy);
+                    int radius = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0.5f, blip.Size) * scale * 0.5f), 1, 6);
+
+                    if (_overview)
+                    {
+                        if (bx < 1 || by < 1 || bx >= TexSize - 1 || by >= TexSize - 1) continue;
+                        DrawDot(bx, by, radius, blip.Color);
+                        continue;
+                    }
+
+                    if (dx * dx + dy * dy <= radarRadius * radarRadius)
+                    {
+                        DrawDot(bx, by, radius, blip.Color);
+                    }
+                    else if (edgeMarkers < 6)
+                    {
+                        DrawEdgeMarker(center, center, dx, dy, blip.Color);
+                        edgeMarkers++;
+                    }
                 }
             }
 
-            DrawArrow(center, center, yaw);
+            if (_overview)
+                DrawArrow(center + Mathf.RoundToInt(player.x * scale), center + Mathf.RoundToInt(player.z * scale), yaw);
+            else
+                DrawArrow(center, center, yaw);
 
             _texture.SetPixels32(_pixels);
             _texture.Apply(false);
+        }
+
+        /// <summary>
+        /// Snapshot of the whole run map for the Tab overview: shades real terrain heights
+        /// by elevation band with a fixed hillshade, and dims the border mountain ring.
+        /// </summary>
+        void BuildOverviewTerrain()
+        {
+            _overviewTerrain = new Color32[TexSize * TexSize];
+            float worldSize = Mathf.Max(1f, TerrainField.WorldSize);
+            float half = worldSize * 0.5f;
+            for (int y = 0; y < TexSize; y++)
+            {
+                float worldZ = ((y + 0.5f) / TexSize - 0.5f) * worldSize;
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float worldX = ((x + 0.5f) / TexSize - 0.5f) * worldSize;
+                    float height = TerrainField.SampleHeight(worldX, worldZ);
+                    Vector3 normal = TerrainField.SampleNormal(worldX, worldZ);
+                    float shade = Mathf.Clamp01(Vector3.Dot(normal, OverviewLight) * 0.7f + 0.55f);
+
+                    Color color;
+                    if (height > 14f) color = new Color(0.74f, 0.72f, 0.68f);      // rock peaks
+                    else if (height > 6f) color = new Color(0.63f, 0.54f, 0.38f);  // highland
+                    else if (height > 1f) color = new Color(0.47f, 0.65f, 0.34f);  // meadow
+                    else color = new Color(0.32f, 0.52f, 0.37f);                  // low valley
+
+                    float path = TerrainField.Current.PathInfluence(worldX, worldZ);
+                    if (path > 0.15f)
+                        color = Color.Lerp(color, new Color(0.76f, 0.58f, 0.33f), Mathf.Clamp01((path - 0.15f) / 0.5f) * 0.9f);
+
+                    float edge = Mathf.Min(half - Mathf.Abs(worldX), half - Mathf.Abs(worldZ));
+                    if (edge < 24f)
+                        color = Color.Lerp(new Color(0.36f, 0.30f, 0.27f), color, Mathf.Clamp01(edge / 24f));
+
+                    color *= shade;
+                    _overviewTerrain[y * TexSize + x] = color;
+                }
+            }
+        }
+
+        /// <summary>Clamps an off-radar blip to the rim as a coloured direction marker.</summary>
+        void DrawEdgeMarker(int cx, int cy, float dx, float dy, Color color)
+        {
+            float length = Mathf.Sqrt(dx * dx + dy * dy);
+            if (length < 0.001f) return;
+            float radius = TexSize * 0.5f - 5f;
+            int x = cx + Mathf.RoundToInt(dx / length * radius);
+            int y = cy + Mathf.RoundToInt(dy / length * radius);
+            DrawDot(x, y, 2, color);
         }
 
         static int Wrap(int value)

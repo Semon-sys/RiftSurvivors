@@ -36,6 +36,7 @@ namespace RiftSurvivors.World
         public static event System.Action NextStageRequested;
 
         GameObject _pillar;
+        GameObject _beacon;
         Transform _ring;
         GameObject _nextRing;
         GameObject _nextPillar;
@@ -70,6 +71,11 @@ namespace RiftSurvivors.World
             _pillar = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 18f, 0f),
                 new Vector3(1.6f, 18f, 1.6f), Palette.Magenta, 2.2f);
             _pillar.SetActive(false);
+
+            // Permanent sky beacon: a thin light column tall enough to read from
+            // 300+ units away, so the boss plaza is a landmark on the 480 map.
+            _beacon = SpawnGlow(PrimitiveType.Cylinder, new Vector3(0f, 26f, 0f),
+                new Vector3(0.55f, 26f, 0.55f), Palette.Magenta, 2.8f);
 
             BuildNextStageVisuals();
         }
@@ -138,6 +144,12 @@ namespace RiftSurvivors.World
                 float pulse = 1f + Mathf.Sin(Time.time * 4f) * 0.06f;
                 Vector3 scale = _ring.localScale;
                 _ring.localScale = new Vector3(2.4f * pulse, scale.y, 2.4f * pulse);
+            }
+
+            if (_beacon != null)
+            {
+                float beaconPulse = 1f + Mathf.Sin(Time.time * 2.2f) * 0.10f;
+                _beacon.transform.localScale = new Vector3(0.55f * beaconPulse, 26f, 0.55f * beaconPulse);
             }
 
             if (!_nextStageOpen || _nextRing == null) return;
