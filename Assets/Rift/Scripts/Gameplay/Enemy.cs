@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using RiftSurvivors.Content;
 using RiftSurvivors.Core;
 using RiftSurvivors.Fx;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 using Random = UnityEngine.Random;
 
@@ -22,6 +24,12 @@ namespace RiftSurvivors.Gameplay
         static readonly int AttackId = Animator.StringToHash("Attack");
         static readonly int HitId = Animator.StringToHash("Hit");
         static readonly int DeadId = Animator.StringToHash("Dead");
+
+        // Physics LOD: beyond FarLodEnter the trash horde leaves PhysX and is moved
+        // by hand; it re-enters inside FarLodExit (hysteresis avoids flicker).
+        const float FarLodEnter = 65f;
+        const float FarLodExit = 55f;
+        const float FarLodStep = 0.1f;
 
         // Model containers keyed by model name: the whole "Model" root (animator + skinned mesh
         // child) is recycled after a corpse pops, so Instantiate only happens during warmup.
@@ -84,6 +92,11 @@ namespace RiftSurvivors.Gameplay
         float _airLift;
         StatusEffects _status = new StatusEffects();
         bool _dead;
+        NavMeshAgent _agent;
+        bool _farLod;
+        float _farTimer;
+        int _staggerPhase;
+        float _navRetry;
 
         public static Enemy Create(Transform parent, GameDirector director, EnemyKind kind, Vector3 position, Transform target, float hpScale, float speedScale)
         {
@@ -108,6 +121,9 @@ namespace RiftSurvivors.Gameplay
             _dead = true;
             _target = null;
             Killed = null;
+            if (_agent != null) _agent.enabled = false;
+            _farLod = false;
+            _farTimer = 0f;
             if (_model != null)
             {
                 RecycleCorpse(_model.gameObject);
@@ -130,6 +146,11 @@ namespace RiftSurvivors.Gameplay
             _scaleMult = 1f;
             _airLift = 0f;
             _status = new StatusEffects();
+            _staggerPhase = GetEntityId().GetHashCode() & 1;
+            _farLod = false;
+            _farTimer = 0f;
+            _navRetry = 0f;
+            if (_agent != null) _agent.enabled = false;
             gameObject.layer = 2; // Ignore Raycast: camera and ground checks treat enemies as dynamic
 
             string modelName;
@@ -170,6 +191,7 @@ namespace RiftSurvivors.Gameplay
 
             EnsureBody(kind);
             AttachModel(modelName, modelScale, kind);
+            if (kind == EnemyKind.Warden || kind == EnemyKind.Golem) EnableNavigation();
         }
 
         void EnsureBody(EnemyKind kind)
@@ -180,8 +202,12 @@ namespace RiftSurvivors.Gameplay
                 _rb.linearDamping = 0.4f;
                 _rb.angularDamping = 3f;
                 _rb.constraints = RigidbodyConstraints.FreezeRotation;
+                _rb.interpolation = RigidbodyInterpolation.None;
+                _rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
             }
             _rb.mass = kind == EnemyKind.Brute ? 3f : kind == EnemyKind.Warden ? 10f : kind == EnemyKind.Golem ? 25f : 1f;
+            // Trash bodies resolve overlaps gently: a dense swarm must not explode apart.
+            _rb.maxDepenetrationVelocity = kind == EnemyKind.Swarm || kind == EnemyKind.Chaser ? 2f : 10f;
             _rb.isKinematic = false;
             _rb.useGravity = true;
             _rb.linearVelocity = Vector3.zero;
@@ -247,15 +273,23 @@ namespace RiftSurvivors.Gameplay
             Rigidbody corpseBody = container.GetComponent<Rigidbody>();
             if (corpseBody != null)
             {
+                if (!corpseBody.isKinematic)
+                {
+                    corpseBody.linearVelocity = Vector3.zero;
+                    corpseBody.angularVelocity = Vector3.zero;
+                }
                 corpseBody.isKinematic = true;
                 corpseBody.useGravity = false;
                 corpseBody.detectCollisions = false;
-                corpseBody.linearVelocity = Vector3.zero;
-                corpseBody.angularVelocity = Vector3.zero;
             }
 
             if (_animator != null)
             {
+                // Tiny horde bodies stop animating entirely off-screen; big ones keep
+                // their transforms so shadows and silhouettes stay correct.
+                _animator.cullingMode = kind == EnemyKind.Swarm || kind == EnemyKind.Chaser
+                    ? AnimatorCullingMode.CullCompletely
+                    : AnimatorCullingMode.CullUpdateTransforms;
                 _animator.Rebind();
                 _animator.SetBool(DeadId, false);
                 _animator.Update(0f);
@@ -420,7 +454,7 @@ namespace RiftSurvivors.Gameplay
                 _model.localScale = Vector3.one * _scaleMult * (1f + Mathf.Sin(_age * 6f + _phase) * 0.04f);
             }
 
-            if (_animator != null)
+            if (_animator != null && !_farLod)
             {
                 Vector3 v = _rb.linearVelocity;
                 _animator.SetFloat(SpeedId, new Vector3(v.x, 0f, v.z).magnitude / Mathf.Max(0.5f, _speed));
@@ -444,10 +478,18 @@ namespace RiftSurvivors.Gameplay
 
             bool rooted = _status.RootTimer > 0f;
             bool airborne = _status.AirborneTimer > 0f;
+            if (UpdateFarLod(dt, rooted || airborne)) return;
 
             Vector3 v = _rb.linearVelocity;
             Vector3 to = _target.position - transform.position;
             to.y = 0f;
+
+            // CPU LOD: distant swarms steer at half rate; the Rigidbody keeps the
+            // velocity, so the motion is unchanged while the math halves.
+            if (Kind == EnemyKind.Swarm && !IsElite && to.sqrMagnitude > 225f
+                && ((Time.frameCount + _staggerPhase) & 1) != 0) return;
+
+            Vector3 chase = ChaseDirection(to);
             Vector3 horizontal = new Vector3(v.x, 0f, v.z);
             if (rooted || airborne)
             {
@@ -455,7 +497,7 @@ namespace RiftSurvivors.Gameplay
             }
             else
             {
-                Vector3 desired = to.normalized * (_speed * _status.SlowMultiplier);
+                Vector3 desired = chase * (_speed * _status.SlowMultiplier);
                 horizontal = Vector3.MoveTowards(horizontal, desired, 22f * dt);
             }
             _rb.linearVelocity = new Vector3(horizontal.x, Mathf.Max(v.y, -25f), horizontal.z);
@@ -471,10 +513,103 @@ namespace RiftSurvivors.Gameplay
             }
         }
 
+        /// <summary>
+        /// Steering direction: the NavMesh agent's path for big enemies, a straight
+        /// line for everyone else (and for big ones while no baked patch covers them).
+        /// </summary>
+        Vector3 ChaseDirection(Vector3 to)
+        {
+            Vector3 chase = to.sqrMagnitude > 0.01f ? to.normalized : Vector3.zero;
+            // Big enemies retry every couple of seconds while the async patch bakes.
+            bool big = IsElite || Kind == EnemyKind.Warden || Kind == EnemyKind.Golem;
+            if (big && (_agent == null || !_agent.enabled) && (_navRetry -= Time.fixedDeltaTime) <= 0f)
+            {
+                _navRetry = 2f;
+                EnableNavigation();
+            }
+            if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
+            {
+                _agent.nextPosition = transform.position;
+                _agent.speed = _speed * _status.SlowMultiplier;
+                _agent.SetDestination(_target.position);
+                Vector3 steer = _agent.desiredVelocity;
+                steer.y = 0f;
+                if (steer.sqrMagnitude > 0.01f) chase = steer.normalized;
+            }
+            return chase;
+        }
+
+        /// <summary>
+        /// Far-LOD switch. Returns true while the enemy is far: its Rigidbody is
+        /// kinematic, its collider off, and it advances by hand a few times per
+        /// second - so most of a 450-body horde costs PhysX nothing.
+        /// </summary>
+        bool UpdateFarLod(float dt, bool frozen)
+        {
+            float distSq = (_target.position - transform.position).sqrMagnitude;
+            if (!frozen && CanLod && !_farLod && distSq > FarLodEnter * FarLodEnter) EnterFarLod();
+            else if (_farLod && (distSq < FarLodExit * FarLodExit || !CanLod)) ExitFarLod();
+            if (!_farLod) return false;
+            if (frozen) return true;
+
+            _farTimer -= dt;
+            if (_farTimer > 0f) return true;
+            _farTimer = FarLodStep;
+
+            Vector3 to = _target.position - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude > 0.01f)
+            {
+                Vector3 step = to.normalized * Mathf.Min(_speed * _status.SlowMultiplier * FarLodStep, to.magnitude);
+                Vector3 next = transform.position + step;
+                next.y = RiftSurvivors.Visuals.TerrainField.HeightAt(next.x, next.z) + 0.6f;
+                transform.position = next;
+                if (_model != null) _model.rotation = Quaternion.LookRotation(to);
+            }
+            if (_animator != null) _animator.SetFloat(SpeedId, 1f);
+            return true;
+        }
+
+        /// <summary>Only trash may leave PhysX; elites and bosses keep full physics.</summary>
+        bool CanLod => !IsElite && Kind != EnemyKind.Warden && Kind != EnemyKind.Golem;
+
+        void EnterFarLod()
+        {
+            _farLod = true;
+            _farTimer = 0f;
+            if (_rb != null)
+            {
+                if (!_rb.isKinematic) _rb.linearVelocity = Vector3.zero;
+                _rb.isKinematic = true;
+            }
+            if (_collider != null) _collider.enabled = false;
+        }
+
+        void ExitFarLod()
+        {
+            _farLod = false;
+            if (_collider != null) _collider.enabled = true;
+            if (_rb != null)
+            {
+                _rb.position = transform.position;
+                _rb.isKinematic = false;
+                _rb.linearVelocity = Vector3.zero;
+            }
+        }
+
+        /// <summary>Gives this big enemy a NavMesh agent when a baked patch covers it.</summary>
+        void EnableNavigation()
+        {
+            if (_dead || _target == null || !Application.isPlaying) return;
+            _agent = EnemyNavigation.TryAttach(gameObject, _target, Radius, _speed, 20f);
+        }
+
         bool IsGrounded()
         {
-            Vector3 origin = transform.position + Vector3.up * 0.6f;
-            return Physics.Raycast(origin, Vector3.down, Radius + 0.9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // Terrain height is exact for the generated floor and far cheaper than a
+            // physics raycast in a 450-body horde (props are thin enough to ignore).
+            float ground = RiftSurvivors.Visuals.TerrainField.HeightAt(transform.position.x, transform.position.z);
+            return transform.position.y - ground <= Radius + 1.0f;
         }
 
         /// <summary>Turns this enemy into an elite: tougher, faster, gold-tinted, worth more XP.</summary>
@@ -488,6 +623,7 @@ namespace RiftSurvivors.Gameplay
             XpValue += 1;
             _scaleMult = 1.22f;
             ApplyTint(Palette.Amber);
+            EnableNavigation();
         }
 
         /// <summary>Adds bleed stacks and refreshes the bleed duration; every 0.5s deals stacks * 0.5 damage.</summary>
@@ -555,6 +691,7 @@ namespace RiftSurvivors.Gameplay
             Killed?.Invoke(this);
             Killed = null;
 
+            if (_agent != null) _agent.enabled = false;
             if (_collider != null) _collider.enabled = false;
             if (_rb != null) _rb.isKinematic = true;
 
