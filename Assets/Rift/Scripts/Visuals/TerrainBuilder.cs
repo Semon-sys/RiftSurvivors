@@ -31,7 +31,7 @@ namespace RiftSurvivors.Visuals
 
         const float GroundTileSize = 6f;
         const float RockTileSize = 5f;
-        const int MaxPropClusters = 170;
+        const int MaxPropClusters = 300;
 
         enum PropKind
         {
@@ -58,6 +58,7 @@ namespace RiftSurvivors.Visuals
         Material[] _terrainMaterials;
         System.Random _rng;
         Material _pineMaterial;
+        Material _canopyDarkMaterial;
         Material _rockMaterial;
         Material _ruinMaterial;
         Material _flowerMaterialA;
@@ -123,6 +124,7 @@ namespace RiftSurvivors.Visuals
         {
             _terrainMaterials = null;
             _pineMaterial = null;
+            _canopyDarkMaterial = null;
             _rockMaterial = null;
             _ruinMaterial = null;
             _flowerMaterialA = null;
@@ -172,7 +174,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return "tex_sandstone";
                     case BiomeId.AshenWastes: return "tex_basalt";
                     case BiomeId.CrystalCanyon: return "tex_cliff";
-                    default: return "tex_cliff_moss";
+                    default: return "tex_dirt_path";
                 }
             }
         }
@@ -186,7 +188,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return new Color(0.95f, 0.86f, 0.68f);
                     case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.92f);
                     case BiomeId.AshenWastes: return new Color(0.82f, 0.68f, 0.62f);
-                    default: return new Color(0.80f, 0.96f, 0.74f);
+                    default: return new Color(0.66f, 0.58f, 0.42f);
                 }
             }
         }
@@ -199,7 +201,7 @@ namespace RiftSurvivors.Visuals
                 {
                     case BiomeId.Desert: return new Color(0.82f, 0.64f, 0.44f);
                     case BiomeId.CrystalCanyon: return new Color(0.82f, 0.58f, 0.92f);
-                    default: return new Color(0.80f, 0.70f, 0.55f);
+                    default: return new Color(0.58f, 0.45f, 0.30f);
                 }
             }
         }
@@ -213,7 +215,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return new Color(0.90f, 0.68f, 0.46f);
                     case BiomeId.CrystalCanyon: return new Color(0.78f, 0.66f, 1f);
                     case BiomeId.AshenWastes: return new Color(0.86f, 0.66f, 0.60f);
-                    default: return new Color(0.82f, 0.94f, 0.76f);
+                    default: return new Color(0.72f, 0.58f, 0.42f);
                 }
             }
         }
@@ -228,7 +230,7 @@ namespace RiftSurvivors.Visuals
                     case BiomeId.Desert: return new Color(0.78f, 0.62f, 0.48f);
                     case BiomeId.CrystalCanyon: return new Color(0.72f, 0.62f, 0.88f);
                     case BiomeId.AshenWastes: return new Color(0.70f, 0.58f, 0.56f);
-                    default: return new Color(0.62f, 0.68f, 0.62f);
+                    default: return new Color(0.48f, 0.42f, 0.32f);
                 }
             }
         }
@@ -382,17 +384,25 @@ namespace RiftSurvivors.Visuals
         }
 
         /// <summary>
-        /// Ground vertex colour: vibrant base, warming with elevation and fading toward
-        /// rock on steeper faces, with a per-triangle jitter for faceted low-poly variety.
+        /// Ground vertex colour: mottled moss patches, warming with elevation and fading
+        /// toward rock on steeper faces, with a per-triangle jitter for faceted variety.
         /// </summary>
         Color GroundVertexColor(Vector3 center, float slope, float path)
         {
             float elevation = Mathf.Clamp01((center.y + 8f) / 30f);
-            Color color = Color.Lerp(Color.white, new Color(1.08f, 1.04f, 0.92f), elevation * 0.5f);
-            color = Color.Lerp(color, RockVertexTint, Mathf.Clamp01((slope - 16f) / 18f) * 0.85f);
-            color = Color.Lerp(color, new Color(1f, 0.95f, 0.86f), Mathf.Clamp01(path) * 0.35f);
 
-            float jitter = 0.94f + 0.06f * Hash01(Mathf.RoundToInt(center.x * 3f), Mathf.RoundToInt(center.z * 3f));
+            // Two crossed low-frequency waves give the big soft moss patches of the
+            // reference look instead of one flat green.
+            float patch = Mathf.Sin(center.x * 0.085f + Mathf.Sin(center.z * 0.043f) * 2.1f)
+                        * Mathf.Sin(center.z * 0.071f + Mathf.Sin(center.x * 0.036f) * 1.7f);
+            patch = Mathf.Clamp01(0.5f + patch * 0.5f);
+
+            Color color = Color.Lerp(new Color(0.44f, 0.54f, 0.34f), new Color(1.06f, 1.02f, 0.60f), patch);
+            color = Color.Lerp(color, new Color(1.06f, 1.00f, 0.82f), elevation * 0.4f);
+            color = Color.Lerp(color, RockVertexTint, Mathf.Clamp01((slope - 16f) / 18f) * 0.85f);
+            color = Color.Lerp(color, new Color(1f, 0.90f, 0.70f), Mathf.Clamp01(path) * 0.45f);
+
+            float jitter = 0.90f + 0.10f * Hash01(Mathf.RoundToInt(center.x * 3f), Mathf.RoundToInt(center.z * 3f));
             color *= jitter;
             color.a = 1f;
             return color;
@@ -470,7 +480,7 @@ namespace RiftSurvivors.Visuals
                 float z = NextFloat() * map.WorldSize - half;
                 float radius = Mathf.Sqrt(x * x + z * z);
 
-                bool borderGrove = radius > 155f;
+                bool borderGrove = radius > 100f;
                 bool nearLandmark = false;
                 foreach (PoiPlacement poi in map.Pois)
                 {
@@ -540,16 +550,15 @@ namespace RiftSurvivors.Visuals
 
         void SpawnProp(PropKind kind, Transform parent, Vector3 position)
         {
-            float scale = 0.75f + NextFloat() * 0.7f;
+            float scale = 1.05f + NextFloat() * 0.9f;
             switch (kind)
             {
                 case PropKind.Pine:
-                    if (ModelLibrary.Spawn("prop_pine_tree", parent, position, scale, new Color(0.24f, 0.62f, 0.32f)) != null) return;
-                    SpawnPrimitivePine(parent, position, scale);
+                    SpawnChunkyTree(parent, position, scale);
                     break;
                 case PropKind.Cactus:
                     if (ModelLibrary.Spawn("prop_cactus", parent, position, scale, new Color(0.32f, 0.66f, 0.28f)) != null) return;
-                    SpawnPrimitivePine(parent, position, scale * 0.6f);
+                    SpawnPrimitiveCactus(parent, position, scale);
                     break;
                 case PropKind.Rock:
                     if (ModelLibrary.Spawn("prop_rock", parent, position, scale * 1.2f, RockColor()) != null) return;
@@ -590,34 +599,175 @@ namespace RiftSurvivors.Visuals
             return slot;
         }
 
-        void SpawnPrimitivePine(Transform parent, Vector3 position, float scale)
+        /// <summary>
+        /// Chunky broadleaf tree in the reference style: a thick brown trunk under a
+        /// cluster of big flat-shaded canopy blobs, wider than tall.
+        /// </summary>
+        void SpawnChunkyTree(Transform parent, Vector3 position, float scale)
         {
-            var tree = new GameObject(Biome == BiomeId.Desert ? "Cactus" : "Pine");
+            var tree = new GameObject("ChunkyTree");
             tree.transform.SetParent(parent, false);
             tree.transform.position = position;
             tree.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
 
-            Material trunkMaterial = PropMaterial(ref _cactusMaterial, new Color(0.35f, 0.24f, 0.14f));
-            GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            trunk.name = "Trunk";
-            trunk.transform.SetParent(tree.transform, false);
-            trunk.transform.localPosition = new Vector3(0f, 1.1f * scale, 0f);
-            trunk.transform.localScale = new Vector3(0.22f * scale, 1.1f * scale, 0.22f * scale);
-            trunk.layer = 2;
-            trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMaterial;
-            Destroy(trunk.GetComponent<Collider>());
-
-            Material leafMaterial = PropMaterial(ref _pineMaterial, new Color(0.18f, 0.66f, 0.30f));
-            for (int tier = 0; tier < 3; tier++)
+            float trunkHeight = (1.9f + NextFloat() * 0.9f) * scale;
+            Material trunkMaterial = PropMaterial(ref _deadWoodMaterial, new Color(0.30f, 0.21f, 0.13f));
+            const int segments = 2;
+            for (int i = 0; i < segments; i++)
             {
-                GameObject crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                crown.name = "Crown";
-                crown.transform.SetParent(tree.transform, false);
-                crown.transform.localPosition = new Vector3(0f, (1.9f + tier * 0.7f) * scale, 0f);
-                crown.transform.localScale = new Vector3((1.5f - tier * 0.34f) * scale, 1.1f * scale, (1.5f - tier * 0.34f) * scale);
-                Destroy(crown.GetComponent<Collider>());
-                crown.GetComponent<MeshRenderer>().sharedMaterial = leafMaterial;
+                GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                trunk.name = "Trunk";
+                trunk.transform.SetParent(tree.transform, false);
+                float segmentHeight = trunkHeight / segments;
+                trunk.transform.localPosition = new Vector3(
+                    (i == 1 ? 0.08f : 0f) * scale, segmentHeight * (i + 0.5f), (i == 1 ? -0.05f : 0f) * scale);
+                trunk.transform.localScale = new Vector3(
+                    (0.34f - i * 0.08f) * scale, segmentHeight * 0.5f, (0.34f - i * 0.08f) * scale);
+                trunk.transform.localRotation = Quaternion.Euler(i == 1 ? 6f : 0f, NextFloat() * 360f, i == 1 ? -5f : 0f);
+                trunk.layer = 2;
+                trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMaterial;
+                RemoveCollider(trunk);
             }
+
+            Material canopy = PropMaterial(ref _pineMaterial, new Color(0.20f, 0.40f, 0.13f));
+            Material canopyDark = PropMaterial(ref _canopyDarkMaterial, new Color(0.12f, 0.24f, 0.09f));
+            int blobs = 5 + _rng.Next(3);
+            for (int i = 0; i < blobs; i++)
+            {
+                var leaf = new GameObject("Canopy");
+                leaf.transform.SetParent(tree.transform, false);
+                leaf.layer = 2;
+                leaf.AddComponent<MeshFilter>().sharedMesh = BlobMesh;
+                leaf.AddComponent<MeshRenderer>().sharedMaterial = i % 3 == 0 ? canopyDark : canopy;
+
+                float angle = i / (float)blobs * Mathf.PI * 2f + NextFloat() * 0.6f;
+                float radius = i == 0 ? 0f : (0.5f + NextFloat() * 0.45f) * scale;
+                float y = trunkHeight + (i == 0 ? 0.7f : 0.15f + NextFloat() * 0.5f) * scale;
+                leaf.transform.localPosition = new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
+                float size = (1.2f + NextFloat() * 0.7f) * scale;
+                leaf.transform.localScale = new Vector3(size * 1.25f, size * 0.85f, size * 1.25f);
+                leaf.transform.localRotation = Quaternion.Euler(NextFloat() * 24f, NextFloat() * 360f, NextFloat() * 24f);
+            }
+        }
+
+        /// <summary>Strips the collider of a decorative primitive safely in play and edit mode.</summary>
+        static void RemoveCollider(GameObject go)
+        {
+            Collider collider = go.GetComponent<Collider>();
+            if (collider == null) return;
+            if (Application.isPlaying) Object.Destroy(collider);
+            else Object.DestroyImmediate(collider);
+        }
+
+        void SpawnPrimitiveCactus(Transform parent, Vector3 position, float scale)
+        {
+            Material green = PropMaterial(ref _cactusMaterial, new Color(0.30f, 0.58f, 0.26f));
+            var cactus = new GameObject("Cactus");
+            cactus.transform.SetParent(parent, false);
+            cactus.transform.position = position;
+            cactus.transform.rotation = Quaternion.Euler(0f, NextFloat() * 360f, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                part.name = "Pad";
+                part.transform.SetParent(cactus.transform, false);
+                float side = i == 0 ? 0f : (i == 1 ? 1f : -1f);
+                part.transform.localPosition = new Vector3(side * 0.28f * scale, (0.55f + (i == 0 ? 0.4f : 0.15f)) * scale, 0f);
+                part.transform.localScale = new Vector3(0.26f * scale, (i == 0 ? 0.85f : 0.45f) * scale, 0.26f * scale);
+                part.layer = 2;
+                part.GetComponent<MeshRenderer>().sharedMaterial = green;
+                RemoveCollider(part);
+            }
+        }
+
+        // ------------------------------------------------------- chunky blob mesh
+
+        static Mesh _blobMesh;
+
+        /// <summary>
+        /// Flat-shaded, jittered icosphere (80 facets) used for canopy clumps and rocks.
+        /// One shared mesh keeps every tree cluster batched and watertight.
+        /// </summary>
+        static Mesh BlobMesh
+        {
+            get
+            {
+                if (_blobMesh == null) _blobMesh = BuildBlobMesh();
+                return _blobMesh;
+            }
+        }
+
+        static Mesh BuildBlobMesh()
+        {
+            float t = (1f + Mathf.Sqrt(5f)) * 0.5f;
+            var points = new[]
+            {
+                new Vector3(-1f, t, 0f), new Vector3(1f, t, 0f), new Vector3(-1f, -t, 0f), new Vector3(1f, -t, 0f),
+                new Vector3(0f, -1f, t), new Vector3(0f, 1f, t), new Vector3(0f, -1f, -t), new Vector3(0f, 1f, -t),
+                new Vector3(t, 0f, -1f), new Vector3(t, 0f, 1f), new Vector3(-t, 0f, -1f), new Vector3(-t, 0f, 1f)
+            };
+            int[] faces =
+            {
+                0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
+                1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+                3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9,
+                4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
+            };
+
+            var corners = new List<Vector3>();
+            for (int f = 0; f < faces.Length; f += 3)
+                SubdivideBlob(corners,
+                    points[faces[f]].normalized, points[faces[f + 1]].normalized,
+                    points[faces[f + 2]].normalized, 1);
+
+            var vertices = new List<Vector3>(corners.Count);
+            var normals = new List<Vector3>(corners.Count);
+            for (int i = 0; i < corners.Count; i += 3)
+            {
+                Vector3 normal = Vector3.Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).normalized;
+                for (int k = 0; k < 3; k++)
+                {
+                    vertices.Add(corners[i + k]);
+                    normals.Add(normal);
+                }
+            }
+
+            var indices = new int[vertices.Count];
+            for (int i = 0; i < indices.Length; i++) indices[i] = i;
+
+            var mesh = new Mesh { name = "ChunkyBlob" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(indices, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static void SubdivideBlob(List<Vector3> output, Vector3 a, Vector3 b, Vector3 c, int depth)
+        {
+            if (depth == 0)
+            {
+                output.Add(a);
+                output.Add(b);
+                output.Add(c);
+                return;
+            }
+            Vector3 ab = JitterBlob((a + b) * 0.5f);
+            Vector3 bc = JitterBlob((b + c) * 0.5f);
+            Vector3 ca = JitterBlob((c + a) * 0.5f);
+            SubdivideBlob(output, a, ab, ca, depth - 1);
+            SubdivideBlob(output, ab, b, bc, depth - 1);
+            SubdivideBlob(output, ca, bc, c, depth - 1);
+            SubdivideBlob(output, ab, bc, ca, depth - 1);
+        }
+
+        static Vector3 JitterBlob(Vector3 point)
+        {
+            point.Normalize();
+            float hash = Hash01(
+                Mathf.RoundToInt(point.x * 512f),
+                Mathf.RoundToInt(point.y * 512f) * 31 + Mathf.RoundToInt(point.z * 512f));
+            return point * (0.86f + 0.28f * hash);
         }
 
         void SpawnPrimitiveRock(Transform parent, Vector3 position, float scale)
@@ -773,8 +923,8 @@ namespace RiftSurvivors.Visuals
                     ambient = new Color(0.50f, 0.36f, 0.34f);
                     break;
                 default:
-                    fog = new Color(0.62f, 0.80f, 0.68f);
-                    ambient = new Color(0.55f, 0.66f, 0.58f);
+                    fog = new Color(0.08f, 0.15f, 0.14f);
+                    ambient = new Color(0.17f, 0.24f, 0.21f);
                     break;
             }
 
@@ -802,10 +952,13 @@ namespace RiftSurvivors.Visuals
             sun.color = Biome == BiomeId.Desert ? new Color(1f, 0.88f, 0.62f)
                 : Biome == BiomeId.CrystalCanyon ? new Color(0.88f, 0.86f, 1f)
                 : Biome == BiomeId.AshenWastes ? new Color(1f, 0.76f, 0.60f)
-                : new Color(1f, 0.96f, 0.82f);
-            sun.intensity = 1.35f;
-            sun.shadowStrength = 0.82f;
-            sun.transform.rotation = Quaternion.Euler(52f, -38f, 0f);
+                : new Color(1f, 0.91f, 0.70f);
+            sun.intensity = Biome == BiomeId.Desert ? 1.45f : 1.30f;
+            sun.shadowStrength = 0.86f;
+            sun.transform.rotation = Quaternion.Euler(
+                Biome == BiomeId.Desert ? 52f : 38f,
+                Biome == BiomeId.Desert ? -38f : -32f,
+                0f);
         }
     }
 }
