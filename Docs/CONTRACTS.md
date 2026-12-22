@@ -143,3 +143,15 @@ plus `sfx_overtime_horn`, shrine charging -> `SetShrineHum(true, progress)`.
 4. `Hud` public signatures stay backward compatible unless changed here first.
 5. Zero League of Legends systems: no Ability Bar, Champion Kits, Summoners, Keystones, Forge/Recall,
    Drakes, Jungle Camps, Stealth Brush or Rift Pit.
+
+## Working principles (adopted 2026-12-22 after reviewing Donchitos/Claude-Code-Game-Studios)
+
+- **Session checkpoint is memory**: `HANDOFF.md` is the project's memory, not the conversation.
+  Read it first after any compaction or restart; update it at the end of every working pass.
+- **Probes emit observations, never verdicts**: scripts under `AgentScripts/` log raw values
+  (positions, counts, timings, shader names) and never print PASS/FAIL. A scorer that judges
+  will eventually contradict a state it cannot see; the QA/vision chat makes the verdict.
+- **Config resolution**: shared defaults live in this file. Per-chat or per-developer overrides
+  belong in a gitignored `project.local.yaml`-style file, never inline in shared docs.
+- **Approval boundary**: a chat acts autonomously inside its own scope; anything touching
+  another chat's files needs a note here first.
